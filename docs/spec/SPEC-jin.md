@@ -95,7 +95,7 @@ to the repository node, and may live outside every zone. [r4, r44]
 | `caller_env` | Optional. The names of the caller's environment variables whose values count, such as `["TAO_TEST_ADVISORY_DB"]` (rule 8.6). |
 | `[[runner]]` | One table per test tool: `name`, one word with no `:` in it, since a test's id names its runner as the text before its first `:` (rule 15.6), and no other runner's; `kind`, one of `cargo`, `pytest` and `swift`; `roots`, the folders the runner lists tests in. |
 | `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each is a time written as `--within` writes one (`"150s"`, `"10m"`, `"1h30m"`), above zero. Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. |
-| `watch` | Optional. `true` keeps the system's reports of changes and the mark that closes them during each run (rule 12.2), an experimental mode. Missing or `false`, the default, Jin watches nothing while a run runs and judges each run by the look at its end alone (rule 12.2). Any other value is `bad-config`; Jin never falls back from `true` to the default. |
+| `watch` | Optional, a value or a table (rule 12.2). Missing or `false`, the default, Jin watches nothing while a run runs and judges each run by the look at its end alone. `true` keeps the system's reports of changes and the mark that closes them during each run, an experimental mode. A `[watch]` table sets `mode` (`"off"`, `"files"` or `"directories"`, default `"off"`), `scope` (`"prove"` or `"all"`, default `"prove"`) and `settle_ms` (a whole number of milliseconds, 0 or more, default 1000). A `[watch.prove]` table under it may set `mode` and `settle_ms` for `prove` alone, and nothing else. Any other value, key, mode or scope, or a `settle_ms` that is negative or not a whole number, is `bad-config`; Jin never falls back from a watch asked for to none. |
 | `[feedback]` | Optional. `per_case`, the test files whose tests each run in a process of their own (rule 10.4); `recommendations`, whether feedback carries Jin's recommendation (default `true`); `programs` and `interfaces`, globs over Cargo package names and Swift target names: the programs whose tests are end-to-end, and the interface packages or targets (rule 13.4). In these globs `*` matches any run of characters and `?` one character, over the whole package or target name, case as written. |
 
 A `jin.toml` Jin cannot accept is the tool fault `bad-config` (rule 13.1), exit 4, for every verb that reads it. That
@@ -1152,8 +1152,9 @@ bytes are one input, under the name reached through the fewest links, then the o
 shortest in bytes, then the one whose written form sorts first by its bytes. Jin walks each declared
 folder once per call, and again after a build it runs in the call, and every result that carries the folder uses the
 latest walk, never one of its own. Whether a name changed while a run ran (rule 12.2) is seen by looking at the
-folder again when the run ends and comparing it with that walk, and, with `watch = true` (rule 2.8), also by each
-report of a name added to or removed from it during the run, even when the names at the end match the walk. A path under it that Jin may not read
+folder again when the run ends and comparing it with that walk, and, with a watch (rule 12.2), also by what the
+watch shows of names added to or removed from it during the run, as that rule gives for each mode, even when the
+names at the end match the walk. A path under it that Jin may not read
 is unreadable (rule 4.25), a declared folder included. So is a path whose name is not valid UTF-8: such names are
 rare, and no result that rests on one answers at a later call. So is a stored name holding U+FFFD, the mark an
 earlier Jin wrote in place of bytes it could not read: Jin cannot tell what the name was (rule 12.3), so no result
@@ -1264,7 +1265,7 @@ leaves two meanings besides success: a stop, and a tool fault with its reason. I
 | `1` | A stop, the only one: a test failed, ended in error or is disputed, a build failed, or (for `proven`) a node asked for is not proven. |
 | `3` | Retired. Jin never gives it (rule 14.6). |
 | `4` | A tool fault: something Jin could not go around that says nothing about the code. The last line names the reason and the slower path (rule 13.1). Ting not ready with nothing run is the tool fault `ting-not-ready` (rule 7.7). |
-| `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), Jin was told to stop (rule 10.10), a run was not kept because a file it read or is built from changed while it ran, or, with `watch = true` (rule 2.8), because the system's reports of changes during it came late (rule 12.2), or a receipt was not written because the code it would cover changed before it was saved, so it no longer holds. Repeat the same command. |
+| `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), Jin was told to stop (rule 10.10), a run was not kept because a file it read or is built from changed while it ran, or, with `watch = true` (rule 2.8), because the system's reports of changes during it came late (rule 12.2), or, with a `[watch]` mode, because the system said it lost reports of changes during it (rule 12.2), or a receipt was not written because the code it would cover changed before it was saved, so it no longer holds. Repeat the same command. |
 
 9.1 A stop outranks a tool fault, and both outrank exit 5. The stop here, and wherever this rule says a call stopped,
 is exit 1's (a test failed, a build failed); being told to stop (rule 10.10), or a bound that leaves work (rule 10.3),
@@ -1994,7 +1995,8 @@ bound or a stop, and one silent past its limit went past its limit. [r52, r61, r
   process's start and collection under pytest or Swift, or the whole of a run with no test's own time, is the file's.
   It is kept once with the file's run, never divided among its tests. The file's time is the run's wall time less
   every test's own time measured in that run, never below 0. A time measured for a test is that test's whether or not
-  its result is kept, so it never counts as the file's. [answer]
+  its result is kept, so it never counts as the file's. The wait for a watch's settle window (rule 12.2) is neither a
+test's time nor a file's. [answer]
 
 - **A build** has a limit of 6 minutes, or the `[limits] build` that `jin.toml` sets (rule 2.8), or the time the
   bound leaves when that is less. Which one ends it is named by what ran out: when the bound's end comes strictly
@@ -2199,6 +2201,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | `init`'s wait for Ting to catch up | 30 seconds (rule 7.7) | The tool fault `ting-not-ready`. |
 | A program's output after it has exited | 2 seconds (rule 10.12) | What was read is its whole output. |
 | The report of the mark that closes a run's reports, with `watch = true` (rule 2.8) | 5 seconds (rule 12.2) | The run is not kept: its tests are left to run, and the call exits 5 on the line that names the late reports, unless something outranks it (rule 9.1). It is never `cannot-watch`, since the next call may get its reports in time. |
+| The settle window after a call's last run, with a `[watch]` mode other than `"off"` (rule 2.8) | `settle_ms`, 1000 ms unless set, one deadline per call (rule 12.2) | Jin judges the call's runs on the reports it has taken. A later report is not taken and ends nothing; there is no late line. |
 | A call to git | 60 seconds | The tool fault `git`, naming the git command. The slower path is the same command once git answers. Two calls are not this: when git does not name the live folders and branches, `prune` ends as `store-not-ready` and removes nothing (rule 9.29), and the prune a saving call makes prunes nothing and is never a fault (rule 12.5). |
 | Reading the store | 60 seconds altogether in a call, then one more window, up to 300 seconds altogether with the first (rules 7.8, 12.3) | The store is not ready for the rest of the call: the tool fault `store-not-ready` (rule 7.8). |
 | One write to the store | 60 seconds | The same (rule 12.3). |
@@ -2844,16 +2847,17 @@ run; when more than one run is not kept, that line is the first one's. A failure
 (rule 4.21). A change to a file's
 mode or attributes during the run is a change too, and a folder the run listed has changed when its names did (rule
 4.25), less the names a root's walk passes over (rule 11.6): a write under such a name is no change, and any other
-name added to or removed from that folder is one. With `watch = true`, a name reported added or removed is one even
-when it is gone again or back again when the run ends, since the run may have listed the folder while it was there.
+name added to or removed from that folder is one. With `watch = true` or the `"files"` mode, a name reported added or
+removed is one even when it is gone again or back again when the run ends, since the run may have listed the folder while it was there.
 By default only the look at the run's end judges the folder, so only names that differ at the end count (below).
 
-What Jin watches while a run runs depends on `watch` in `jin.toml` (rule 2.8). By default, Jin watches nothing: it
+What Jin watches while a run runs depends on `watch` in `jin.toml` (rule 2.8): missing or `false`, `true`, or a
+`[watch]` table, whose modes the paragraph after the late line gives. By default, Jin watches nothing: it
 asks the system for no reports, makes no mark, never ends a call as `cannot-watch` or for reports that came late, and
 learns what changed during a run from the look at its end alone (below), with the run's trace. With `watch = true`,
 Jin also learns of writes, and of names added or removed, from the system's reports. What this rule says of those
 reports, the mark that closes them, their deadline, `cannot-watch` and the late line holds only then; the look at the
-end of a run holds in both. A call that runs no test, such as `prove --plan`, watches nothing in either mode, since
+end of a run holds in both. A call that runs no test, such as `prove --plan`, watches nothing in any mode, since
 the reports serve only to judge a run. Jin learns of them from the system's reports for the repository's top folder and for each declared `outside` folder (rule 8.4), and for each
 folder a link the walk followed leads to. A call that runs tests and cannot get those reports for one of them, though
 it can read and list it, ends as the tool fault `cannot-watch`, naming the folder and the error the system gave:
@@ -2869,8 +2873,44 @@ as `cannot-watch`, naming it, as for the repository's top. A report that does no
 gives leaves the run not kept, as one during which a file changed. Its line says that the system's reports of
 changes during the run came late, past 5 seconds, and names every test the run held that is left to run; it names
 no file, since none is known to have changed. Jin's mark is
-no change to any run, even where the temp folder lies inside the repository. A
-report of a write that reaches Jin after the run started, but
+no change to any run, even where the temp folder lies inside the repository.
+
+A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says of them holds only with one.
+- **Which calls watch.** Jin resolves the table once per call: its `mode` and `settle_ms`, and for `prove` any `mode`
+  or `settle_ms` that `[watch.prove]` sets in their place, so `prove` can watch, or not, apart from the rest. `scope`
+  says which calls the table's own mode serves: `"prove"` only `prove`, `"all"` every call that runs tests. A call
+  outside the scope, a call that runs no test, and the mode `"off"` watch nothing and wait for nothing, as by default.
+- **`"files"`.** Jin takes the system's reports of each path written, added or removed, for the folders listed above
+  for `watch = true`. A report counts as it does with `watch = true`: a write to a file the run read, or a name added
+  to or removed from a folder it listed, is a change even when it is undone by the run's end.
+- **`"directories"`.** Jin takes only which folders had names added or removed, never one name per report. A report
+  counts only for a folder the run listed, or one that holds a file the run read or a path it read as absent. Jin
+  lists that folder when it takes the report, during the run, and keeps that listing. After the run, with the run's
+  whole evidence, Jin judges each such listing as the look at the end judges the folder: names that differ from the
+  call's walk, other than the run's own, are a change, and so is a file the run read that now has other bytes, or a
+  path it read as absent that is now there. A report alone is no change.
+- **The settle window.** These modes make no mark. Jin starts taking reports before the first run it judges, and
+  takes them while every run goes on. After the call's last run ends, Jin takes the reports that reach it until one
+  deadline, `settle_ms` after that end, by a clock that never goes back. Then it judges the call's runs on what it has
+  taken. The deadline is one per call, never one per test, file or job, and no report moves it. With `settle_ms = 0`,
+  Jin takes only what has already reached it. A report that comes after the deadline is not taken and ends nothing.
+  These modes have no late line, since the look at the end of each run has already judged what lasted. The wait is no
+  part of any test's or file's time (rule 10.6).
+- **Results before the deadline.** Jin saves each run's results as the run ends, as in every mode, but under these
+  modes they are unsettled until the call's deadline has passed and its reports are judged. An unsettled result
+  answers no other call. A taken report that is a change to a run's inputs leaves that run not kept, as one during
+  which a file changed: its results are withdrawn before they settle, its tests are left to run, and the call exits 5
+  on the line that names the file. The results of a call that ends before its deadline, killed or stopped, never
+  settle, so they answer no later call.
+- **What the system loses.** A quiet window proves nothing: a report may never come. When the system says it lost or
+  dropped reports, as on an overflow, every run those reports covered is not kept, as one during which a file changed.
+  Its line says the system lost reports of changes during the run, names every test left to run, and names no file.
+  A mode asked for that the system cannot give for one of those folders ends the call as `cannot-watch`, as with
+  `watch = true`, never as no watch.
+
+The look at the end of each run and the run's trace hold in every mode.
+
+A report of a write that reaches Jin after the run started, but
 that the file's change time dates before the start, is a write made before the run, not a change during it. Jin
 dates it by the change time, which no tool sets back, and allows a margin for a system that stamps times coarsely:
 a change dated at most 100 ms before the start, or at most 2 seconds for a time stamped in whole seconds, counts
@@ -3470,7 +3510,7 @@ The tool faults, by their reason word:
 | `usage` | A verb or an option Jin does not know, an operand a verb does not take, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, a result id the store does not hold (rule 9.28), or a `--base` naming a revision git answers is no commit (`git rev-parse --verify --quiet --end-of-options <rev>^{commit}` exits 1, printing nothing; so a revision that starts with `-` is asked as a revision, never read as an option), named. Git that could not start, failed otherwise or passed its deadline stays `git`. Only a given `--base` can be usage; a default base (rule 9.2) git cannot give is `git` | The usage `--help` prints, or the same command with a zone `jin.toml` declares or a revision git resolves | 9 |
 | `no-home` | A declared `outside` path starting `~/` when Jin was started with no home folder (`HOME`, or `USERPROFILE` on Windows, unset, empty, or not an absolute path), on a verb that reads the declared `outside` paths; the output names the entry | `HOME` (on Windows `USERPROFILE`) set to your home folder, or the path written as an absolute path, then the same command | 8.4 |
 | `worktree-unresolved` | A worktree whose top folder Jin could not resolve to its real path, on a verb that matches reads against it; the output names the folder and the error the system gave | The same command from the worktree opened by its real path | 4.25 |
-| `cannot-watch` | With `watch = true` (rule 2.8), a call that runs tests where the system will not report changes in the repository's top folder, in a declared `outside` folder Jin can read and list, or in the temp folder Jin marks each run's end in; the output names the folder and the error the system gave | The same command once the system lets Jin watch that folder, such as with a raised watch limit | 12.2 |
+| `cannot-watch` | With `watch = true`, or a `[watch]` mode other than `"off"` that serves the call (rule 2.8), a call that runs tests where the system will not report changes in the repository's top folder, in a declared `outside` folder Jin can read and list, or in the temp folder Jin marks each run's end in; the output names the folder and the error the system gave | The same command once the system lets Jin watch that folder, such as with a raised watch limit | 12.2 |
 | `no-temp-folder` | A test's scratch home, or the temp folder Jin marks each run's end in (rule 12.2), Jin could not make in the temporary folder (`TMPDIR`, or the system's when that is unset), so no test could start; or a mark in that folder Jin could not make or remove, so no run could be judged; the output names the folder and the error the system gave | The same command once the temporary folder is one Jin can write | 8.6 |
 | `internal` | Anything else Jin could not go around | The tests run by their own tool, without Jin | 13.1 |
 
@@ -3493,6 +3533,7 @@ The feedback, by the rule that makes it:
 | Each damaged record the store could not use, once, and why, and what that means for the call: in `prove`, its tests run fresh; in another verb, the record is missing as that verb says (`forget` names it and leaves it, rule 9.27; `show` names it missing, rule 9.28) | 12.3 |
 | A run not kept because a file it read or is built from changed while it ran: the file, and the tests left to run | 12.2 |
 | With `watch = true` (rule 2.8), a run not kept because the system's reports of changes during it came late: that they came late, past 5 seconds, and the tests left to run | 12.2 |
+| With a `[watch]` mode (rule 2.8), a run not kept because the system said it lost reports of changes during it: that the reports were lost, and the tests left to run | 12.2 |
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
 | A test that gave the same fault on two consecutive attempts, said once without quoting the fault again; the stored finding keeps the fault's text for `show` | 13.1, 9.28 |
@@ -3671,6 +3712,10 @@ folders comes through the rows source, as rules 8.4, 8.5 and 12.2 say:
   unreadable (rule 4.25); the folder's names stay whole, since its name was read.
 - **A fresh look.** Asked for the folders as they are now, it looks at the disk again and gives that look to compare
   with the shared walk, to see a change while a run ran. The look never replaces the shared walk.
+- **The reports through the settle window,** with a `[watch]` mode other than `"off"` (rule 2.8). It gives the
+  reports taken before the call's one deadline (rule 12.2): each path for `"files"`, each folder for `"directories"`,
+  and that the system lost reports when it says so. It answers once the deadline has passed. A watch the system will
+  not give is `cannot-watch`. It never gives a late answer.
 - **The reports through a run's end,** with `watch = true` (rule 2.8); by default it asks the system for no reports
   and gives none. Asked what came and went during a run, it answers only once the report of
   the run's closing mark has arrived (rule 12.2). It has two other answers, kept apart. When that report misses its
