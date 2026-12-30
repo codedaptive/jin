@@ -8,17 +8,39 @@ fn ownership(mode: WatchMode, rejected: bool) {
     with_reads(Ok(None), |base| {
         let store = Memory::default();
         let cargo = Cargo::new(base.ctx).with_build_reads(&store).with_watch_mode(mode);
+        let deferred = matches!(mode, WatchMode::Files | WatchMode::Directories);
         let kept = Err(ListingError::Failed { message: "failed".into(), reads: vec![] });
         ListingBuild {
             reads: vec![ReadSave::Kept { unit: "shared".into(), artifact: "lib".into(), rows: vec![] }],
             written: vec![("shared".into(), vec!["out".into()])], ..Default::default()
         }.stage(&cargo, &store, (&["a".into(), "b".into()], true), None);
+        if deferred {
+            cargo.keep_built_from("a", "a-harness", &[]);
+            cargo.keep_built_from("b", "b-harness", &[]);
+        }
         cargo.claim_listing_builds("unrelated");
         cargo.claim_listing_builds("b");
+        if deferred {
+            assert_eq!(cargo.take_listing_build_records("b"), BuildRecords::default());
+            assert_eq!(cargo.take_listing_build_records("a"), BuildRecords {
+                reads: vec![("built-from:a".into(), "a-harness".into(), vec![])], writes: vec![],
+            });
+            cargo.keep_built_from("a", "a-harness", &[]);
+        }
         cargo.claim_listing_builds("a");
-        cargo.settle_listing("a", &kept);
         assert_eq!(cargo.take_listing_build_records("a"), BuildRecords::default());
-        assert_eq!(store.build_writes("shared").unwrap(), None);
+        cargo.settle_listing("a", &kept);
+        let expected = BuildRecords {
+            reads: vec![("shared".into(), "lib".into(), vec![])],
+            writes: vec![("shared".into(), vec!["out".into()])],
+        };
+        if deferred {
+            assert_eq!(cargo.take_listing_build_records("a"), expected);
+            assert_eq!(store.build_writes("shared").unwrap(), None);
+        } else {
+            assert_eq!(cargo.take_listing_build_records("a"), BuildRecords::default());
+            assert_eq!(store.build_writes("shared").unwrap(), Some(vec!["out".into()]));
+        }
         if rejected {
             cargo.failed_lists.lock().unwrap().insert("b".into());
             cargo.settle_listing("b", &Err(ListingError::Fatal("failed".into())));
@@ -26,33 +48,23 @@ fn ownership(mode: WatchMode, rejected: bool) {
             cargo.settle_listing("b", &kept);
         }
         let records = cargo.take_listing_build_records("b");
-        match (mode, rejected) {
-            (_, true) => {
-                assert_eq!(records, BuildRecords::default());
-                assert_eq!(store.build_writes("shared").unwrap(), None);
-                assert_eq!(cargo.store.build_reads(&store, "shared", "lib"), None);
-            }
-            (WatchMode::Off | WatchMode::Legacy, false) => {
-                assert_eq!(records, BuildRecords::default());
-                assert_eq!(store.build_writes("shared").unwrap(), Some(vec!["out".into()]));
-            }
-            (_, false) => {
-                assert_eq!(store.build_writes("shared").unwrap(), None);
-                assert_eq!(records, BuildRecords {
-                    reads: vec![("shared".into(), "lib".into(), vec![])],
-                    writes: vec![("shared".into(), vec!["out".into()])],
-                });
-            }
+        if deferred && !rejected {
+            assert_eq!(records, expected);
+        } else {
+            assert_eq!(records, BuildRecords::default());
         }
-        assert_eq!(cargo.take_listing_build_records("a"), BuildRecords::default());
+        if !deferred {
+            assert_eq!(store.build_reads("shared", "lib").unwrap(), Some(vec![]));
+            assert_eq!(store.build_writes("shared").unwrap(), Some(vec!["out".into()]));
+        }
     });
 }
 
 #[test]
-fn first_attempt_owns_the_batch_when_the_other_finishes_first() { ownership(WatchMode::Files, false); }
+fn files_claims_keep_shared_build_for_both_listings() { ownership(WatchMode::Files, false); }
 #[test]
-fn rejected_first_attempt_does_not_transfer_to_the_other_listing() { ownership(WatchMode::Directories, true); }
+fn directories_claims_preserve_first_kept_when_last_is_rejected() { ownership(WatchMode::Directories, true); }
 #[test]
-fn off_waits_for_every_listing() { ownership(WatchMode::Off, false); }
+fn off_saves_shared_build_on_first_kept_listing() { ownership(WatchMode::Off, false); }
 #[test]
-fn legacy_rejects_the_batch_if_the_last_listing_is_not_kept() { ownership(WatchMode::Legacy, true); }
+fn legacy_keeps_shared_build_when_last_listing_is_rejected() { ownership(WatchMode::Legacy, true); }

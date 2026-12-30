@@ -5,7 +5,7 @@ use cjin_store::BuildReads;
 use store_memory::Memory;
 
 #[test]
-fn first_listing_owns_its_harness_placement_and_the_whole_shared_batch() {
+fn each_listing_gets_shared_records_and_only_its_own_harness_placement() {
     with_reads(Ok(None), |base| {
         let store = Memory::default();
         let cargo = Cargo::new(base.ctx).with_watch_mode(WatchMode::Files).with_build_reads(&store);
@@ -37,12 +37,14 @@ fn first_listing_owns_its_harness_placement_and_the_whole_shared_batch() {
         cargo.settle_listing("b", &listed);
         assert_eq!(cargo.take_listing_build_records("a"), BuildRecords::default());
         assert_eq!(store.build_reads("shared", "lib").unwrap(), None);
-        assert_eq!(cargo.take_listing_build_records("b"), BuildRecords::default());
+        assert_eq!(cargo.take_listing_build_records("b"), BuildRecords {
+            reads: vec![("shared".into(), "lib".into(), rows)], writes: vec![],
+        });
     });
 }
 
 #[test]
-fn rejected_listing_drops_its_payload_and_disqualifies_the_shared_batch() {
+fn rejected_listing_drops_its_payload_but_kept_sibling_gets_shared_records() {
     with_reads(Ok(None), |base| {
         let store = Memory::default();
         let cargo = Cargo::new(base.ctx).with_build_reads(&store).with_watch_mode(WatchMode::Directories);
@@ -55,7 +57,9 @@ fn rejected_listing_drops_its_payload_and_disqualifies_the_shared_batch() {
         cargo.settle_listing("a", &Err(ListingError::Fatal("failed".into())));
         cargo.settle_listing("b", &Err(ListingError::Failed { message: "failed".into(), reads: vec![] }));
         assert_eq!(cargo.take_listing_build_records("a"), BuildRecords::default());
-        assert_eq!(cargo.take_listing_build_records("b"), BuildRecords::default());
-        assert_eq!(cargo.store.build_reads(&store, "both", "bin"), None);
+        assert_eq!(cargo.take_listing_build_records("b"), BuildRecords {
+            reads: vec![("both".into(), "bin".into(), vec![])], writes: vec![],
+        });
+        assert_eq!(store.build_reads("both", "bin").unwrap(), None);
     });
 }

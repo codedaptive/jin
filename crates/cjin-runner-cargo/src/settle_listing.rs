@@ -1,5 +1,7 @@
 use super::{save_units::save_units, Cargo};
 use cjin_runner::{Discovery, ListingError};
+use cjin_store::BuildReads;
+use std::mem;
 
 impl Cargo<'_> {
     pub(super) fn settle_listing(&self, root: &str, result: &Result<Discovery, ListingError>) {
@@ -16,15 +18,31 @@ impl Cargo<'_> {
         if !kept && self.store.deferred() {
             self.store.listings.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
         }
-        let finished: Vec<_> = self.listing_builds.lock().unwrap_or_else(|e| e.into_inner())
-            .extract_if(.., |batch| batch.roots.remove(root) && (self.store.deferred() || !kept || batch.roots.is_empty())).collect();
-        for batch in finished {
+        self.settle_listing_builds(store, root, kept);
+    }
+
+    fn settle_listing_builds(&self, store: &dyn BuildReads, root: &str, kept: bool) {
+        let deferred = self.store.deferred();
+        let save = |reads: &[_], written: &[_]| self.store.listing_records(root, |records| {
+            save_units(&mut (&self.store, records), store, reads, written);
+        });
+        let mut finished = Vec::new();
+        self.listing_builds.lock().unwrap_or_else(|e| e.into_inner()).retain_mut(|batch| {
+            if !batch.roots.remove(root) { return true; }
+            let exhausted = batch.roots.is_empty();
+            if deferred && kept {
+                save(&batch.reads, &batch.written);
+            } else if !batch.kept && (kept || exhausted) {
+                finished.push((mem::take(&mut batch.reads), mem::take(&mut batch.written)));
+            }
+            batch.kept |= kept;
+            !exhausted
+        });
+        for (reads, written) in finished {
             if kept {
-                self.store.listing_records(root, |records| {
-                    save_units(&mut (&self.store, records), store, &batch.reads, &batch.written);
-                });
+                save(&reads, &written);
             } else {
-                self.store.drop_build_reads(batch.reads);
+                self.store.drop_build_reads(reads);
             }
         }
     }

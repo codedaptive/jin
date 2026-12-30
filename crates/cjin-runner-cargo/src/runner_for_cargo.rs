@@ -78,7 +78,7 @@ impl Runner for Cargo<'_> {
         self.untracked_failed.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.failed_lists.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.unread_builds.lock().unwrap_or_else(|e| e.into_inner()).clear();
-        for batch in self.listing_builds.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+        for batch in self.listing_builds.lock().unwrap_or_else(|e| e.into_inner()).drain(..).filter(|batch| !batch.kept) {
             self.store.drop_build_reads(batch.reads);
         }
         if let Some(met) = self.store.unnamed_failure() {

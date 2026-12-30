@@ -8,6 +8,7 @@ pub(super) struct ListingBuild {
     pub(super) changed: Option<String>,
     pub(super) reads: Vec<ReadSave>,
     pub(super) written: Vec<(String, Vec<String>)>,
+    pub(super) kept: bool,
 }
 
 impl ListingBuild {

@@ -1,6 +1,8 @@
-use crate::{call_store::fixture::with_reads, listing_build::ListingBuild, read_save::ReadSave};
-use cjin_rows::{Row, WT};
-use cjin_runner::{Discovery, ListingError};
+use crate::{call_store::fixture::with_reads, listing_build::ListingBuild, read_save::ReadSave, Cargo};
+use cjin_rows::{Row, WatchMode, WT};
+use cjin_runner::{BuildRecords, Discovery, ListingError, Runner};
+use cjin_store::BuildReads;
+use store_memory::Memory;
 
 fn settlement_case(error: ListingError, listed: bool, unread: bool, kept: bool) {
     with_reads(Ok(None), |cargo| {
@@ -38,6 +40,80 @@ settlement_rows! {
         unkept: None, faults: vec![], stop: None }, false, false, true),
     unread_plain_pending => (ListingError::Pending { message: "build failed".into(), tracer_reason: None, tests: vec![],
         unkept: None, faults: vec![], stop: None }, false, true, false),
+}
+
+fn with_shared_build(mode: WatchMode, check: impl FnOnce(&Cargo<'_>, &Memory, Vec<Row>)) {
+    with_reads(Ok(None), |base| {
+        let store = Memory::default();
+        let cargo = Cargo::new(base.ctx).with_build_reads(&store).with_watch_mode(mode);
+        let rows = vec![Row::new(WT, "shared/src/lib.rs", "hash")];
+        ListingBuild {
+            reads: vec![ReadSave::Kept { unit: "shared".into(), artifact: "lib".into(), rows: rows.clone() }],
+            written: vec![("shared".into(), vec!["out".into()])], ..Default::default()
+        }.stage(&cargo, &store, (&["a".into(), "b".into()], true), None);
+        check(&cargo, &store, rows);
+    });
+}
+
+#[test]
+fn shared_build_settles_with_each_kept_listing_when_files_are_watched() {
+    with_shared_build(WatchMode::Files, |cargo, store, rows| {
+        let kept = Ok(Discovery::default());
+        cargo.settle_listing("b", &kept);
+        cargo.settle_listing("a", &kept);
+        let expected = BuildRecords {
+            reads: vec![("shared".into(), "lib".into(), rows)],
+            writes: vec![("shared".into(), vec!["out".into()])],
+        };
+        assert_eq!(cargo.take_listing_build_records("b"), expected);
+        assert_eq!(cargo.take_listing_build_records("a"), expected);
+        assert_eq!(store.build_reads("shared", "lib").unwrap(), None);
+    });
+}
+
+#[test]
+fn shared_build_is_saved_when_first_listing_is_rejected_and_watch_is_off() {
+    with_shared_build(WatchMode::Off, |cargo, store, rows| {
+        cargo.failed_lists.lock().unwrap().insert("a".into());
+        cargo.settle_listing("a", &Err(ListingError::Fatal("failed".into())));
+        assert_eq!(store.build_reads("shared", "lib").unwrap(), None);
+        cargo.settle_listing("b", &Ok(Discovery::default()));
+        assert_eq!(store.build_reads("shared", "lib").unwrap(), Some(rows));
+        assert_eq!(store.build_writes("shared").unwrap(), Some(vec!["out".into()]));
+    });
+}
+
+fn both_listings_rejected(mode: WatchMode) {
+    with_shared_build(mode, |cargo, store, rows| {
+        let rejected = Err(ListingError::Fatal("failed".into()));
+        cargo.failed_lists.lock().unwrap().insert("a".into());
+        cargo.settle_listing("a", &rejected);
+        assert_eq!(cargo.store.build_reads(store, "shared", "lib"), Some(rows));
+        assert_eq!(store.build_reads("shared", "lib").unwrap(), None);
+        cargo.failed_lists.lock().unwrap().insert("b".into());
+        cargo.settle_listing("b", &rejected);
+        assert_eq!(cargo.store.build_reads(store, "shared", "lib"), None);
+        assert_eq!(store.build_reads("shared", "lib").unwrap(), None);
+        assert_eq!(store.build_writes("shared").unwrap(), None);
+        assert_eq!(cargo.take_listing_build_records("a"), BuildRecords::default());
+        assert_eq!(cargo.take_listing_build_records("b"), BuildRecords::default());
+    });
+}
+
+#[test]
+fn both_listings_rejected_with_files_watched() { both_listings_rejected(WatchMode::Files); }
+
+#[test]
+fn both_listings_rejected_with_watch_off() { both_listings_rejected(WatchMode::Off); }
+
+#[test]
+fn kept_listing_survives_faults_left_before_sibling_settles() {
+    with_shared_build(WatchMode::Files, |cargo, store, rows| {
+        cargo.settle_listing("a", &Ok(Discovery::default()));
+        assert!(cargo.faults_left().is_empty());
+        assert_eq!(cargo.store.build_reads(store, "shared", "lib"), Some(rows));
+        assert_eq!(store.build_reads("shared", "lib").unwrap(), None);
+    });
 }
 
 #[test]
