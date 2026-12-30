@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::unresolved_tests::{unresolved, unresolved_fault};
 use super::RowsOnce;
-use cjin_rows::RowSource;
+use cjin_rows::{RowSource, WatchRoots};
 use std::panic::AssertUnwindSafe;
 use std::sync::{Arc, atomic::{AtomicUsize, Ordering}};
 
@@ -34,13 +34,22 @@ fn reads_resolve_or_preserve_the_setup_fault() {
         let second = std::panic::catch_unwind(AssertUnwindSafe(|| {
             RowSource::now(&ctx.evaluator, cjin_rows::WT, "a");
         }));
+        let roots = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            ctx.evaluator.watch_roots(&[], &|| true);
+        }));
+        let links = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            ctx.evaluator.listing_links(".", &|| true);
+        }));
         let _ = std::panic::take_hook();
         assert_eq!(hook_calls.load(Ordering::Relaxed), 0, "{label}");
-        for (attempt, result) in [("top", first.map(|_| ())), ("now", second)] {
+        let expected = unresolved_fault();
+        for (attempt, result) in [
+            ("top", first.map(|_| ())), ("now", second), ("watch_roots", roots), ("listing_links", links),
+        ] {
             let payload = result.unwrap_err();
             let fault = payload.downcast_ref::<crate::context::SetupFailed>()
                 .unwrap_or_else(|| panic!("{label}, {attempt}: wrong panic payload"));
-            assert_eq!(fault.0, unresolved_fault(), "{label}, {attempt}");
+            assert_eq!(fault.0, expected, "{label}, {attempt}");
         }
     }
 }

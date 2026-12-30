@@ -67,6 +67,7 @@ mod store_feedback;
 mod work_left;
 #[cfg(test)]
 mod work_left_tests;
+mod with_table_watch;
 #[cfg(test)]
 pub(crate) use full_reason::full_reason;
 pub(crate) use prove::prove;

@@ -1,4 +1,5 @@
 use super::{bound::Bound, ProveArgs};
+use super::with_table_watch::with_table_watch;
 use crate::context::{load_config, open_context_with, package_roots, Context};
 use crate::{ending_kept::ending_kept, store_call::StoreCall, tool_fault::tool_fault, with_call::with_call};
 use crate::{with_joined_runners::with_joined_runners, with_prune_context::with_prune_context, with_store::with_store};
@@ -63,7 +64,7 @@ fn prove_in(
     ctx: Context, args: &ProveArgs, bound: &Bound, (base, commit, default): (String, String, DefaultBase),
     report: &mut Report, proved: &mut Proved,
 ) -> Result<(), RunFault> {
-    ctx.evaluator.set_up()?;
+    let evaluator = ctx.evaluator.set_up()?;
     let call = if args.json { StoreCall::reporting() } else { StoreCall::new() };
     let mut kept = None;
     let ended = with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store, settlement| {
@@ -71,7 +72,7 @@ fn prove_in(
         let kind = super::prove_call_kind::prove_call_kind(args.plan);
         let head = || cjin_repo::Repository::head(&Git, &ctx.repo.top).map_err(cjin_procedure::git_fault);
         let (result, lines) = with_call(store, &call, kind, &ctx.repo.top, head, || {
-            prove_with(args, bound, (base.clone(), commit.clone(), default), report, &ctx, store, settlement, &call, proved, &mut kept)
+            prove_with(args, bound, (base.clone(), commit.clone(), default), report, (&ctx, evaluator), store, settlement, &call, proved, &mut kept)
         });
         super::close_finding::close_finding(report, lines);
         result
@@ -83,12 +84,12 @@ fn prove_in(
     ended
 }
 fn prove_with(
-    args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, String, DefaultBase), report: &mut Report, ctx: &Context,
+    args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, String, DefaultBase), report: &mut Report, (ctx, evaluator): (&Context, &cjin_evaluator::Evaluator),
     db: &(dyn Store + Sync), settlement: &(dyn RunSettlement + Sync), call: &StoreCall, proved: &mut Proved, kept: &mut Option<bool>,
 ) -> Result<(), RunFault> {
     let mode = ctx.config.watch.resolve(if args.plan { WatchCall::NoRun } else { WatchCall::Prove }).mode;
     let watching = match mode {
-        WatchMode::Off => None,
+        WatchMode::Off | WatchMode::Files | WatchMode::Directories => None,
         WatchMode::Legacy => {
             let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?.tracking(&ctx.tracked);
             let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
@@ -96,8 +97,6 @@ fn prove_with(
             watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
             changes.watch_marks(&mut watch, procio::own_start(), procio::sweep_temp).map(|()| Some((watch, changes)))?
         }
-        WatchMode::Files | WatchMode::Directories => return Err(tool_fault("cannot-watch", "the same command once Jin supports the requested watch mode",
-            &format!("cannot watch {} in {} mode: this Jin does not yet support that mode.", ctx.repo.top.display(), if mode == WatchMode::Files { "files" } else { "directories" })).into()),
     };
     let legacy = watching.as_ref().map(|(_, changes)| legacy_watcher::LegacyWatcher { changes });
     let events = legacy.as_ref().map(|watcher| watcher as &dyn cjin_rows::Watcher);
@@ -117,7 +116,8 @@ fn prove_with(
             include_ignored: args.include_ignored, default_base,
         };
         let prune = |report: &mut Report| with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, report));
-        let (attempted, ended) = cjin_procedure::prove_within(&world, settlement, None, &ask, report, bounded);
+        let (attempted, ended) = with_table_watch(mode, (&ctx.repo.top, &ctx.tracked, &ctx.private),
+            (&ctx.evaluator, evaluator.watch_aliases()), |table| cjin_procedure::prove_within(&world, settlement, table, &ask, report, bounded));
         let stored = ended.as_ref().err().and_then(|error| {
             super::store_failed::store_failed(
                 error, report.ran.len(), proved.stopped + attempted.stopped, proved.listings_saved + attempted.listings_saved,

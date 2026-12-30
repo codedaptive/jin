@@ -1,6 +1,6 @@
 use super::RowsOnce;
 use cjin_evaluator::Evaluator;
-use cjin_rows::{ReadRows, Row, RowSource, RunEvidence};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence, WatchRoots};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -9,6 +9,16 @@ fn rows(once: &RowsOnce) -> &Evaluator {
     match once.set_up() {
         Ok(evaluator) => evaluator,
         Err(fault) => std::panic::resume_unwind(Box::new(super::SetupFailed(fault))),
+    }
+}
+
+impl WatchRoots for RowsOnce {
+    fn watch_roots(&self, listing_roots: &[String], keep_going: &dyn Fn() -> bool) -> Vec<PathBuf> {
+        rows(self).watch_roots(listing_roots, keep_going)
+    }
+
+    fn listing_links(&self, root: &str, keep_going: &dyn Fn() -> bool) -> Vec<(PathBuf, PathBuf)> {
+        rows(self).listing_links(root, keep_going)
     }
 }
 
@@ -39,10 +49,6 @@ impl RowSource for RowsOnce {
 
     fn forget(&self) {
         rows(self).forget()
-    }
-
-    fn walk_outside_again(&self) {
-        rows(self).walk_outside_again()
     }
 
     fn outside_files(&self) -> Vec<String> {

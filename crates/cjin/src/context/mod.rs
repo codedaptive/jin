@@ -79,6 +79,7 @@ pub(crate) struct Context {
     pub tracked: BTreeSet<String>,
     pub left_out: BTreeSet<String>,
     pub evaluator: RowsOnce,
+    pub(crate) private: PathBuf,
     pub state_folder: PathBuf,
     pub name: Option<String>,
     pub state: Option<PathBuf>,
@@ -112,11 +113,11 @@ pub(crate) fn open_context_in(write: bool, config: Option<(JinConfig, FailedRoot
     let private = plain_path::canonical(&state_folder, |_| false).unwrap_or_else(|_| state_folder.clone());
     visible.retain(|p| !repo.top.join(p).starts_with(&private));
     let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()), &tracked)
-        .excluding(private)
+        .excluding(private.clone())
         .with_left_out(&left_out);
     let tools = writable.and_then(tool_copies::tool_copies);
     let evaluator = RowsOnce::new(environments(&config, evaluator, home));
-    Ok(Context { repo, config, failed, tracked, left_out, evaluator, state_folder, name, state, tools })
+    Ok(Context { repo, config, failed, tracked, left_out, evaluator, private, state_folder, name, state, tools })
 }
 
 pub(crate) fn state_folder(home: Option<&OsStr>) -> Result<PathBuf, String> {

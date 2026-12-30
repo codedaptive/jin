@@ -59,6 +59,7 @@ fn runner_listing_spends_the_stored_result_check_budget() {
             )),
             tracked,
             left_out: BTreeSet::new(),
+            private: top.join("state"),
             state_folder: top.join("state"),
             name: Some("test".into()),
             state: Some(top.join("state/test")),

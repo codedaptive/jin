@@ -16,6 +16,7 @@ fn prune_borrows_the_context_and_any_supplied_runners() {
         )),
         tracked,
         left_out: BTreeSet::new(),
+        private: top.join("state"),
         state_folder: top.join("state"),
         name: Some("test".into()),
         state: Some(top.join("state/test")),

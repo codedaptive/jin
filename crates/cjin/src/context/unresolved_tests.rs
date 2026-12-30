@@ -15,6 +15,7 @@ pub(crate) fn unresolved(state: &Path) -> Context {
         )),
         tracked,
         left_out: BTreeSet::new(),
+        private: state.into(),
         state_folder: state.into(),
         name: Some("test".into()),
         state: Some(state.join("test")),

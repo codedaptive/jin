@@ -21,12 +21,6 @@ fn outside_walk_and_passed_over_answer_through_rows_once() {
     if first != vec![name("a.bin")] {
         failed.push(format!("outside_files at set-up: {first:?}"));
     }
-    std::fs::write(ext.join("b.bin"), b"b\n").unwrap();
-    once.walk_outside_again();
-    let walked = once.outside_files();
-    if walked != vec![name("a.bin"), name("b.bin")] {
-        failed.push(format!("outside_files after walk_outside_again: {walked:?}"));
-    }
     for (rel, expected) in [("jin-state/x", true), ("target/x", true), ("src/a.rs", false)] {
         let actual = once.passed_over(rel);
         if actual != expected {
