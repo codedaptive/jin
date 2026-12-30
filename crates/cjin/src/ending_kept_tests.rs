@@ -35,6 +35,8 @@ fn ending_kept_tracks_finished_work_not_the_stop_mark() {
             outcome: outcome.into(), reason: None, why_error: String::new(), seconds: Some(0.0),
             result_id: result_id.into(),
             output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
+            started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::UNIX_EPOCH,
+            evidence: Default::default(), tests_left: vec![], staged_run: None,
         };
         let ran = run.into_iter().map(|(outcome, id)| result("test_a", outcome, id)).collect();
         let faults = if fault { vec![ToolFault::new(STORE_NOT_READY, "retry")] } else { vec![] };

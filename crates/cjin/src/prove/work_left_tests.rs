@@ -35,6 +35,8 @@ fn deadline_after_launch() {
                 outcome: "fail".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: String::new(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
                 why: vec![], duration_ms: Some(0), file_duration_ms: None,
+                started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH,
+                evidence: Default::default(), tests_left: vec![], staged_run: None,
             });
         }
         let bound = Bound::new(None, Instant::now()).with_stop(RUNNING);
