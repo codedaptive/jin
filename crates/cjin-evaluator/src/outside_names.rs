@@ -12,22 +12,28 @@ struct Member {
     target: Option<String>,
 }
 
-pub(super) fn outside_names(dir: &Path, private: &dyn Fn(&str) -> bool) -> (String, Vec<Reached>) {
+pub(super) fn outside_names(dir: &Path, private: &dyn Fn(&str) -> bool) -> super::outside_walk::OutsideWalk {
     if matches!(read_regular::shape(dir), PathShape::Absent) {
-        return (ABSENT.into(), Vec::new());
+        return (ABSENT.into(), Vec::new(), Vec::new());
     }
+    let mut roots = Vec::new();
     let mut unreadable = false;
     let mut cache = HashMap::new();
     let mut records = root_records(dir, &mut unreadable);
     let mut files = Vec::new();
-    let mut stack = vec![(dir.to_path_buf(), String::new(), Vec::new(), 0)];
-    while let Some((path, prefix, mut chain, links)) = stack.pop() {
-        let folder = plain_path::canonical_or_named(&path, missing).0;
+    let mut stack = vec![(dir.to_path_buf(), String::new(), Vec::new(), 0, true)];
+    while let Some((path, prefix, mut chain, links, root)) = stack.pop() {
+        let (folder, unresolved) = plain_path::canonical_or_named(&path, missing);
         if chain.contains(&folder) {
             continue;
         }
         chain.push(folder.clone());
-        let members = cache.entry(folder.clone()).or_insert_with(|| listing(&folder, &mut unreadable));
+        let Some(members) = cache.entry(folder.clone()).or_insert_with(|| listing(&folder, &mut unreadable)) else {
+            continue;
+        };
+        if root && !unresolved {
+            roots.push((PathBuf::from(&prefix), folder.clone()));
+        }
         for member in members.iter() {
             let rel = child_rel(&prefix, &member.name);
             if private(&rel) {
@@ -36,7 +42,7 @@ pub(super) fn outside_names(dir: &Path, private: &dyn Fn(&str) -> bool) -> (Stri
             let path = folder.join(&member.name);
             let links = links + usize::from(member.link);
             if member.folder == Some(true) {
-                stack.push((path, rel.clone(), chain.clone(), links));
+                stack.push((path, rel.clone(), chain.clone(), links, member.link));
             } else {
                 let key = if member.link { plain_path::key_or_named(&path, missing).0 } else { path };
                 files.push(Reached { name: dir.join(&rel), links, key });
@@ -45,7 +51,7 @@ pub(super) fn outside_names(dir: &Path, private: &dyn Fn(&str) -> bool) -> (Stri
         }
     }
     let hash = cjin_tree::names_hash(records.iter().map(|(name, target)| (name.as_str(), target.as_deref())));
-    (if unreadable { format!("{UNREADABLE}{hash}") } else { hash }, files)
+    (if unreadable { format!("{UNREADABLE}{hash}") } else { hash }, files, roots)
 }
 
 fn root_records(dir: &Path, unreadable: &mut bool) -> Vec<(String, Option<String>)> {
@@ -61,10 +67,10 @@ fn root_records(dir: &Path, unreadable: &mut bool) -> Vec<(String, Option<String
     }
 }
 
-fn listing(dir: &Path, unreadable: &mut bool) -> Vec<Member> {
+fn listing(dir: &Path, unreadable: &mut bool) -> Option<Vec<Member>> {
     let Ok(entries) = fs::read_dir(dir) else {
         *unreadable = true;
-        return Vec::new();
+        return None;
     };
     let mut members = Vec::new();
     for entry in entries {
@@ -86,7 +92,7 @@ fn listing(dir: &Path, unreadable: &mut bool) -> Vec<Member> {
             members.push(Member { name, folder: Some(metadata.is_dir()), link: false, target: None });
         }
     }
-    members
+    Some(members)
 }
 
 fn text(path: PathBuf) -> Option<String> {

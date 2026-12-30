@@ -51,6 +51,9 @@ mod unless_refused;
 mod unless_refused_tests;
 mod unusable_at;
 mod with_listing_rows;
+mod with_listing_watch;
+#[cfg(test)]
+mod with_listing_watch_tests;
 mod with_settlement;
 #[cfg(test)]
 mod with_settlement_tests;

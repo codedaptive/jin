@@ -23,6 +23,7 @@ mod hashed_now;
 mod in_repo;
 mod is_noise;
 mod kept_since;
+mod list_rows;
 mod list_state;
 mod lookup_key;
 mod made_path;
@@ -54,7 +55,12 @@ mod stored;
 mod unlistable_kind;
 mod walk_outside;
 pub mod watch;
+mod watch_aliases;
+#[cfg(test)]
+mod watch_aliases_tests;
+mod watch_roots;
 pub use evaluator::Evaluator;
+pub use watch_aliases::WatchAliases;
 pub use git_view::RepositoryGitView;
 pub use setup_fault::SetupFault;
 

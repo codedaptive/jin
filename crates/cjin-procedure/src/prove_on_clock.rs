@@ -5,7 +5,7 @@ use cjin_runner::RunFault;
 use std::time::Duration;
 
 pub fn prove_on_clock(
-    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), watcher: Option<&dyn cjin_rows::WatchJudge>,
+    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), watcher: Option<crate::TableWatch>,
     ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
 ) -> (Proved, Result<(), RunFault>) {
     crate::prove_within(world, settlement, watcher, ask, report, &BoundedRows::new(world.rows, clock, CHECK_BUDGET))

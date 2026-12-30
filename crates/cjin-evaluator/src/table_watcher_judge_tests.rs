@@ -49,7 +49,7 @@ fn judge(case: Case) {
     let tracked = case.tracked.iter().map(|name| (*name).to_owned()).collect();
     let source = Source;
     let watcher = TableWatcher::new(WatchMode::Files, &source, &clock)
-        .judging(Path::new("/repo"), &git, &tracked);
+        .judging(Path::new("/repo"), &git, &tracked, None);
     let evidence = RunEvidence {
         created: case.made.into_iter().map(PathBuf::from).collect(),
         ..RunEvidence::default()
@@ -75,7 +75,7 @@ fn judge_loss_uses_written_names_and_only_inputs_in_the_walk() {
     let clock = Clock(start);
     let tracked = BTreeSet::from(["Cargo.lock".to_owned()]);
     let watcher = TableWatcher::new(WatchMode::Directories, &Source, &clock)
-        .judging(Path::new("/repo"), &Git(&[]), &tracked);
+        .judging(Path::new("/repo"), &Git(&[]), &tracked, None);
     for (folder, read, expected) in [
         ("tmp/../src", "src/deep/a", WatchJudgment::Lost),
         ("/repo/src/../other", "src/a", WatchJudgment::Kept),

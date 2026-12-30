@@ -10,25 +10,28 @@ use std::collections::BTreeSet;
 use std::time::Instant;
 
 pub fn prove_within(
-    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), watcher: Option<&dyn cjin_rows::WatchJudge>,
+    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), watcher: Option<crate::TableWatch>,
     ask: &Ask, report: &mut Report, bound: &BoundedRows,
 ) -> (Proved, Result<(), RunFault>) {
     let runs_from = cjin_runner::runs_ended();
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let now = || bound.now();
+    let started_roots = std::sync::OnceLock::new();
     let missing = MissingStore::on_clock(world.store, &now);
     let resolved = world.config.watch.resolve(WatchCall::Prove);
-    let (missing, watch) = if listing_settlement(resolved.mode, ask.plan) {
-        let Some(judge) = watcher.filter(|judge| judge.mode() == resolved.mode) else {
+    let (missing, watch, table) = if listing_settlement(resolved.mode, ask.plan) {
+        let Some(table) = watcher.filter(|table| table.judge.mode() == resolved.mode) else {
             let fault = cjin_cases::ToolFault::new("cannot-watch", "Start the configured watch before proving");
             report.exit = 4;
             report.add_fault(fault.clone());
             return (Proved::default(), Err(RunFault::Failed(fault.error("the requested watch is not running"))));
         };
-        let missing = missing.with_settlement(settlement).with_listing_rows(world.rows);
-        (missing, Some((judge, std::time::Duration::from_millis(resolved.settle_ms))))
+        let missing = missing.with_settlement(settlement).with_listing_rows(world.rows)
+            .with_listing_watch(table.roots, &started_roots);
+        let watch = (table.judge, std::time::Duration::from_millis(resolved.settle_ms));
+        (missing, Some(watch), Some((table, &started_roots)))
     } else {
-        (missing, None)
+        (missing, None, None)
     };
     let mut work = crate::watch_work::WatchWork::default();
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
@@ -42,7 +45,7 @@ pub fn prove_within(
     let waited = read.map(|()| world.ting.await_ready(until, &paths.left_out));
     let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, runs_from, report, |report, proved, unlisted| {
         let mut state = crate::attempt_state::AttemptState {
-            proved, settlement, watch, work: &mut work, runs_from, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
+            proved, settlement, watch, table, work: &mut work, runs_from, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
             listed: BTreeSet::new(), refused: BTreeSet::new(), told: None, placement_causes: Vec::new(), unlisted, call_scope: crate::call_scope::call_scope(&world.config.zones, ask, None),
         };
         let first = crate::first_attempt::first_attempt(&waited, world, &missing, bound, ask, report, &mut state);

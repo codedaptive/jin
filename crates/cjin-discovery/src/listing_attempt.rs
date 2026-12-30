@@ -9,6 +9,7 @@ pub(crate) struct ListingAttempt {
     pub(crate) ended_monotonic: Instant,
     pub(crate) reads: Vec<Row>,
     pub(crate) evidence: RunEvidence,
+    pub(crate) unwatched_link: Option<String>,
     pub(crate) builds: BuildRecords,
     pub(crate) inventory: Option<DraftInventory>,
 }

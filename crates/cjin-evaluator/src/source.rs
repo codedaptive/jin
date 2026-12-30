@@ -1,6 +1,5 @@
-use super::{child_rel::child_rel, lookup_key::lookup_key, missing::missing, resolved::resolved, Evaluator};
+use super::{lookup_key::lookup_key, missing::missing, resolved::resolved, Evaluator};
 use cjin_rows::{ReadRows, Row, RowSource, RunEvidence, LIST, WT};
-use read_regular::PathShape;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -60,25 +59,7 @@ impl RowSource for Evaluator {
 
     fn list_rows(&self, root: &str) -> Vec<Row> {
         let mut rows = Vec::new();
-        let root = root.trim_end_matches('/');
-        let mut pending = vec![cjin_rows::written_name(root).to_string()];
-        while let Some(rel) = pending.pop() {
-            if self.private(&self.top.join(&rel)) {
-                continue;
-            }
-            rows.push(self.now(LIST, &rel));
-            let Ok(entries) = std::fs::read_dir(self.top.join(&rel)) else { continue };
-            for entry in entries.filter_map(|e| e.ok()) {
-                if read_regular::shape(&entry.path()) != PathShape::Directory {
-                    continue;
-                }
-                let child = child_rel(&rel, &entry.file_name().to_string_lossy());
-                if !self.passes_over(&child, true) {
-                    pending.push(child);
-                }
-            }
-        }
-
+        self.walk_listing(root, &|| true, |rel| rows.push(self.now(LIST, rel)), None);
         rows
     }
 

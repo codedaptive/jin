@@ -49,7 +49,7 @@ fn mixed_judgments_withdraw_each_group_once_and_release_independent_work() {
     report.ran[3].reads.push(Row::new(WT, "c/src", "before"));
     let listings = [StagedListing {
         id: "r1".into(), source: "py:b".into(), started: (UNIX_EPOCH, start), reads: vec![Row::new(WT, "b/src", "before")],
-        evidence: Default::default(),
+        evidence: Default::default(), unwatched_link: None,
     }];
     let mut work = WatchWork::default();
     work.receipts.push(QueuedReceipt {

@@ -2,9 +2,9 @@
 mod stand_ins;
 
 use cjin_config::{settings_from_named, PlaceRead};
-use cjin_procedure::{Ask, DefaultBase, World};
+use cjin_procedure::{Ask, DefaultBase, TableWatch, World};
 use cjin_report::Report;
-use cjin_rows::{CannotWatch, Row, RunEvidence, RunWatchReports, WatchJudge, WatchJudgment, WatchMode, WatchReport, Watcher};
+use cjin_rows::{CannotWatch, Row, RunEvidence, RunWatchReports, WatchJudge, WatchJudgment, WatchMode, WatchReport, WatchRoots, Watcher};
 use cjin_store::{CallKind, CallStart, History, Inventories, Observations, Receipts};
 use stand_ins::Repo;
 use std::path::{Path, PathBuf};
@@ -53,6 +53,21 @@ impl WatchJudge for QuietWatcher {
     }
 }
 
+macro_rules! no_watch_roots {
+    ($($watcher:ty),+) => {$ (
+        impl WatchRoots for $watcher {
+            fn watch_roots(&self, _: &[String], _: &dyn Fn() -> bool) -> Vec<PathBuf> { Vec::new() }
+            fn listing_links(&self, _: &str, _: &dyn Fn() -> bool) -> Vec<(PathBuf, PathBuf)> { Vec::new() }
+        }
+    )+};
+}
+
+no_watch_roots!(ScriptedWatcher, QuietWatcher, EvidenceWatcher, StopAtDrain);
+
+fn table<W: WatchJudge + WatchRoots>(watcher: &W) -> Option<TableWatch<'_>> {
+    Some(TableWatch { judge: watcher, roots: watcher })
+}
+
 macro_rules! settlement_cases {
     ($( $name:ident: ($settings:literal, $mode:expr) ),+ $(,)?) => {$ (
         #[test]
@@ -74,11 +89,11 @@ macro_rules! settlement_cases {
                     commit: "HEAD".into(), plan: false, full: true, because: "asked".into(), jobs: 1,
                     default_base: DefaultBase::None,
                 };
-                let judge: Option<&dyn WatchJudge> = match $mode {
-                    WatchMode::Files | WatchMode::Directories => Some(&_watcher),
+                let watcher = match $mode {
+                    WatchMode::Files | WatchMode::Directories => table(&_watcher),
                     WatchMode::Off | WatchMode::Legacy => None,
                 };
-                cjin_procedure::prove_on_clock(&world, &repo.store, judge, &ask, &mut report, &|| Duration::ZERO)
+                cjin_procedure::prove_on_clock(&world, &repo.store, watcher, &ask, &mut report, &|| Duration::ZERO)
             });
             assert!(result.is_ok(), "{result:?}: {}", report.text());
             assert_eq!(report.exit, 0, "{}", report.text());
@@ -102,7 +117,7 @@ settlement_cases! {
     watch_settlement_legacy: ("watch=true\n", WatchMode::Legacy),
 }
 
-fn prove_watched_tree_with(repo: &Repo, watcher: &dyn WatchJudge) -> (Report, Result<(), cjin_runner::RunFault>) {
+fn prove_watched_tree_with<W: WatchJudge + WatchRoots>(repo: &Repo, watcher: &W) -> (Report, Result<(), cjin_runner::RunFault>) {
     repo.store.start_call(&CallStart {
         pid: 1, started_ms: 1, folder: repo.top().to_path_buf(), commit: None, kind: CallKind::Prove,
     }).unwrap();
@@ -119,7 +134,7 @@ fn prove_watched_tree_with(repo: &Repo, watcher: &dyn WatchJudge) -> (Report, Re
             default_base: DefaultBase::None,
         };
         cjin_procedure::prove_on_clock(
-            &world, &repo.store, Some(watcher), &ask, &mut report, &|| Duration::ZERO,
+            &world, &repo.store, table(watcher), &ask, &mut report, &|| Duration::ZERO,
         )
     });
     (report, result)
@@ -129,7 +144,7 @@ fn prove_watched_tree(repo: &Repo) -> (Report, Result<(), cjin_runner::RunFault>
     prove_watched_tree_with(repo, &QuietWatcher(WatchMode::Files))
 }
 
-fn prove_scripted(repo: &Repo, watcher: &dyn WatchJudge, plan: bool) -> (Report, Result<(), cjin_runner::RunFault>, Vec<String>) {
+fn prove_scripted<W: WatchJudge + WatchRoots>(repo: &Repo, watcher: &W, plan: bool) -> (Report, Result<(), cjin_runner::RunFault>, Vec<String>) {
     repo.store.start_call(&CallStart {
         pid: 1, started_ms: 1, folder: repo.top().to_path_buf(), commit: None, kind: CallKind::Prove,
     }).unwrap();
@@ -146,7 +161,7 @@ fn prove_scripted(repo: &Repo, watcher: &dyn WatchJudge, plan: bool) -> (Report,
             commit: "HEAD".into(), plan, full: true, because: "asked".into(), jobs: 1,
             default_base: DefaultBase::None,
         };
-        cjin_procedure::prove_on_clock(&world, &repo.store, Some(watcher), &ask, &mut report, &|| Duration::ZERO)
+        cjin_procedure::prove_on_clock(&world, &repo.store, table(watcher), &ask, &mut report, &|| Duration::ZERO)
     });
     (report, result, store.into_writes())
 }
@@ -452,7 +467,7 @@ fn watch_settlement_stop_bound_keeps_finished_work_after_window() {
             commit: "HEAD".into(), plan: false, full: true, because: "asked".into(), jobs: 1,
             default_base: DefaultBase::None,
         };
-        cjin_procedure::prove_on_clock(&world, &repo.store, Some(&watcher), &ask, &mut report, &|| Duration::ZERO)
+        cjin_procedure::prove_on_clock(&world, &repo.store, table(&watcher), &ask, &mut report, &|| Duration::ZERO)
     });
     assert!(result.is_ok(), "{result:?}: {}", report.text());
     assert_eq!(report.ran.len(), 1, "{}", report.text());
@@ -567,7 +582,7 @@ fn watch_settlement_retryable_read_recovers_and_settles() {
             commit: "HEAD".into(), plan: false, full: false, because: "asked".into(), jobs: 1,
             default_base: DefaultBase::None,
         };
-        cjin_procedure::prove_on_clock(&world, &repo.store, Some(&watcher), &ask, &mut report, &|| Duration::ZERO)
+        cjin_procedure::prove_on_clock(&world, &repo.store, table(&watcher), &ask, &mut report, &|| Duration::ZERO)
     });
     assert!(result.is_ok(), "{result:?}: {}", report.text());
     assert_eq!(repo.reads_window.totals.lock().unwrap().len(), 1, "{}", report.text());

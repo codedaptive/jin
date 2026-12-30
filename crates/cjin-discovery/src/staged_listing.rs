@@ -8,4 +8,5 @@ pub struct StagedListing {
     pub started: (SystemTime, Instant),
     pub reads: Vec<Row>,
     pub evidence: RunEvidence,
+    pub unwatched_link: Option<String>,
 }

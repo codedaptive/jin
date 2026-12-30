@@ -5,6 +5,10 @@ use cjin_rows::{WatchJudge, WatchJudgment, WatchReport};
 impl WatchDecision {
     pub fn judge_listings(&mut self, watcher: &dyn WatchJudge, listings: &[StagedListing], reports: &[WatchReport]) {
         for listing in listings {
+            if let Some(link) = &listing.unwatched_link {
+                self.listings.insert(listing.id.clone(), link.clone());
+                continue;
+            }
             match watcher.judge(listing.started, &listing.reads, &listing.evidence, reports) {
                 WatchJudgment::Kept => {}
                 WatchJudgment::Lost => {

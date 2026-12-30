@@ -18,6 +18,8 @@ pub struct Evaluator {
     pub(super) outside: Vec<PathBuf>,
     pub(super) walks: Mutex<BTreeMap<PathBuf, String>>,
     pub(super) outside_files: Mutex<Vec<String>>,
+    pub(super) outside_roots: Mutex<std::sync::Arc<[(PathBuf, PathBuf)]>>,
+    pub(super) watch_aliases: super::WatchAliases,
     pub(super) outside_faults: Vec<(cjin_cases::ToolFault, String)>,
     pub(super) left_out: BTreeSet<String>,
     pub(super) ignored: BTreeSet<String>,
@@ -53,6 +55,10 @@ impl Evaluator {
         self.outside = super::stored::resolve(&self.entries);
         self.walk_outside();
         self
+    }
+
+    pub fn watch_aliases(&self) -> super::WatchAliases {
+        self.watch_aliases.clone()
     }
 
     pub fn with_left_out(mut self, left_out: &BTreeSet<String>) -> Self {

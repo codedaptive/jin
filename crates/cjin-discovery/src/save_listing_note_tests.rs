@@ -90,7 +90,7 @@ fn a_draft_without_an_inventory_keeps_the_note_roles() {
     let started = (SystemTime::now(), Instant::now());
     let ended = (Instant::now(), SystemTime::now());
     let listed = (&[][..], Default::default());
-    store.open_listing_draft("py:a", started, ended, vec![], listed, || BuildRecords { reads: vec![], writes: vec![] });
+    store.open_listing_draft("py:a", started, ended, vec![], listed, &|| None, || BuildRecords { reads: vec![], writes: vec![] }).unwrap();
     save_listing_note::<String>(&store, |_| Some("hash".into()), "py:a", None, None, |_| Ok(supplied())).unwrap();
     assert!(memory.findings().unwrap().is_empty());
     memory.settle_call().unwrap();
@@ -110,10 +110,10 @@ fn a_draft_with_unreadable_state_stages_only_the_note() {
         let store = MissingStore::new(&memory).with_settlement(&memory);
         let started = (SystemTime::now(), Instant::now());
         let ended = (Instant::now(), SystemTime::now());
-        store.open_listing_draft("py:a", started, ended, vec![], (&[], Default::default()), || BuildRecords {
+        store.open_listing_draft("py:a", started, ended, vec![], (&[], Default::default()), &|| None, || BuildRecords {
             reads: vec![("unit".into(), "artifact".into(), vec![Row::new(WT, "a/build-input", "v2")])],
             writes: vec![("unit".into(), vec!["target/bin".into()])],
-        });
+        }).unwrap();
         assert!(store.draft_listing_inventory("py:a", || DraftInventory {
             key: "key".into(),
             rows: vec![Row::new(WT, "a/input", "v1")],

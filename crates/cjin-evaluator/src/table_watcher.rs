@@ -32,6 +32,7 @@ struct JudgeInputs<'a> {
     top: PathBuf,
     git: &'a dyn GitView,
     tracked: &'a BTreeSet<String>,
+    aliases: crate::WatchAliases,
 }
 
 fn in_walk(inputs: &JudgeInputs<'_>, path: &Path) -> bool {

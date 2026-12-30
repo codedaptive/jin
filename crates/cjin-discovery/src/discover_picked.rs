@@ -38,7 +38,9 @@ pub fn discover_picked<'a>(
                 None => {
                     let look = UncollectedLook { root: &root.path, runner, source: &source, db, current, picked };
                     let tool = select(&runner.kind);
-                    let listed = list_fresh(&look, root.failed.as_deref(), tool, &mut refused, &mut tests, &mut relisted)?;
+                    let listed = list_fresh(
+                        &look, root.failed.as_deref(), tool, &mut refused, &mut tests, &mut relisted, &cjin_runner::launch_refused,
+                    )?;
                     let Some(listed) = listed else { break 'walk };
                     listed
                 }

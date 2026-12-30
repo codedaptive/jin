@@ -6,12 +6,12 @@ use crate::uncollected_look::UncollectedLook;
 use crate::{Refused, UncollectedFile};
 use cjin_cases::TestCase;
 use cjin_rows::{read_name, written_name, Row, LIST, UNREADABLE, WT};
-use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
+use cjin_runner::{Discovery, ListingError, Runner, StopKind, Uncollected};
 use std::time::{Instant, SystemTime};
 
 pub(crate) fn list_fresh(
     look: &UncollectedLook<'_>, failed: Option<&str>, tool: &dyn Runner, refused: &mut Refused,
-    tests: &mut Vec<TestCase>, relisted: &mut Vec<String>,
+    tests: &mut Vec<TestCase>, relisted: &mut Vec<String>, scan_stop: &dyn Fn() -> Option<StopKind>,
 ) -> Result<Option<(Vec<String>, Vec<String>)>, String> {
     let UncollectedLook { root, runner, source, db, .. } = *look;
     let mut made = ToolListing::default();
@@ -29,7 +29,12 @@ pub(crate) fn list_fresh(
     let ended = (Instant::now(), SystemTime::now());
     db.note_listing_end(ended.0);
     let evidence = std::mem::take(&mut made.evidence);
-    db.open_listing_draft(source, started, ended, folders, (made.reads(&listed), evidence), || tool.take_listing_build_records(root));
+    if let Err(kind) = db.open_listing_draft(
+        source, started, ended, folders, (made.reads(&listed), evidence), scan_stop, || tool.take_listing_build_records(root),
+    ) {
+        refused.record_stop(source.to_owned(), cjin_runner::stop_text(kind, "the next listing link check"), kind);
+        return Ok(None);
+    }
     let mut found = match listed {
         Ok(found) => found,
         Err(error) => {

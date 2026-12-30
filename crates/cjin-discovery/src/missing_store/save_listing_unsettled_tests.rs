@@ -45,6 +45,7 @@ fn save_listing_unsettled_publishes_inventory_and_builds_only_after_settlement()
         ended_monotonic: Instant::now(),
         reads: reads.clone(),
         evidence: Default::default(),
+        unwatched_link: None,
         builds,
         inventory: Some(DraftInventory { key: "key".into(), rows: rows.clone(), outcome }),
     };
@@ -94,6 +95,7 @@ fn save_listing_unsettled_latches_failure_and_suppresses_later_writes() {
             ended_monotonic: Instant::now(),
             reads: vec![],
             evidence: Default::default(),
+            unwatched_link: None,
             builds: BuildRecords::default(),
             inventory: Some(DraftInventory { key: key.into(), rows: vec![], outcome }),
         };

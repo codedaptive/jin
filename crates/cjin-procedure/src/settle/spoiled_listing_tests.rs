@@ -12,7 +12,7 @@ fn changed_listing_names_only_its_pending_tests_without_displacing_an_earlier_lo
     };
     let listing = StagedListing {
         id: "attempt".into(), source: "py:a".into(), started: (UNIX_EPOCH, Instant::now()),
-        reads: vec![], evidence: Default::default(),
+        reads: vec![], evidence: Default::default(), unwatched_link: None,
     };
     let mut report = Report {
         pending: vec![(case("other"), vec![]), (case("waiting"), vec![])],

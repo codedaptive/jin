@@ -3,6 +3,7 @@ use crate::listing_attempt::ListingAttempt;
 use crate::StagedListing;
 use cjin_store::{RunSettlement, Store, Unusable};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
@@ -16,6 +17,7 @@ pub struct MissingStore<'a> {
     pub(super) refused: AtomicBool,
     pub(crate) settlement: Option<&'a (dyn RunSettlement + Sync)>,
     pub(crate) listing_rows: Option<&'a (dyn cjin_rows::RowSource + Sync)>,
+    pub(super) listing_watch: Option<(&'a dyn cjin_rows::WatchRoots, &'a OnceLock<Vec<PathBuf>>)>,
     pub(super) staged: Mutex<Vec<StagedListing>>,
     pub(super) drafts: Mutex<BTreeMap<String, ListingAttempt>>,
     pub(super) listing_end: Mutex<Option<Instant>>,
@@ -28,7 +30,7 @@ impl<'a> MissingStore<'a> {
             inner, clock: None, unusable: Mutex::new(None), saved: Mutex::new(Vec::new()),
             save_failed: AtomicBool::new(false), refused: AtomicBool::new(false), first_call: OnceLock::new(),
             settlement: None, staged: Mutex::new(Vec::new()), drafts: Mutex::new(BTreeMap::new()),
-            listing_rows: None, listing_end: Mutex::new(None),
+            listing_rows: None, listing_watch: None, listing_end: Mutex::new(None),
         }
     }
 

@@ -1,7 +1,6 @@
 use cjin_discovery::MissingStore;
 use crate::bounded_rows::BoundedRows;
 use crate::cases::Listed;
-use crate::spare::spare_unlisted;
 use crate::known::Known;
 use crate::step::Step;
 use crate::scope::Scope;
@@ -25,6 +24,7 @@ pub(crate) struct Run<'a> {
     pub world: &'a World<'a>,
     pub settlement: &'a (dyn cjin_store::RunSettlement + Sync),
     pub watch: Option<(&'a dyn cjin_rows::WatchJudge, Duration)>,
+    pub table: Option<(crate::TableWatch<'a>, &'a std::sync::OnceLock<Vec<std::path::PathBuf>>)>,
     pub work: &'a mut crate::watch_work::WatchWork,
     pub ask: &'a Ask,
     pub scope: Scope,
@@ -68,7 +68,7 @@ pub(crate) struct Run<'a> {
 }
 
 pub fn prove(
-    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), watcher: Option<&dyn cjin_rows::WatchJudge>,
+    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), watcher: Option<crate::TableWatch>,
     ask: &Ask, report: &mut Report,
 ) -> (Proved, Result<(), RunFault>) {
     let started = Instant::now();
@@ -76,86 +76,6 @@ pub fn prove(
 }
 
 impl Run<'_> {
-    fn nodes(&self) -> Vec<(String, Vec<String>)> {
-        let mut nodes: Vec<(String, Vec<String>)> = self.scope.zones.iter().map(|z| (z.clone(), self.scope.zone_levels.clone())).collect();
-        if self.scope.root {
-            nodes.push((ROOT.to_string(), self.scope.repo_levels.clone()));
-        }
-        nodes
-    }
-
-    pub(crate) fn walk(&mut self, report: &mut Report) -> Result<(), RunFault> {
-        let nodes = self.nodes();
-        let mut reaches = BTreeMap::new();
-        if !self.scope.no_ting && !self.scope.zones.is_empty() {
-            report.findings.push(ting_text!(reach).into());
-        }
-        for (id, levels) in &nodes {
-            for level in levels {
-                self.bound.at(id, level);
-                let mut decision = self.decide(id, level, report)?;
-                if let Decision::Picked(picked) = &mut decision {
-                    let omitted = crate::left_out_picks::left_out_picks(self.world, &self.scope, id, level, picked)?;
-                    if self.note_left_out_roots(id, level, picked, &mut report.findings) || !omitted.is_empty() {
-                        self.no_receipt.insert((id.clone(), level.clone()));
-                    }
-                    report.left_out.extend(omitted);
-                    let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
-                    reaches.insert((id.clone(), level.clone()), picked.uncertain.keys().cloned().collect());
-                    let left = spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?;
-                    self.spared.insert((id.clone(), level.clone()), left);
-                }
-                self.decided.insert((id.clone(), level.clone()), decision);
-                self.order.push((id.clone(), level.clone()));
-            }
-        }
-        let answering: Vec<String> = self.decided.values().filter_map(|d| match d { Decision::Holds { receipt, .. } => Some(receipt.clone()), _ => None }).collect();
-        self.hold_results(&[], &answering)?;
-        crate::store_ready::store_ready(self.missing)?;
-        if !self.scope.no_ting && self.decided.iter().any(|((id, _), decision)| {
-            id == ROOT && matches!(decision, Decision::Picked(_))
-        }) {
-            for zone in self.scope.tree.children(ROOT) {
-                self.scope.zone_reach(self.world, &zone.id)?;
-            }
-        }
-        self.settle_uncovered(report)?;
-        if self.ask.plan {
-            self.report_holds(report, false)?;
-            report_ignored(self, report)?;
-            self.report_plan(report)?;
-            self.check_placement(report)?;
-            return Ok(());
-        }
-        let picks: Vec<(String, String, Selection)> = self.decided.iter()
-            .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
-            .collect();
-        let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
-        let mut gone = match self.list(&borrowed, report) {
-            Err(cut) if self.listing_cut.end.is_some() => return Err(self.cut_stop(&nodes, cut, report)),
-            listed => listed?,
-        };
-        let rest = (|| -> Result<(), RunFault> {
-            self.settle_uncovered(report)?;
-            self.report_unlistable(&nodes, report)?;
-            report_ignored(self, report)?;
-            if self.place_after_listing(&mut gone, &picks, report)? {
-                return Ok(());
-            }
-            if !self.ask.include_ignored {
-                for (id, level, picked) in &picks {
-                    let key = (id.clone(), level.clone());
-                    let changed = self.scope.changed.get(&key).map(|c| c.files.as_slice()).unwrap_or_default();
-                    self.forget_reached(picked, &reaches[&key], changed, id, level)?;
-                }
-            }
-            crate::store_ready::store_ready(self.missing)?;
-            self.run_nodes(&nodes, report)?;
-            self.temp_fault.as_ref().map_or(Ok(()), |(text, _)| Err(RunFault::Failed(text.clone())))
-        })();
-        gone.map_or(rest, |failure| Err(RunFault::Failed(failure)))
-    }
-
     pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, RunFault> {
         let mut out = BTreeMap::new();
         for (id, level) in &self.order {
@@ -285,23 +205,6 @@ impl Run<'_> {
         }
         Ok(Ok(top))
     }
-}
-
-fn report_ignored(run: &Run, report: &mut Report) -> Result<(), RunFault> {
-    if run.ask.include_ignored {
-        return Ok(());
-    }
-    let mut count = 0;
-    for test in &run.ignored {
-        for (id, level) in &run.order {
-            if run.ignored_owner(test, id, level)?.is_some() {
-                count += 1;
-                break;
-            }
-        }
-    }
-    report.findings.extend(crate::ignored_line::ignored_line(count));
-    Ok(())
 }
 
 fn not_yet_known(id: &str, level: &str, files: &[&str]) -> String {

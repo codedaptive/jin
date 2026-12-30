@@ -15,6 +15,7 @@ fn rank(path: &Path) -> (usize, usize, String) {
 
 impl Evaluator {
     pub(super) fn walk_outside(&self) {
+        let mut outside_roots = Vec::new();
         let mut walks = BTreeMap::new();
         let mut candidates = Vec::new();
         let mut groups = BTreeMap::<_, Vec<_>>::new();
@@ -29,12 +30,16 @@ impl Evaluator {
             let Some(((links, ..), winner)) = names.iter().map(|&name| (rank(name), name)).min() else {
                 continue;
             };
-            let (hash, mut files) = self.outside_walk(winner);
+            let (hash, mut files, roots) = self.outside_walk(winner);
             for file in &mut files {
                 file.links += links;
             }
             candidates.extend(files);
             for name in names {
+                outside_roots.extend(roots.iter().map(|(rel, target)| {
+                    let logical = if rel.as_os_str().is_empty() { name.clone() } else { name.join(rel) };
+                    (plain_path::plain(&logical), target.clone())
+                }));
                 walks.insert(name.clone(), hash.clone());
             }
         }
@@ -44,6 +49,7 @@ impl Evaluator {
         }
         *self.walks.lock().unwrap_or_else(|e| e.into_inner()) = walks;
         *self.outside_files.lock().unwrap_or_else(|e| e.into_inner()) = once_each(candidates);
+        *self.outside_roots.lock().unwrap_or_else(|e| e.into_inner()) = outside_roots.into();
         for rows in self.cache.lock().unwrap_or_else(|e| e.into_inner()).values_mut() {
             rows.retain(|key, _| key.0 != OUT);
         }

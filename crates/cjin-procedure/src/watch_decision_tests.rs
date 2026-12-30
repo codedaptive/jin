@@ -35,7 +35,7 @@ fn listing_uses_attempt_start_and_staged_folder_trace_and_build_reads() {
             Row::new(LIST, "a", "before"), Row::new(WT, "a/test.py", "trace"),
             Row::new(WT, "shared/build", "build"), Row::new(LIST, "a/sub", "walk"),
         ],
-        evidence: Default::default(),
+        evidence: Default::default(), unwatched_link: None,
     }];
     let mut decision = WatchDecision::default();
     let reports = [WatchReport::Written { received: start, path: "a/sub".into() }];

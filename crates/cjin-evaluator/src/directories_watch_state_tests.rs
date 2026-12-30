@@ -144,3 +144,16 @@ fn loss_and_refusal_hints_keep_their_own_signals() {
     let refused = take(&mut state, &world, DirectoryHint::Refused(denied(Path::new("/r/a"))), "").0;
     assert_eq!(refused, [refusal("/r/a")]);
 }
+
+#[test]
+fn a_directory_link_cannot_expand_the_start_roots_or_restore_an_unlistable_target() {
+    use super::link_target;
+    let roots = paths(&["/repo", "/repo-extra"]);
+    let link = Path::new("/repo/alias");
+    let target = &roots[1];
+    let mut watch = super::WatchPaths { roots: &roots[..1], tracked: None };
+    assert_eq!(link_target(link, target.clone(), &watch, |_| panic!("probed an external root")), None);
+    watch.roots = &roots;
+    assert_eq!(link_target(link, target.clone(), &watch, |_| false), None);
+    assert_eq!(link_target(link, target.clone(), &watch, |p| p == target), Some(target.clone()));
+}

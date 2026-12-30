@@ -4,6 +4,7 @@ pub(crate) struct AttemptState<'a> {
     pub proved: &'a mut crate::Proved,
     pub settlement: &'a (dyn cjin_store::RunSettlement + Sync),
     pub watch: Option<(&'a dyn cjin_rows::WatchJudge, std::time::Duration)>,
+    pub table: Option<(crate::TableWatch<'a>, &'a std::sync::OnceLock<Vec<std::path::PathBuf>>)>,
     pub work: &'a mut crate::watch_work::WatchWork,
     pub runs_from: u64,
     pub unlistable: &'a mut bool,

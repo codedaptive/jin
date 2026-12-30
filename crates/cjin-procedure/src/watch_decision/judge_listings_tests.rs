@@ -48,7 +48,7 @@ fn listing_judgments_are_independent_of_source_and_run_id() {
     let start = Instant::now();
     let listings = [("a", "shared/build"), ("b", "src/other"), ("c", "src/changed")].map(|(id, file)| StagedListing {
         id: id.into(), source: "py:src".into(), started: (UNIX_EPOCH, start), reads: vec![Row::new(WT, file, "before")],
-        evidence: RunEvidence::default(),
+        evidence: RunEvidence::default(), unwatched_link: None,
     });
     let mut decision = WatchDecision { lost_runs: ["b".into()].into(), ..Default::default() };
     decision.judge_listings(&ListingLoss, &listings, &[]);
@@ -63,7 +63,7 @@ fn listing_judgments_are_independent_of_source_and_run_id() {
 fn listing_evidence_row(evidence: RunEvidence, changed: bool) {
     let listing = StagedListing {
         id: "listing".into(), source: "py:a".into(), started: (UNIX_EPOCH, Instant::now()),
-        reads: vec![], evidence: evidence.clone(),
+        reads: vec![], evidence: evidence.clone(), unwatched_link: None,
     };
     let mut decision = WatchDecision::default();
     decision.judge_listings(&EvidenceJudge { expected: evidence, changed }, &[listing], &[]);
@@ -85,3 +85,15 @@ evidence_row!(forwards_removed_evidence_and_kept_verdict, RunEvidence { removed:
 evidence_row!(forwards_renamed_evidence_and_kept_verdict, RunEvidence { renamed: [("a/to".into(), "a/from".into())].into(), ..Default::default() }, false);
 evidence_row!(forwards_unresolved_evidence_and_changed_verdict, RunEvidence { unresolved: ["a/unknown".into()].into(), ..Default::default() }, true);
 evidence_row!(forwards_empty_evidence_and_changed_verdict, RunEvidence::default(), true);
+
+#[test]
+fn a_link_to_an_unwatched_folder_withdraws_the_listing_by_its_name_without_asking_the_judge() {
+    let listing = StagedListing {
+        id: "listing".into(), source: "py:a".into(), started: (UNIX_EPOCH, Instant::now()),
+        reads: vec![], evidence: RunEvidence::default(), unwatched_link: Some("a/link".into()),
+    };
+    let mut decision = WatchDecision::default();
+    decision.judge_listings(&ListingLoss, &[listing], &[]);
+    assert_eq!(decision.listings["listing"], "a/link");
+    assert!(decision.withdraw_listing("listing"));
+}

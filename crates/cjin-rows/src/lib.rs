@@ -24,6 +24,11 @@ mod watch_judge;
 pub use watch_judge::WatchJudge;
 #[cfg(test)]
 mod watch_judge_tests;
+mod watch_roots;
+pub use watch_roots::WatchRoots;
+#[cfg(test)]
+#[path = "watch_roots_tests.rs"]
+mod watch_roots_tests;
 mod watch_touches;
 pub use watch_touches::watch_touches;
 #[cfg(test)]

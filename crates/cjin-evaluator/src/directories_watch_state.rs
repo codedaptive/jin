@@ -126,16 +126,18 @@ pub(super) fn capture(folder: &Path, paths: &WatchPaths<'_>) -> Option<Capture> 
 }
 
 fn followed(path: &Path, paths: &WatchPaths<'_>) -> Option<PathBuf> {
-    let admitted = |path: &Path| {
-        let inside = paths.roots.iter().any(|root| path.starts_with(root));
-        !inside || paths.roots.iter().any(|root| root == path) || paths.relative(path, false).is_some()
-    };
-    if read_regular::shape(path) != PathShape::Directory || !admitted(path) {
-        return None;
-    }
-    let link = path.is_symlink();
-    let target = if link { plain_path::canonical_or_named(path, missing).0 } else { path.to_owned() };
-    (!link || !path.starts_with(&target) && admitted(&target)).then_some(target)
+    if read_regular::shape(path) != PathShape::Directory || !admitted(path, paths) { return None; }
+    if !path.is_symlink() { return Some(path.to_owned()); }
+    link_target(path, plain_path::canonical(path, missing).ok()?, paths, |p| p.read_dir().is_ok())
+}
+
+fn admitted(path: &Path, paths: &WatchPaths<'_>) -> bool {
+    paths.roots.iter().any(|root| root == path) || paths.relative(path, false).is_some()
+}
+
+fn link_target(link: &Path, target: PathBuf, paths: &WatchPaths<'_>, listable: impl FnOnce(&Path) -> bool)
+    -> Option<PathBuf> {
+    (!link.starts_with(&target) && admitted(&target, paths) && listable(&target)).then_some(target)
 }
 
 fn identity(path: &Path) -> Identity {

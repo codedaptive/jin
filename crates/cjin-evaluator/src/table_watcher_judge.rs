@@ -19,26 +19,43 @@ impl WatchJudge for TableWatcher<'_> {
         }
         let Some(inputs) = &self.inputs else { return WatchJudgment::Lost };
         let reads: Vec<_> = reads.iter().filter_map(|row| read_row(inputs, row)).collect();
-        let evidence = normalized_evidence(&inputs.top, evidence);
+        let evidence = normalized_evidence(inputs, evidence);
         let mut judgment = WatchJudgment::Kept;
         for raw in reports {
             if judgment != WatchJudgment::Kept && !matches!(raw, WatchReport::Lost { .. }) {
                 continue;
             }
-            let Some(report) = normalized_report(inputs, raw) else { continue };
-            match judge_watch_reports(
-                &inputs.top, start, &reads, &evidence, from_ref(report.as_ref()), change_time,
-                |folder, names, row, run| table_folder_changed(inputs, folder, names, row, run),
-            ) {
+            match judge_report(inputs, start, &reads, &evidence, raw) {
                 WatchJudgment::Lost => return WatchJudgment::Lost,
-                WatchJudgment::Changed(path) => {
-                    judgment = WatchJudgment::Changed(report_path(raw).map_or(path, Path::to_path_buf));
-                }
+                changed @ WatchJudgment::Changed(_) => judgment = changed,
                 WatchJudgment::Kept => {}
             }
         }
         judgment
     }
+}
+
+fn judge_report(
+    inputs: &JudgeInputs<'_>, start: (SystemTime, Instant), reads: &[Row], evidence: &RunEvidence, raw: &WatchReport,
+) -> WatchJudgment {
+    let direct = report_path(raw).map(|path| normalized(&inputs.top, path));
+    let check = |report: &WatchReport| judge_watch_reports(
+        &inputs.top, start, reads, evidence, from_ref(report),
+        |path| change_time(direct.as_deref().unwrap_or(path)),
+        |folder, names, row, run| table_folder_changed(inputs, folder, names, row, run),
+    );
+    let (Some(path), Some(name)) = (report_path(raw), &direct) else { return check(raw) };
+    for logical in inputs.aliases.names(name.clone()) {
+        if !in_walk(inputs, &logical) {
+            continue;
+        }
+        match check(&report_at(raw, path, logical)) {
+            WatchJudgment::Changed(changed) if changed == *name => return WatchJudgment::Changed(path.to_owned()),
+            WatchJudgment::Kept => continue,
+            judgment => return judgment,
+        }
+    }
+    WatchJudgment::Kept
 }
 
 fn normalized(top: &Path, name: &Path) -> PathBuf {
@@ -57,14 +74,20 @@ fn read_row(inputs: &JudgeInputs<'_>, row: &Row) -> Option<Row> {
     (!pinned(&read, inputs.tracked)).then_some(read)
 }
 
-fn normalized_evidence(top: &Path, run: &RunEvidence) -> RunEvidence {
-    let path = |name: &PathBuf| normalized(top, name);
-    RunEvidence {
-        created: run.created.iter().map(path).collect(),
-        removed: run.removed.iter().map(path).collect(),
-        renamed: run.renamed.iter().map(|(to, from)| (path(to), path(from))).collect(),
-        unresolved: run.unresolved.iter().map(path).collect(),
+fn normalized_evidence(inputs: &JudgeInputs<'_>, run: &RunEvidence) -> RunEvidence {
+    let names = |name: &PathBuf| inputs.aliases.names(normalized(&inputs.top, name));
+    let mut evidence = RunEvidence {
+        created: run.created.iter().flat_map(names).collect(),
+        removed: run.removed.iter().flat_map(names).collect(),
+        unresolved: run.unresolved.iter().flat_map(names).collect(),
+        ..RunEvidence::default()
+    };
+    for (to, from) in &run.renamed {
+        let source = normalized(&inputs.top, from);
+        evidence.removed.extend(names(from).into_iter().skip(1));
+        evidence.renamed.extend(names(to).into_iter().map(|dest| (dest, source.clone())));
     }
+    evidence
 }
 
 fn report_path(report: &WatchReport) -> Option<&Path> {
@@ -76,13 +99,8 @@ fn report_path(report: &WatchReport) -> Option<&Path> {
     }
 }
 
-fn normalized_report<'a>(inputs: &JudgeInputs<'_>, raw: &'a WatchReport) -> Option<Cow<'a, WatchReport>> {
+fn report_at<'a>(raw: &'a WatchReport, path: &Path, name: PathBuf) -> Cow<'a, WatchReport> {
     let mut report = Cow::Borrowed(raw);
-    let Some(path) = report_path(raw) else { return Some(report) };
-    let name = normalized(&inputs.top, path);
-    if !in_walk(inputs, &name) {
-        return None;
-    }
     if name != path {
         match report.to_mut() {
             WatchReport::Named { path, .. } | WatchReport::Written { path, .. } => *path = name,
@@ -91,5 +109,5 @@ fn normalized_report<'a>(inputs: &JudgeInputs<'_>, raw: &'a WatchReport) -> Opti
             WatchReport::CannotWatch { .. } => {}
         }
     }
-    Some(report)
+    report
 }

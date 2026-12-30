@@ -181,7 +181,7 @@ fn lost_reports_withdraw_only_covered_stages_and_settle_the_rest(
         }).unwrap();
         let listings = [StagedListing {
             id: listing_id, source: "py:listing".into(), started: (UNIX_EPOCH, at(listing_start)), reads: vec![],
-            evidence: Default::default(),
+            evidence: Default::default(), unwatched_link: None,
         }];
         let missing = MissingStore::new(&store).with_settlement(&store);
         let watcher = TimedLoss(WatchReport::Lost { since: origin, received: at(10), folder: None });
@@ -269,7 +269,7 @@ fn refused_watch_withdraws_the_whole_call_without_releasing_receipts() {
         });
         let staged: Vec<_> = staged.iter().map(|&(id, source)| StagedListing {
             id: id.into(), source: source.into(), started: (UNIX_EPOCH, start), reads: vec![],
-            evidence: Default::default(),
+            evidence: Default::default(), unwatched_link: None,
         }).collect();
         let Err(RunFault::Failed(error)) = work.settle_window((&Refusal, Duration::ZERO), &missing, &mut report, end, &staged)
             else { panic!("{name}: expected cannot-watch") };
@@ -312,11 +312,11 @@ fn failed_withdrawal_stops_settlement_writes_and_latches_store() {
     let listings = [
         StagedListing {
             id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![],
-            evidence: Default::default(),
+            evidence: Default::default(), unwatched_link: None,
         },
         StagedListing {
             id: "l2".into(), source: "py:b".into(), started: (UNIX_EPOCH, start), reads: vec![],
-            evidence: Default::default(),
+            evidence: Default::default(), unwatched_link: None,
         },
     ];
     let (_, _, saved) = work.settle_window(
@@ -348,7 +348,7 @@ fn deadline_overflow_withdraws_every_stage_without_settling() {
     let mut report = Report { ran: vec![run(start, "a", "r1"), run(start, "b", "r1")], ..Default::default() };
     let listings = [StagedListing {
         id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![],
-        evidence: Default::default(),
+        evidence: Default::default(), unwatched_link: None,
     }];
     WatchWork::default().settle_window(
         (&LossJudge, Duration::MAX), &missing, &mut report, Some(start), &listings,

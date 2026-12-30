@@ -19,4 +19,5 @@ pub(crate) struct WatchWork {
     pub placement_build: Option<String>,
     pub cases: BTreeMap<String, Vec<TestCase>>,
     pub dependent_nodes: BTreeMap<String, BTreeSet<String>>,
+    pub start_refused: Option<String>,
 }
