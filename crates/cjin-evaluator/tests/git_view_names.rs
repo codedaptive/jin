@@ -39,22 +39,22 @@ mod git_view_names {
         for dir in ["empty", ".untracked", ".tracked", "nested", "state"] {
             std::fs::create_dir(root.join(dir)).unwrap();
         }
-        for file in ["ignored.txt", "visible.txt", ".tracked/file", "nested/item"] {
+        for file in ["ignored.txt", "visible.txt", ".tracked/file", ".untracked/file", "nested/item", "state/private"] {
             std::fs::write(root.join(file), b"x").unwrap();
         }
         let repo = fake(Files {
             tracked: names(&[".tracked/file"]),
-            visible: names(&["visible.txt"]),
+            visible: names(&[".tracked/file", ".untracked/file", "nested/item", "state/private", "visible.txt"]),
             ignored: names(&["ignored.txt"]),
         });
         let state = root.join("state");
         let view = RepositoryGitView::new(root, &repo, Some(&state));
-        for (folder, expected) in [
-            ("", names(&[".tracked", "empty", "ignored.txt", "nested", "visible.txt"])),
-            ("nested", names(&["item"])),
-            ("empty", names(&[])),
+        for (case, folder, expected) in [
+            ("visible passed-over child omitted, tracked and visible controls kept", "", names(&[".tracked", "nested", "visible.txt"])),
+            ("visible descendant", "nested", names(&["item"])),
+            ("empty folder", "empty", names(&[])),
         ] {
-            assert_eq!(view.names(&root.join(folder)), Ok(expected), "{folder}");
+            assert_eq!(view.names(&root.join(folder)), Ok(expected), "{case}");
         }
     }
 
@@ -102,13 +102,15 @@ mod git_view_names {
         let repo = ChangingRepo { state: Mutex::new((Ok(Files::default()), 0)) };
         let view = RepositoryGitView::new(root, &repo, None);
         std::fs::write(root.join(".late/file"), b"x").unwrap();
-        repo.state.lock().unwrap().0 = Ok(Files { tracked: names(&[".late/file"]), ..Files::default() });
-        assert_eq!(view.names(root), Ok(names(&[".late", "nested"])));
+        repo.state.lock().unwrap().0 = Ok(Files {
+            tracked: names(&[".late/file"]), visible: names(&[".late/file"]), ..Files::default()
+        });
+        assert_eq!(view.names(root), Ok(names(&[".late"])));
         assert_eq!(view.names(&root.join("nested")), Ok(names(&[])));
         assert_eq!(repo.state.lock().unwrap().1, 1);
         repo.state.lock().unwrap().0 = Ok(Files::default());
         let fresh = RepositoryGitView::new(root, &repo, None);
-        assert_eq!(fresh.names(root), Ok(names(&["nested"])));
+        assert_eq!(fresh.names(root), Ok(names(&[])));
         assert_eq!(repo.state.lock().unwrap().1, 2);
     }
 }

@@ -25,7 +25,7 @@ impl GitView for LiveGitView {
         if !data.folders.contains(folder) {
             return Ok(BTreeSet::new());
         }
-        Ok(data.folders.iter().chain(&data.files).filter_map(|path| {
+        Ok(data.files.iter().filter_map(|path| {
             path.strip_prefix(folder).ok()?.components().next()
                 .map(|name| name.as_os_str().to_string_lossy().into_owned())
         }).collect())
@@ -55,7 +55,22 @@ fn names(values: &[&str]) -> BTreeSet<String> {
     values.iter().map(|value| (*value).to_owned()).collect()
 }
 
-fn git_view_contract(view: &dyn GitView, root: &Path, change: impl Fn(Change)) {
+fn git_view_contract(
+    root: &Path,
+    change: impl Fn(Change),
+    judgment: impl Fn(&[PathBuf]) -> Vec<Result<BTreeSet<String>, String>>,
+) {
+    let check = |rows: Vec<(&str, Option<BTreeSet<String>>)>| {
+        let folders: Vec<_> = rows.iter().map(|(folder, _)| root.join(folder)).collect();
+        let results = judgment(&folders);
+        assert_eq!(results.len(), rows.len());
+        for ((folder, expected), result) in rows.into_iter().zip(results) {
+            match expected {
+                Some(expected) => assert_eq!(result, Ok(expected), "{folder}"),
+                None => assert!(result.is_err(), "{folder}: {result:?}"),
+            }
+        }
+    };
     for folder in ["", "nested", "nested/deep", "other", "empty", "blocked"] {
         change(Change::Folder(root.join(folder)));
     }
@@ -64,29 +79,38 @@ fn git_view_contract(view: &dyn GitView, root: &Path, change: impl Fn(Change)) {
     }
     change(Change::Unreadable(root.join("blocked")));
 
-    assert_eq!(view.names(root).unwrap(), names(&["blocked", "empty", "nested", "other", "top.txt"]));
-    assert_eq!(view.names(&root.join("nested")).unwrap(), names(&["child.txt", "deep"]));
-    assert_eq!(view.names(&root.join("nested/deep")).unwrap(), names(&["leaf.txt"]));
-    assert_eq!(view.names(&root.join("other")).unwrap(), names(&["neighbor.txt"]));
-    assert_eq!(view.names(&root.join("empty")).unwrap(), names(&[]));
-    assert_eq!(view.names(&root.join("absent")), Ok(names(&[])));
-    assert!(view.names(&root.join("blocked")).is_err());
+    check(vec![
+        ("", Some(names(&["nested", "other", "top.txt"]))),
+        ("nested", Some(names(&["child.txt", "deep"]))),
+        ("nested/deep", Some(names(&["leaf.txt"]))),
+        ("other", Some(names(&["neighbor.txt"]))),
+        ("empty", Some(names(&[]))),
+        ("absent", Some(names(&[]))),
+        ("blocked", None),
+    ]);
 
     change(Change::Add(root.join("nested/created.txt")));
     change(Change::Remove(root.join("nested/child.txt")));
-    assert_eq!(view.names(&root.join("nested")).unwrap(), names(&["created.txt", "deep"]));
-    assert_eq!(view.names(&root.join("nested/deep")).unwrap(), names(&["leaf.txt"]));
-    assert_eq!(view.names(&root.join("other")).unwrap(), names(&["neighbor.txt"]));
-    assert_eq!(view.names(root).unwrap(), names(&["blocked", "empty", "nested", "other", "top.txt"]));
+    check(vec![
+        ("nested", Some(names(&["created.txt", "deep"]))),
+        ("nested/deep", Some(names(&["leaf.txt"]))),
+        ("other", Some(names(&["neighbor.txt"]))),
+        ("", Some(names(&["nested", "other", "top.txt"]))),
+    ]);
 
     change(Change::Remove(root.join("other/neighbor.txt")));
-    assert_eq!(view.names(&root.join("other")).unwrap(), names(&[]));
-    assert!(view.names(&root.join("blocked")).is_err());
+    check(vec![
+        ("", Some(names(&["nested", "top.txt"]))),
+        ("other", Some(names(&[]))),
+        ("blocked", None),
+    ]);
 }
 
 #[test]
 fn live_git_view_obeys_the_contract() {
     let view = LiveGitView::default();
     let root = std::env::temp_dir().join("jin-git-view-contract");
-    git_view_contract(&view, &root, |change| view.change(change));
+    git_view_contract(&root, |change| view.change(change), |folders| {
+        folders.iter().map(|folder| view.names(folder)).collect()
+    });
 }

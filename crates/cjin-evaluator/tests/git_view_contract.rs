@@ -22,14 +22,19 @@ mod contract {
 
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        let repo = repo_fake::Fake(Files::default(), FileStates::default(), Default::default());
-        let view = RepositoryGitView::new(root, &repo, None);
+        let visible = std::cell::RefCell::new(BTreeSet::<PathBuf>::new());
         #[cfg(unix)]
         let restore = std::cell::RefCell::new(None::<Restore>);
-        git_view_contract(&view, root, |change| match change {
+        git_view_contract(root, |change| match change {
             Change::Folder(path) => fs::create_dir_all(path).unwrap(),
-            Change::Add(path) => fs::write(path, b"x").unwrap(),
-            Change::Remove(path) => fs::remove_file(path).unwrap(),
+            Change::Add(path) => {
+                fs::write(&path, b"x").unwrap();
+                visible.borrow_mut().insert(path);
+            }
+            Change::Remove(path) => {
+                fs::remove_file(&path).unwrap();
+                visible.borrow_mut().remove(&path);
+            }
             Change::Unreadable(path) => {
                 #[cfg(unix)]
                 {
@@ -48,6 +53,13 @@ mod contract {
                     fs::write(&path, b"x").unwrap();
                 }
             }
+        }, |folders| {
+            let paths = visible.borrow().iter().map(|path| {
+                path.strip_prefix(root).unwrap().to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")
+            }).collect();
+            let repo = repo_fake::Fake(Files { visible: paths, ..Files::default() }, FileStates::default(), Default::default());
+            let view = RepositoryGitView::new(root, &repo, None);
+            folders.iter().map(|folder| view.names(folder)).collect()
         });
     }
 }

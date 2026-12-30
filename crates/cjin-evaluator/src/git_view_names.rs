@@ -1,6 +1,6 @@
-use super::{child_rel::child_rel, git_view::RepositoryGitView, list_state::members, Evaluator};
-use cjin_rows::{GitView, ABSENT, UNREADABLE};
-use read_regular::PathShape;
+use super::{denied_now::denied_now, git_view::RepositoryGitView, Evaluator};
+use cjin_rows::{written_name, GitView, LIST, UNREADABLE};
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::{Path, MAIN_SEPARATOR};
 
@@ -12,9 +12,16 @@ impl GitView for RepositoryGitView<'_> {
                 self.repository
                     .files(&self.top)
                     .map(|files| {
-                        let live = Evaluator { tracked: files.tracked, ..Evaluator::new(&self.top) };
-                        match &self.private {
-                            Some(state) => live.excluding(state.clone()),
+                        let private = self.private.as_deref().map(plain_path::plain);
+                        let visible = files.visible.iter().filter(|path| {
+                            !private
+                                .as_ref()
+                                .is_some_and(|dir| self.top.join(path).starts_with(dir))
+                        });
+                        let tree = cjin_tree::CommitTree::from_paths(visible);
+                        let live = Evaluator::with_visible(&self.top, tree, &files.tracked);
+                        match private {
+                            Some(state) => live.excluding(state),
                             None => live,
                         }
                     })
@@ -28,14 +35,20 @@ impl GitView for RepositoryGitView<'_> {
             .map_err(|_| UNREADABLE.to_owned())?
             .to_string_lossy()
             .replace(MAIN_SEPARATOR, "/");
-        let mut names = match members(&folder) {
-            Err(state) if state == ABSENT => return Ok(BTreeSet::new()),
-            listed => listed?,
-        };
-        names.retain(|name| {
-            let directory = read_regular::shape(&folder.join(name)) == PathShape::Directory;
-            !evaluator.passes_over(&child_rel(&rel, name), directory)
-        });
-        Ok(names)
+        if denied_now(LIST, &folder) {
+            return Err(UNREADABLE.to_owned());
+        }
+        let kept = RefCell::new(BTreeSet::new());
+        if let Some(tree) = &evaluator.visible {
+            tree.list(written_name(&rel), |child, is_folder| {
+                let passed_over = evaluator.passes_over(child, is_folder);
+                if !passed_over {
+                    let name = child.rsplit_once('/').map_or(child, |(_, name)| name);
+                    kept.borrow_mut().insert(name.to_owned());
+                }
+                passed_over
+            });
+        }
+        Ok(kept.into_inner())
     }
 }
