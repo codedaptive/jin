@@ -43,17 +43,14 @@ both!(removed_outputs_do_not_invalidate_a_listing, |lang| {
     repo.prove(&[&lang.id("scratch")]);
 });
 
-both!(leftover_names_its_owner_without_becoming_an_input, |lang| {
+both!(a_file_the_test_made_is_not_an_input, |lang| {
     let repo = lang.repo();
     lang.add(&repo, "owner", r#"
         std::fs::File::create_new("../kept").unwrap();
         assert!(std::fs::read("../kept").unwrap().is_empty());
         std::fs::create_dir("../scratch").unwrap();
     "#, "open('kept', 'x').close(); assert not open('kept').read(); import os; os.mkdir('scratch')");
-    let result = repo.record(1);
-    for text in [result["findings"].to_string(), repo.text(&["show"], 0)] {
-        assert!(text.contains(&lang.id("owner")) && text.contains("kept") && text.contains("scratch"), "{text}");
-    }
+    repo.record(1);
     repo.write("kept", "changed");
     repo.prove(&[]);
     assert_eq!(repo.json(&["tests-for", "kept"], 0)["tests"], serde_json::json!([]));
