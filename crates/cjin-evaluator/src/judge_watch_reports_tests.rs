@@ -51,6 +51,7 @@ fn lost(t: Instant, since_ms: u64, received_ms: u64) -> WatchReport {
     WatchReport::Lost {
         since: t + Duration::from_millis(since_ms),
         received: t + Duration::from_millis(received_ms),
+        folder: None,
     }
 }
 
@@ -103,8 +104,50 @@ cases! {
     unresolved_name: |t| Case { reports: vec![named(t, "/repo/src/a", 1)], evidence: RunEvidence { created: [PathBuf::from("/repo/src/a")].into(), unresolved: [PathBuf::from("/repo/src/a")].into(), ..Default::default() }, expected: changed("/repo/src/a"), ..Case::default() },
     other_own_name: |t| Case { reports: vec![named(t, "/repo/src/a", 1)], evidence: RunEvidence { created: [PathBuf::from("/repo/src/b")].into(), ..Default::default() }, expected: changed("/repo/src/a"), ..Case::default() },
     loss_after_run_start: |t| Case { reports: vec![lost(t, 1, 1000)], expected: WatchJudgment::Lost, ..Case::default() },
-    loss_started_before_run: |t| Case { reports: vec![WatchReport::Lost { since: t - Duration::from_millis(1), received: t + Duration::from_millis(1) }], expected: WatchJudgment::Lost, ..Case::default() },
+    loss_started_before_run: |t| Case { reports: vec![WatchReport::Lost { since: t - Duration::from_millis(1), received: t + Duration::from_millis(1), folder: None }], expected: WatchJudgment::Lost, ..Case::default() },
     loss_receipt_at_start: |t| Case { reports: vec![lost(t, 0, 0)], ..Case::default() },
+    named_loss_at_folder: |t| Case {
+        reads: vec![Row::new(WT, "src", "before")],
+        reports: vec![WatchReport::Lost { since: t, received: t + Duration::from_millis(1), folder: Some("/repo/src".into()) }],
+        expected: WatchJudgment::Lost, ..Case::default()
+    },
+    named_loss_below_folder: |t| Case {
+        reads: vec![Row::new(WT, "src/deep/a", "before")],
+        reports: vec![WatchReport::Lost { since: t, received: t + Duration::from_millis(1), folder: Some("/repo/src".into()) }],
+        expected: WatchJudgment::Lost, ..Case::default()
+    },
+    named_loss_sibling_prefix: |t| Case {
+        reads: vec![Row::new(WT, "src-other/a", "before")],
+        reports: vec![WatchReport::Lost { since: t, received: t + Duration::from_millis(1), folder: Some("/repo/src".into()) }],
+        ..Case::default()
+    },
+    named_loss_absolute_outside_input: |t| Case {
+        reads: vec![Row::new(OUT, "/external/deep/a", "before")],
+        reports: vec![WatchReport::Lost { since: t, received: t + Duration::from_millis(1), folder: Some("/external".into()) }],
+        expected: WatchJudgment::Lost, ..Case::default()
+    },
+    named_loss_no_covered_input: |t| Case {
+        reads: vec![Row::new(WT, "other/a", "before"), Row::new(OUT, "/external/a", "before")],
+        reports: vec![WatchReport::Lost { since: t, received: t + Duration::from_millis(1), folder: Some("/repo/src".into()) }],
+        ..Case::default()
+    },
+    named_loss_ignores_non_path_rows: |t| Case {
+        reads: vec![Row::new(cjin_rows::ENV, "src/a", "value")],
+        reports: vec![WatchReport::Lost { since: t, received: t + Duration::from_millis(1), folder: Some("/repo/src".into()) }],
+        ..Case::default()
+    },
+    named_loss_no_reads: |t| Case {
+        reads: vec![],
+        reports: vec![WatchReport::Lost { since: t, received: t + Duration::from_millis(1), folder: Some("/repo".into()) }],
+        ..Case::default()
+    },
+    global_loss_no_reads: |t| Case {
+        reads: vec![], reports: vec![lost(t, 0, 1)], expected: WatchJudgment::Lost, ..Case::default()
+    },
+    named_loss_received_before_run: |t| Case {
+        reports: vec![WatchReport::Lost { since: t - Duration::from_millis(2), received: t - Duration::from_millis(1), folder: Some("/repo/src".into()) }],
+        ..Case::default()
+    },
     loss_precedes_change: |t| Case { reports: vec![named(t, "/repo/src/a", 1), lost(t, 2, 3)], expected: WatchJudgment::Lost, ..Case::default() },
     first_changed: |t| Case { reads: vec![Row::new(WT, "src/a", "a"), Row::new(WT, "src/b", "b")], reports: vec![named(t, "/repo/src/b", 1), named(t, "/repo/src/a", 2)], expected: changed("/repo/src/b"), ..Case::default() },
     listed_folder_changed: |t| Case { reads: vec![Row::new(LIST, "src", "listed")], reports: vec![folder(t, "/repo/src")], folder_changed: true, folder_calls: 1, expected: changed("/repo/src"), ..Case::default() },

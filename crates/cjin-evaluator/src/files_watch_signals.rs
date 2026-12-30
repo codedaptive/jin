@@ -11,7 +11,7 @@ pub(super) fn signals(
 ) -> Vec<WatchSignal> {
     let watch = WatchPaths { roots, tracked: Some(tracked) };
     match watch.handle_event(event) {
-        NativeEvent::Lost => vec![WatchSignal::Lost { since }],
+        NativeEvent::Lost => vec![WatchSignal::Lost { since, folder: None }],
         NativeEvent::Ignored => Vec::new(),
         NativeEvent::Paths { paths, named } => watch.record(&paths, named, |_| false, |path, _| {
             if named { WatchSignal::Named(path.into()) } else { WatchSignal::Written(path.into()) }

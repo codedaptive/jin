@@ -69,6 +69,6 @@ fn report(WatchEvent { received, signal }: WatchEvent) -> WatchReport {
         WatchSignal::Named(path) => WatchReport::Named { received, path },
         WatchSignal::Folder { folder, names } => WatchReport::Folder { received, folder, names },
         WatchSignal::Refused { folder, cause } => WatchReport::CannotWatch { received, folder, cause },
-        WatchSignal::Lost { since } => WatchReport::Lost { since, received },
+        WatchSignal::Lost { since, folder } => WatchReport::Lost { since, received, folder },
     }
 }

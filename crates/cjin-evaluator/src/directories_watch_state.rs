@@ -35,7 +35,7 @@ impl DirectoriesWatchState {
     pub(super) fn take(&mut self, hint: DirectoryHint, since: Instant, change: &mut Change<'_>, read: &mut Read<'_>)
         -> Vec<WatchSignal> {
         match hint {
-            DirectoryHint::Lost => vec![WatchSignal::Lost { since }],
+            DirectoryHint::Lost(folder) => vec![WatchSignal::Lost { since, folder }],
             DirectoryHint::Refused(fault) => vec![refusal(fault)],
             DirectoryHint::Folders(mut folders) => {
                 folders.retain(|folder| self.folders.contains_key(folder));

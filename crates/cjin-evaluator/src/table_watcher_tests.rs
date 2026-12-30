@@ -156,13 +156,15 @@ fn drain_until_preserves_folder_snapshots_and_loss_times() {
     let events = source(&clock, vec![
         WatchEvent { received: at(base, 3), signal: WatchSignal::Folder { folder: folder.clone(), names: Ok(names.clone()) } },
         WatchEvent { received: at(base, 4), signal: WatchSignal::Folder { folder: folder.clone(), names: Err("permission denied".into()) } },
-        WatchEvent { received: at(base, 9), signal: WatchSignal::Lost { since: at(base, 2) } },
+        WatchEvent { received: at(base, 8), signal: WatchSignal::Lost { since: base, folder: Some(folder.clone()) } },
+        WatchEvent { received: at(base, 9), signal: WatchSignal::Lost { since: at(base, 2), folder: None } },
     ]);
     let watcher = TableWatcher::new(WatchMode::Directories, &events, &clock);
     assert_eq!(watcher.drain_until(at(base, 10)), vec![
         WatchReport::Folder { received: at(base, 3), folder: folder.clone(), names: Ok(names) },
         WatchReport::Folder { received: at(base, 4), folder, names: Err("permission denied".into()) },
-        WatchReport::Lost { since: at(base, 2), received: at(base, 9) },
+        WatchReport::Lost { since: base, received: at(base, 8), folder: Some("/repo/src".into()) },
+        WatchReport::Lost { since: at(base, 2), received: at(base, 9), folder: None },
     ]);
 }
 

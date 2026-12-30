@@ -12,10 +12,9 @@ impl Run<'_> {
             self.placement_cut(stop.clone(), picks, report)?;
             if self.watch.is_some() && report.refusal.is_some() {
                 self.work.at_bound();
-                if self.told.is_none() && gone.is_none() {
-                    self.work.placement = Some(stop.clone());
-                    return Ok(false);
-                }
+                self.work.placement = Some(stop.clone());
+                self.work.placement_build = gone.clone();
+                return Ok(self.told.is_some());
             }
         }
         let told = self.told.is_some();

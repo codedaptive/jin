@@ -75,6 +75,11 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
+fn input_path(row: &cjin_rows::Row) -> Option<&Path> {
+    use cjin_rows::{LIST, OUT, STAT, WT};
+    matches!(row.kind.as_str(), WT | STAT | LIST | OUT).then(|| Path::new(&row.name))
+}
+
 type Times = BTreeMap<String, Option<SystemTime>>;
 type NameTimes = BTreeMap<String, Vec<Option<SystemTime>>>;
 

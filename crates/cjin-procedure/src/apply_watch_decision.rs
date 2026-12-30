@@ -23,7 +23,7 @@ pub(crate) fn apply_watch_decision(
         names.push(run.case.id.clone());
         names.extend(run.tests_left.iter().cloned());
     }
-    if decision.unjudged() || !withdrawn.is_empty() {
+    if !decision.lost_listings.is_empty() || !withdrawn.is_empty() {
         name_changes(report, decision, &withdrawn, affected);
     }
     withdrawn
@@ -40,27 +40,26 @@ fn name_changes(
         }
     }
     report.remaining = report.pending.len();
-    if decision.unjudged() {
-        report.receipt_written = Some(false);
-        pending.extend(affected.into_values().flat_map(|(_, names)| names));
+    if !decision.lost_runs.is_empty() || !decision.lost_listings.is_empty() {
+        pending.extend(affected.values().flat_map(|(_, names)| names.iter().cloned()));
         let tests: Vec<_> = pending.into_iter().collect();
-        let line = if decision.overflow {
-            format!("the watch deadline is out of range; nothing was settled; {}.", cjin_rows::tests_left(&tests))
-        } else {
-            Unkept::Lost.message(cjin_rows::Ran::Test { id: "", tests_left: &tests })
-        };
+        let line = Unkept::Lost.message(cjin_rows::Ran::Test { id: "", tests_left: &tests });
         report.keep_first_unkept_line(&line);
         report.add_finding(line);
-        return;
     }
     let mut ordered: Vec<_> = affected.into_iter().collect();
     ordered.sort_unstable_by_key(|(_, (index, _))| *index);
     for (stage, (index, mut names)) in ordered {
+        let Some(path) = decision.changed.get(&stage) else { continue };
         let id = &report.ran[index].case.id;
         let mut seen = BTreeSet::new();
         names.retain(|name| seen.insert(name.clone()));
-        let line = Unkept::Changed(decision.changed[&stage].clone()).message(cjin_rows::Ran::Test { id, tests_left: &names });
+        let line = Unkept::Changed(path.clone()).message(cjin_rows::Ran::Test { id, tests_left: &names });
         report.keep_first_unkept_line(&line);
         report.add_finding(line);
     }
 }
+
+#[cfg(test)]
+#[path = "apply_watch_decision_tests.rs"]
+mod tests;

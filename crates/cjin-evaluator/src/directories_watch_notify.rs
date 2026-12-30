@@ -39,14 +39,14 @@ impl NativeDirectories {
         match self.hints.recv_timeout(timeout) {
             Ok(hint) => Some(hint),
             Err(RecvTimeoutError::Timeout) => None,
-            Err(RecvTimeoutError::Disconnected) => Some(DirectoryHint::Lost),
+            Err(RecvTimeoutError::Disconnected) => Some(DirectoryHint::Lost(None)),
         }
     }
 }
 
 fn directory_hint(result: notify::Result<Event>) -> Option<DirectoryHint> {
     let event = match result {
-        Ok(event) if event.need_rescan() => return Some(DirectoryHint::Lost),
+        Ok(event) if event.need_rescan() => return Some(DirectoryHint::Lost(None)),
         Ok(event) => event,
         Err(error) => {
             let cause = error.to_string();
@@ -54,7 +54,7 @@ fn directory_hint(result: notify::Result<Event>) -> Option<DirectoryHint> {
                 (ErrorKind::MaxFilesWatch | ErrorKind::PathNotFound, Some(folder)) => {
                     DirectoryHint::Refused(CannotWatch { folder, cause })
                 }
-                _ => DirectoryHint::Lost,
+                _ => DirectoryHint::Lost(None),
             });
         }
     };
@@ -67,3 +67,7 @@ fn directory_hint(result: notify::Result<Event>) -> Option<DirectoryHint> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+#[path = "directories_watch_notify_tests.rs"]
+mod tests;

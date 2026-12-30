@@ -9,12 +9,13 @@ use cjin_discovery::{MissingStore, StagedListing};
 use cjin_report::{Ran, Report};
 use cjin_rows::{CannotWatch, Row, RunEvidence, RunWatchReports, WatchJudge, WatchJudgment, WatchMode, WatchReport, Watcher};
 use cjin_runner::RunFault;
-use cjin_store::{Receipt, RunSettlement, StagedRun, UnsettledListing, UnsettledRun};
+use cjin_store::{CallKind, CallStart, History, Inventories, Observations, Receipt, RunSettlement, SavedRun, StagedRun,
+    UnsettledListing, UnsettledListingOutcome, UnsettledRun};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-fn run(start: Instant, test: &str, stage: &str) -> Ran {
+pub(super) fn run(start: Instant, test: &str, stage: &str) -> Ran {
     Ran {
         case: TestCase { id: test.into(), runner: "py".into(), kind: TestKind::Pytest { node: test.into() } },
         outcome: "pass".into(), why_error: String::new(), reason: None, seconds: None,
@@ -63,7 +64,10 @@ fn settlement_clears_provisional_ids_but_retains_each_settled_result() {
         ("quiet", WatchDecision::default(), true, ["result-a", "result-b", "result-c"], vec![]),
         ("one group", WatchDecision { changed: [("r1".into(), "input.py".into())].into(), ..Default::default() },
             true, ["", "result-b", ""], vec!["a", "c"]),
-        ("lost", WatchDecision { lost: true, ..Default::default() }, true, ["", "", ""], vec!["a", "b", "c"]),
+        ("lost", WatchDecision { lost_runs: ["r1".into(), "r2".into()].into(), ..Default::default() },
+            true, ["", "", ""], vec!["a", "b", "c"]),
+        ("one lost group", WatchDecision { lost_runs: ["r1".into()].into(), ..Default::default() },
+            true, ["", "result-b", ""], vec!["a", "c"]),
         ("told", WatchDecision { told: true, ..Default::default() }, true, ["", "", ""], vec![]),
         ("unusable", WatchDecision::default(), false, ["", "", ""], vec![]),
     ] {
@@ -85,7 +89,7 @@ fn lost_reports_add_a_finding_without_replacing_the_first_unkept_line() {
         unkept_line: Some("earlier".into()),
         ..Report::default()
     };
-    apply_watch_decision(&mut report, &WatchDecision { lost: true, ..Default::default() }, true);
+    apply_watch_decision(&mut report, &WatchDecision { lost_runs: ["r1".into()].into(), ..Default::default() }, true);
     assert_eq!(report.unkept_line.as_deref(), Some("earlier"));
     assert_eq!(report.findings.len(), 1);
     assert!(report.findings[0].contains("lost reports"));
@@ -111,6 +115,21 @@ impl WatchJudge for LossJudge {
     }
 }
 
+struct TimedLoss(WatchReport);
+
+impl Watcher for TimedLoss {
+    fn mode(&self) -> WatchMode { WatchMode::Files }
+    fn start(&self, _: &[PathBuf]) -> Result<(), CannotWatch> { unreachable!() }
+    fn reports_for_run(&self, _: SystemTime, _: Instant) -> RunWatchReports { unreachable!() }
+    fn drain_until(&self, _: Instant) -> Vec<WatchReport> { vec![self.0.clone()] }
+}
+
+impl WatchJudge for TimedLoss {
+    fn judge(&self, start: (SystemTime, Instant), reads: &[Row], evidence: &RunEvidence, reports: &[WatchReport]) -> WatchJudgment {
+        LossJudge.judge(start, reads, evidence, reports)
+    }
+}
+
 #[test]
 fn only_loss_judged_against_a_staged_run_withdraws_it() {
     let since = Instant::now();
@@ -118,10 +137,78 @@ fn only_loss_judged_against_a_staged_run_withdraws_it() {
     unstaged.staged_run = None;
     let runs = [unstaged, run(since + Duration::from_millis(2), "b", "r1")];
     for (ms, withdraw) in [(1, false), (2, false), (3, true)] {
-        let reports = [WatchReport::Lost { since, received: since + Duration::from_millis(ms) }];
+        let reports = [WatchReport::Lost { since, received: since + Duration::from_millis(ms), folder: None }];
         let decision = WatchDecision::judge(&LossJudge, &runs, &reports);
         assert_eq!(decision.withdraw("r1"), withdraw, "loss at {ms} ms");
     }
+}
+
+macro_rules! lost_settlement_cases {
+    ($(($name:ident, $run_start:expr, $listing_start:expr, $run_kept:expr, $listing_kept:expr, $finding:expr)),* $(,)?) => {
+        $(#[test] fn $name() {
+            lost_reports_withdraw_only_covered_stages_and_settle_the_rest(
+                stringify!($name), $run_start, $listing_start, $run_kept, $listing_kept, $finding,
+            );
+        })*
+    };
+}
+
+lost_settlement_cases!(
+    (loss_both_covered, 5, 5, false, false, true),
+    (loss_run_covered, 5, 15, false, true, true),
+    (loss_listing_covered, 15, 5, true, false, true),
+    (loss_equal_to_receipt, 10, 10, true, true, false),
+    (loss_after_receipt, 15, 15, true, true, false),
+);
+
+fn lost_reports_withdraw_only_covered_stages_and_settle_the_rest(
+    name: &str, run_start: u64, listing_start: u64, run_kept: bool, listing_kept: bool, has_finding: bool,
+) {
+        let origin = Instant::now();
+        let at = |ms| origin + Duration::from_millis(ms);
+        let store = store_memory::Memory::default();
+        store.start_call(&CallStart {
+            pid: 123, started_ms: 1000, folder: "/repo".into(), commit: None, kind: CallKind::Prove,
+        }).unwrap();
+        let mut runs = Vec::new();
+        let mut result_ids = Vec::new();
+        for (test, started) in [("py:early", run_start), ("py:later", 15)] {
+            let saved = SavedRun {
+                test, key: test, rows: &[], duration_ms: None, platform: "test", outcome: "pass", reason: None,
+                output: "", caller: "test", group: None,
+            };
+            let staged = store.save_runs_unsettled(UnsettledRun {
+                runs: &[saved], ended_at: UNIX_EPOCH, ended_monotonic: at(started + 7), runner: "py", root: "a",
+                tools: &[], files: &[], replaced: &[], kept: &[], build_reads: &[], build_writes: &[],
+            }).unwrap();
+            let mut ran = run(at(started), test, &staged.id);
+            ran.result_id = staged.result_ids[0].clone();
+            result_ids.push(ran.result_id.clone());
+            runs.push(ran);
+        }
+        let listing_id = store.save_listing_unsettled(UnsettledListing {
+            source: "py:listing", key: "listing-key", rows: &[], ended_at: UNIX_EPOCH,
+            ended_monotonic: at(listing_start + 7),
+            outcome: Some(UnsettledListingOutcome::Failed { failure: "listing failure" }),
+            note: None, build_reads: &[], build_writes: &[],
+        }).unwrap();
+        let listings = [StagedListing {
+            id: listing_id, source: "py:listing".into(), started: (UNIX_EPOCH, at(listing_start)), reads: vec![],
+        }];
+        let missing = MissingStore::new(&store).with_settlement(&store);
+        let watcher = TimedLoss(WatchReport::Lost { since: origin, received: at(10), folder: None });
+        let mut report = Report { ran: runs, ..Report::default() };
+        WatchWork::default().settle_window((&watcher, Duration::ZERO), &missing, &mut report, Some(at(22)), &listings).unwrap();
+
+        assert!(store.observation_of(&result_ids[1]).unwrap().is_some(), "{name}: later run must settle");
+        assert_eq!(store.observation_of(&result_ids[0]).unwrap().is_some(), run_kept, "{name}: first run");
+        assert_eq!(!store.inventories_of("py:listing").unwrap().is_empty(), listing_kept, "{name}: listing");
+        assert_eq!(report.ran[0].result_id == result_ids[0], run_kept, "{name}: first result");
+        assert_eq!(report.ran[1].result_id, result_ids[1], "{name}: later result");
+        assert_eq!(!report.findings.is_empty(), has_finding, "{name}: loss finding");
+        if !has_finding {
+            assert!(report.unkept_line.is_none(), "{name}: no lost line");
+        }
 }
 
 struct Refusal;
@@ -132,7 +219,7 @@ impl Watcher for Refusal {
     fn reports_for_run(&self, _: SystemTime, _: Instant) -> RunWatchReports { unreachable!() }
     fn drain_until(&self, deadline: Instant) -> Vec<WatchReport> {
         vec![
-            WatchReport::Lost { since: deadline, received: deadline },
+            WatchReport::Lost { since: deadline, received: deadline, folder: None },
             WatchReport::CannotWatch { received: deadline, folder: "/repo/new".into(), cause: "Permission denied (os error 13)".into() },
         ]
     }
@@ -145,14 +232,20 @@ impl WatchJudge for Refusal {
 }
 
 #[derive(Default)]
-struct Withdrawals(Mutex<Vec<String>>);
+pub(super) struct Withdrawals(pub(super) Mutex<Vec<String>>, Mutex<bool>);
 
 impl RunSettlement for Withdrawals {
     fn save_runs_unsettled(&self, _: UnsettledRun<'_>) -> Result<StagedRun, String> { unreachable!() }
     fn save_listing_unsettled(&self, _: UnsettledListing<'_>) -> Result<String, String> { unreachable!() }
-    fn settle_call(&self) -> Result<(), String> { panic!("a refused watch must not settle") }
+    fn settle_call(&self) -> Result<(), String> {
+        self.0.lock().unwrap().push("settle".into());
+        Ok(())
+    }
     fn withdraw_run(&self, id: &str) -> Result<(), String> {
         self.0.lock().unwrap().push(format!("run:{id}"));
+        if std::mem::take(&mut *self.1.lock().unwrap()) {
+            return Err("withdrawal failed".into());
+        }
         Ok(())
     }
     fn withdraw_listing(&self, id: &str) -> Result<(), String> {
@@ -209,6 +302,42 @@ fn refused_watch_withdraws_the_whole_call_without_releasing_receipts() {
 }
 
 #[test]
+fn failed_withdrawal_stops_settlement_writes_and_latches_store() {
+    let start = Instant::now();
+    let store = store_memory::Memory::default();
+    let withdrawals = Withdrawals::default();
+    *withdrawals.1.lock().unwrap() = true;
+    let missing = MissingStore::new(&store).with_settlement(&withdrawals);
+    let mut report = Report {
+        ran: vec![run(start, "a", "r1"), run(start, "b", "r2")],
+        ..Report::default()
+    };
+    let mut work = WatchWork { told: true, ..Default::default() };
+    work.receipts.push(QueuedReceipt {
+        receipt: Receipt {
+            node: "repo".into(), level: "zut".into(), code: "tree".into(), files: Default::default(),
+            outside: Default::default(), tests: vec![], children: vec![], complete: true,
+        },
+        kept: vec![], previous: None, runs: 0..report.ran.len(), left_out: 0, left_files: 0,
+    });
+    let listings = [
+        StagedListing { id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![] },
+        StagedListing { id: "l2".into(), source: "py:b".into(), started: (UNIX_EPOCH, start), reads: vec![] },
+    ];
+    let (_, _, saved) = work.settle_window(
+        (&LossJudge, Duration::ZERO), &missing, &mut report, Some(start), &listings,
+    ).unwrap();
+    assert!(!saved);
+    assert!(missing.unusable());
+    assert!(missing.save_failed());
+    assert_eq!(missing.settle_staged(|settlement| settlement.settle_call()), Ok(false));
+    assert!(work.receipts.is_empty());
+    assert!(report.receipts.is_empty());
+    assert_ne!(report.receipt_written, Some(true));
+    assert_eq!(*withdrawals.0.lock().unwrap(), ["run:r1"]);
+}
+
+#[test]
 fn deferred_placement_is_consumed_once_and_counts_only_saved_work_unless_told() {
     for (told, saved, no_progress) in [(false, 0, true), (false, 1, false), (true, 0, false)] {
         let mut work = WatchWork {
@@ -242,14 +371,13 @@ fn deadline_overflow_withdraws_every_stage_without_settling() {
     let missing = MissingStore::new(&store).with_settlement(&withdrawals);
     let mut report = Report { ran: vec![run(start, "a", "r1"), run(start, "b", "r1")], ..Default::default() };
     let listings = [StagedListing { id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![] }];
-    let (decision, _, _) = WatchWork::default().settle_window(
+    WatchWork::default().settle_window(
         (&LossJudge, Duration::MAX), &missing, &mut report, Some(start), &listings,
     ).unwrap();
-    assert!(decision.overflow && !decision.lost);
     assert!(report.faults.is_empty());
-    let line = report.unkept_line.as_deref().unwrap();
-    assert!(line.contains("deadline is out of range"));
-    assert!(!line.contains("lost reports"));
+    let line = "the system lost reports of changes during the run; tests left: a, b (2).";
+    assert_eq!(report.unkept_line.as_deref(), Some(line));
+    assert_eq!(report.findings, [line]);
     assert_eq!(cjin_report::finish::exit_code(&report), 5);
     assert_eq!(*withdrawals.0.lock().unwrap(), ["run:r1", "listing:l1"]);
     assert!(report.ran.iter().all(|r| r.staged_run.is_none() && r.result_id.is_empty()));

@@ -68,22 +68,28 @@ impl NativeDirectories {
     pub(in super::super) fn next(&mut self, timeout: Duration) -> Option<DirectoryHint> {
         let event = self.queue.poll(Some(timeout))?;
         let (Ident::Fd(fd), EventData::Vnode(change)) = (event.ident, event.data) else {
-            return Some(DirectoryHint::Lost);
+            return Some(DirectoryHint::Lost(None));
         };
-        let Some(folder) = self.folders.get(&fd) else {
-            return Some(DirectoryHint::Lost);
-        };
-        match change {
-            Vnode::Write | Vnode::Extend => Some(DirectoryHint::Folders(vec![folder.clone()])),
-            Vnode::Rename | Vnode::Delete => {
-                let mut folders = vec![folder.clone()];
-                if let Some(parent) = folder.parent() {
-                    folders.push(parent.to_owned());
-                }
-                Some(DirectoryHint::Folders(folders))
-            }
-            Vnode::Revoke => Some(DirectoryHint::Lost),
-            _ => None,
-        }
+        directory_hint(change, self.folders.get(&fd).map(PathBuf::as_path))
     }
 }
+
+fn directory_hint(change: Vnode, folder: Option<&Path>) -> Option<DirectoryHint> {
+    let Some(folder) = folder else { return Some(DirectoryHint::Lost(None)) };
+    match change {
+        Vnode::Write | Vnode::Extend => Some(DirectoryHint::Folders(vec![folder.to_owned()])),
+        Vnode::Rename | Vnode::Delete => {
+            let mut folders = vec![folder.to_owned()];
+            if let Some(parent) = folder.parent() {
+                folders.push(parent.to_owned());
+            }
+            Some(DirectoryHint::Folders(folders))
+        }
+        Vnode::Revoke => Some(DirectoryHint::Lost(Some(folder.to_owned()))),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "directories_watch_kqueue_tests.rs"]
+mod tests;

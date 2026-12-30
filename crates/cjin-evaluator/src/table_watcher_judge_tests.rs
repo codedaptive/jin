@@ -69,6 +69,28 @@ fn judge(case: Case) {
     );
 }
 
+#[test]
+fn judge_loss_uses_written_names_and_only_inputs_in_the_walk() {
+    let start = Instant::now();
+    let clock = Clock(start);
+    let tracked = BTreeSet::from(["Cargo.lock".to_owned()]);
+    let watcher = TableWatcher::new(WatchMode::Directories, &Source, &clock)
+        .judging(Path::new("/repo"), &Git(&[]), &tracked);
+    for (folder, read, expected) in [
+        ("tmp/../src", "src/deep/a", WatchJudgment::Lost),
+        ("/repo/src/../other", "src/a", WatchJudgment::Kept),
+        ("/repo/target", "target/generated", WatchJudgment::Kept),
+        (".", "Cargo.lock", WatchJudgment::Kept),
+    ] {
+        let report = WatchReport::Lost {
+            since: start, received: start + Duration::from_millis(1), folder: Some(folder.into()),
+        };
+        assert_eq!(watcher.judge(
+            (SystemTime::UNIX_EPOCH, start), &[Row::new(WT, read, "before")], &RunEvidence::default(), &[report],
+        ), expected, "{folder} covering {read}");
+    }
+}
+
 macro_rules! cases {
     ($($name:ident: $case:expr),* $(,)?) => {
         $(#[test] fn $name() { judge($case); })*

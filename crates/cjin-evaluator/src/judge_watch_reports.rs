@@ -14,7 +14,7 @@ pub fn judge_watch_reports(
     mut change_time: impl FnMut(&Path) -> Option<SystemTime>,
     mut folder_changed: impl FnMut(&Path, &Result<BTreeSet<String>, String>, &Row, &RunEvidence) -> bool,
 ) -> WatchJudgment {
-    if reports.iter().any(|report| matches!(report, WatchReport::Lost { received, .. } if *received > start)) {
+    if reports.iter().any(|report| loss_covers(report, start, top, reads)) {
         return WatchJudgment::Lost;
     }
     let changed = reports.iter().find_map(|report| match report {
@@ -31,6 +31,13 @@ pub fn judge_watch_reports(
         _ => None,
     });
     changed.map_or(WatchJudgment::Kept, |path| WatchJudgment::Changed(path.clone()))
+}
+
+fn loss_covers(report: &WatchReport, start: Instant, top: &Path, reads: &[Row]) -> bool {
+    let WatchReport::Lost { received, folder, .. } = report else { return false };
+    *received > start && folder.as_deref().is_none_or(|folder| {
+        reads.iter().filter_map(super::input_path).any(|path| top.join(path).starts_with(folder))
+    })
 }
 
 fn write_touches(top: &Path, path: &Path, reads: &[Row], evidence: &RunEvidence) -> bool {

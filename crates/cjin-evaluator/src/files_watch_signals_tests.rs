@@ -10,7 +10,7 @@ fn loss_covers_the_watch_from_start_for_errors_and_relevant_rescans() {
     let since = Instant::now();
     let roots = [PathBuf::from("/repo"), PathBuf::from("/outside")];
     let rescan = Event::new(EventKind::Other).set_flag(Flag::Rescan);
-    let lost = vec![WatchSignal::Lost { since }];
+    let lost = vec![WatchSignal::Lost { since, folder: None }];
     for (event, expected) in [
         (Err(notify::Error::generic("overflow")), lost.clone()),
         (Ok(rescan.clone()), lost.clone()),

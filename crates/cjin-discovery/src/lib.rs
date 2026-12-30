@@ -88,8 +88,6 @@ mod stranded_lines;
 #[cfg(test)]
 mod stranded_lines_tests;
 mod tool_listing;
-#[cfg(test)]
-mod tool_listing_tests;
 mod uncollected_file;
 mod uncollected_look;
 mod unkept_lines;

@@ -1,6 +1,6 @@
 use super::{in_walk, table_folder_changed::table_folder_changed, JudgeInputs, TableWatcher};
-use crate::{change_time::change_time, watch::judge_watch_reports};
-use cjin_rows::{pinned, written_name, Row, RunEvidence, WatchJudge, WatchJudgment, WatchReport, LIST, OUT, STAT, WT};
+use crate::{change_time::change_time, watch::{input_path, judge_watch_reports}};
+use cjin_rows::{pinned, written_name, Row, RunEvidence, WatchJudge, WatchJudgment, WatchReport, OUT};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::slice::from_ref;
@@ -47,10 +47,7 @@ fn normalized(top: &Path, name: &Path) -> PathBuf {
 }
 
 fn read_row(inputs: &JudgeInputs<'_>, row: &Row) -> Option<Row> {
-    if !matches!(row.kind.as_str(), WT | STAT | LIST | OUT) {
-        return None;
-    }
-    let path = normalized(&inputs.top, Path::new(&row.name));
+    let path = normalized(&inputs.top, input_path(row)?);
     if !in_walk(inputs, &path) {
         return None;
     }
@@ -74,7 +71,8 @@ fn report_path(report: &WatchReport) -> Option<&Path> {
     match report {
         WatchReport::Named { path, .. } | WatchReport::Written { path, .. } => Some(path),
         WatchReport::Folder { folder, .. } => Some(folder),
-        WatchReport::CannotWatch { .. } | WatchReport::Lost { .. } => None,
+        WatchReport::Lost { folder, .. } => folder.as_deref(),
+        WatchReport::CannotWatch { .. } => None,
     }
 }
 
@@ -89,7 +87,8 @@ fn normalized_report<'a>(inputs: &JudgeInputs<'_>, raw: &'a WatchReport) -> Opti
         match report.to_mut() {
             WatchReport::Named { path, .. } | WatchReport::Written { path, .. } => *path = name,
             WatchReport::Folder { folder, .. } => *folder = name,
-            WatchReport::CannotWatch { .. } | WatchReport::Lost { .. } => {}
+            WatchReport::Lost { folder, .. } => *folder = Some(name),
+            WatchReport::CannotWatch { .. } => {}
         }
     }
     Some(report)

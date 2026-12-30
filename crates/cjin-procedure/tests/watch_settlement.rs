@@ -102,7 +102,7 @@ settlement_cases! {
     watch_settlement_legacy: ("watch=true\n", WatchMode::Legacy),
 }
 
-fn prove_watched_tree(repo: &Repo) -> (Report, Result<(), cjin_runner::RunFault>) {
+fn prove_watched_tree_with(repo: &Repo, watcher: &dyn WatchJudge) -> (Report, Result<(), cjin_runner::RunFault>) {
     repo.store.start_call(&CallStart {
         pid: 1, started_ms: 1, folder: repo.top().to_path_buf(), commit: None, kind: CallKind::Prove,
     }).unwrap();
@@ -119,10 +119,14 @@ fn prove_watched_tree(repo: &Repo) -> (Report, Result<(), cjin_runner::RunFault>
             default_base: DefaultBase::None,
         };
         cjin_procedure::prove_on_clock(
-            &world, &repo.store, Some(&QuietWatcher(WatchMode::Files)), &ask, &mut report, &|| Duration::ZERO,
+            &world, &repo.store, Some(watcher), &ask, &mut report, &|| Duration::ZERO,
         )
     });
     (report, result)
+}
+
+fn prove_watched_tree(repo: &Repo) -> (Report, Result<(), cjin_runner::RunFault>) {
+    prove_watched_tree_with(repo, &QuietWatcher(WatchMode::Files))
 }
 
 fn prove_scripted(repo: &Repo, watcher: &dyn WatchJudge, plan: bool) -> (Report, Result<(), cjin_runner::RunFault>, Vec<String>) {
@@ -210,6 +214,64 @@ spoiled_listing_cases! {
     watch_settlement_listing_read_changed: "a/test_one.py",
 }
 
+#[test]
+fn watch_settlement_spoiled_listing_keeps_independent_zone_receipt() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.listing_rows = true;
+    repo.materialise();
+    let path = PathBuf::from("a/test_one.py");
+    let watcher = ScriptedWatcher {
+        judgment: WatchJudgment::Changed(path.clone()),
+        reports: vec![WatchReport::Written { received: Instant::now(), path }],
+        deadlines: Default::default(),
+    };
+    let (report, result) = prove_watched_tree_with(&repo, &watcher);
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(report.exit, 5, "{}", report.text());
+    assert!(repo.store.inventories_of("py:a").unwrap().is_empty(), "{}", report.text());
+    assert!(!repo.store.inventories_of("py:b").unwrap().is_empty(), "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:b", "zut").unwrap().is_some(), "{}", report.text());
+    assert!(repo.store.latest_receipt("repo", "rit").unwrap().is_none(), "{}", report.text());
+}
+
+macro_rules! parent_result_cases {
+    ($($name:ident: $changed:expr),+ $(,)?) => {$ (
+        #[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            let child = stand_ins::id("a/test_one.py");
+            let parent = stand_ins::id("top/test_all.py");
+            repo.cargo_roots.clear();
+            repo.reads.insert(child.clone(), vec!["a/src.py".into()]);
+            repo.reads.insert(parent.clone(), vec!["Makefile".into()]);
+            repo.materialise();
+            let path = PathBuf::from("a/test_one.py");
+            let watcher = ScriptedWatcher {
+                judgment: if $changed { WatchJudgment::Changed(path.clone()) } else { WatchJudgment::Kept },
+                reports: vec![WatchReport::Written { received: Instant::now(), path }],
+                deadlines: Default::default(),
+            };
+            let (report, result) = prove_watched_tree_with(&repo, &watcher);
+            assert!(result.is_ok(), "{result:?}: {}", report.text());
+            for test in [&child, &parent] {
+                assert!(report.ran.iter().any(|run| &run.case.id == test), "{test}: {}", report.text());
+            }
+            assert_eq!(report.exit, if $changed { 5 } else { 0 }, "{}", report.text());
+            assert_eq!(repo.store.observations_of(&[child]).unwrap().is_empty(), $changed, "{}", report.text());
+            assert!(!repo.store.observations_of(&[parent]).unwrap().is_empty(), "{}", report.text());
+            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), $changed, "{}", report.text());
+            assert_eq!(repo.store.latest_receipt("repo", "rit").unwrap().is_none(), $changed, "{}", report.text());
+        }
+    )+};
+}
+
+parent_result_cases! {
+    watch_settlement_parent_result_quiet: false,
+    watch_settlement_parent_result_withdrawn_child: true,
+}
+
 struct StopAtDrain;
 
 impl Watcher for StopAtDrain {
@@ -286,6 +348,79 @@ fn watch_settlement_stop_told_at_drain_withdraws_all_staged_work() {
     }
     assert!(repo.store.inventories_of("py:a").unwrap().is_empty());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
+}
+
+macro_rules! placement_after_settlement_cases {
+    ($($name:ident: $told:expr),+ $(,)?) => {$ (
+        #[test]
+        fn $name() {
+            if !stand_ins::told_row_in_child(stringify!($name), stringify!($name)) { return; }
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.roots = vec!["a".into()];
+            repo.listing_rows = true;
+            repo.edit("a/src.py", "2");
+            repo.file_of_error_after_listing = Some((
+                "py:a".into(), stand_ins::id("a/test_one.py"),
+                cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound,
+                    cjin_runner::stopped_text("a placement", Duration::ZERO, true, "")),
+            ));
+            repo.materialise();
+            let path = PathBuf::from("a/test_one.py");
+            let changed = ScriptedWatcher {
+                judgment: WatchJudgment::Changed(path.clone()),
+                reports: vec![WatchReport::Written { received: Instant::now(), path }],
+                deadlines: Default::default(),
+            };
+            let watcher: &dyn WatchJudge = if $told { &StopAtDrain } else { &changed };
+            let (report, _, _) = prove_scripted(&repo, watcher, false);
+            assert!(!repo.listed.lock().unwrap().is_empty(), "{}", report.text());
+            assert!(repo.store.inventories_of("py:a").unwrap().is_empty(), "{}", report.text());
+            assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+            assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
+            assert_eq!(report.told, $told, "{}", report.text());
+            if $told {
+                assert!(report.text().contains("What finished is not kept."), "{}", report.text());
+            }
+        }
+    )+};
+}
+
+placement_after_settlement_cases! {
+    watch_settlement_bound_placement_with_spoiled_listing: false,
+}
+
+#[test]
+fn watch_settlement_retryable_read_recovers_and_settles() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.edit("a/src.py", "2");
+    repo.reads_window.recovers = Some(true);
+    repo.materialise();
+    repo.store.start_call(&CallStart {
+        pid: 1, started_ms: 1, folder: repo.top().to_path_buf(), commit: None, kind: CallKind::Prove,
+    }).unwrap();
+    let watcher = ScriptedWatcher { judgment: WatchJudgment::Kept, reports: vec![], deadlines: Default::default() };
+    let mut report = Report::default();
+    let (_, result) = repo.with_world(|world| {
+        let mut config = world.config.clone();
+        config.watch = settings_from_named(
+            PlaceRead::Text("[watch]\nmode='files'\nsettle_ms=0\n".into()), Path::new("jin.toml"),
+        ).unwrap().watch;
+        let world = World { config: &config, ..*world };
+        let ask = Ask {
+            include_ignored: false, level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+            commit: "HEAD".into(), plan: false, full: false, because: "asked".into(), jobs: 1,
+            default_base: DefaultBase::None,
+        };
+        cjin_procedure::prove_on_clock(&world, &repo.store, Some(&watcher), &ask, &mut report, &|| Duration::ZERO)
+    });
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(repo.reads_window.totals.lock().unwrap().len(), 1, "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert!(!repo.store.observations_of(&[stand_ins::id("a/test_one.py")]).unwrap().is_empty(), "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some(), "{}", report.text());
+    assert_eq!(watcher.deadlines.lock().unwrap().len(), 1);
 }
 
 #[test]

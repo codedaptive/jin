@@ -137,8 +137,10 @@ fn a_refused_registration_is_reported_even_when_the_folder_has_gone() {
 #[test]
 fn loss_and_refusal_hints_keep_their_own_signals() {
     let (mut state, world) = started();
-    let lost = take(&mut state, &world, DirectoryHint::Lost, "").0;
-    assert!(matches!(lost.as_slice(), [WatchSignal::Lost { .. }]));
+    for folder in [None, Some(PathBuf::from("/r/a"))] {
+        let lost = take(&mut state, &world, DirectoryHint::Lost(folder.clone()), "").0;
+        assert!(matches!(lost.as_slice(), [WatchSignal::Lost { folder: scope, .. }] if *scope == folder));
+    }
     let refused = take(&mut state, &world, DirectoryHint::Refused(denied(Path::new("/r/a"))), "").0;
     assert_eq!(refused, [refusal("/r/a")]);
 }

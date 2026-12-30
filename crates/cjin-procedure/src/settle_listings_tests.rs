@@ -7,7 +7,7 @@ use std::time::{Instant, UNIX_EPOCH};
 fn pending_names_come_from_the_withdrawn_listing_only_and_are_not_duplicated() {
     let case = |id: &str| TestCase { id: id.into(), runner: "py".into(), kind: TestKind::Pytest { node: id.into() } };
     let work = WatchWork {
-        cases: [("py:a".into(), vec![case("a1"), case("a2")]), ("py:b".into(), vec![case("b")])].into(),
+        cases: [("l1".into(), vec![case("a1"), case("a2")]), ("l2".into(), vec![case("b")])].into(),
         ..Default::default()
     };
     let listings = [("l1", "py:a"), ("l2", "py:b")].map(|(id, source)| StagedListing {

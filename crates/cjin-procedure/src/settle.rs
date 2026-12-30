@@ -1,21 +1,22 @@
-use crate::apply_watch_decision::apply_watch_decision;
-use crate::failed_fault::failed_fault;
 use crate::flush_receipts::flush_receipts;
 use crate::root_listings_saved::root_listings_saved;
 use crate::watch_decision::WatchDecision;
 use crate::watch_work::WatchWork;
 use crate::{Proved, World};
-use cjin_cases::cannot_watch_fault;
 use cjin_discovery::{MissingStore, StagedListing};
 use cjin_report::{Ran, Report, StopKind};
 use cjin_rows::{CannotWatch, WatchJudge, WatchReport};
 use cjin_runner::RunFault;
 use cjin_store::History;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
+mod finish_placement;
+mod pend_listings;
 #[path = "settle_listings.rs"]
 mod settle_listings;
+mod settle_window;
+mod spoiled_listing;
 
 impl WatchWork {
     pub(crate) fn settle(
@@ -33,7 +34,7 @@ impl WatchWork {
         if self.cut.is_none() {
             self.at_bound();
         }
-        let listings = missing.take_staged_listings();
+        let listings = std::mem::take(&mut self.listings);
         let window = self.settle_window(watch, missing, report, missing.latest_listing_end(), &listings);
         let settled = window.map(|(decision, withdrawn, saved)| {
             let blocked = self.settle_listings(world, missing, report, &decision, listings, saved);
@@ -44,50 +45,6 @@ impl WatchWork {
         let (withdrawn, blocked) = settled?;
         placement?;
         flush_receipts(world, missing, std::mem::take(&mut self.receipts), &withdrawn, &blocked, report)
-    }
-
-    fn finish_placement(&mut self, proved: &Proved, report: &mut Report) -> Result<(), RunFault> {
-        if let Some(stop) = self.placement.take() {
-            let kept = crate::saved_work::saved_work(proved.listings_saved, &report.ran);
-            crate::listing_placement::listing_placement(None, Ok(Some(stop)), self.told, kept, report)?;
-        }
-        Ok(())
-    }
-
-    fn settle_window(
-        &mut self, watch: (&dyn WatchJudge, Duration), missing: &MissingStore, report: &mut Report,
-        listing_end: Option<Instant>, listings: &[StagedListing],
-    ) -> Result<(WatchDecision, BTreeMap<usize, String>, bool), RunFault> {
-        let decision = match decide(self, watch, report, listing_end, listings) {
-            Ok(decision) => decision,
-            Err(refusal) => {
-                let error = cannot_watch_fault(&refusal);
-                report.add_fault(failed_fault(&error).0);
-                if let Err(failure) = publish(missing, None, &report.ran, listings) {
-                    report.add_fault(failed_fault(&failure).0);
-                }
-                self.receipts.clear();
-                apply_watch_decision(report, &WatchDecision::default(), false);
-                report.receipt_written = Some(false);
-                report.receipt_to_write = false;
-                return Err(RunFault::Failed(error));
-            }
-        };
-        self.told = decision.told;
-        report.told |= decision.told;
-        let result = if listings.is_empty() && report.ran.iter().all(|run| run.staged_run.is_none()) {
-            Ok(true)
-        } else {
-            publish(missing, Some(&decision), &report.ran, listings)
-        };
-        self.pend_listings(report, &decision, listings);
-        let withdrawn = apply_watch_decision(report, &decision, matches!(result, Ok(true)));
-        let saved = result?;
-        if !saved || decision.withdraw_all() {
-            report.receipt_to_write |= !saved && !self.receipts.is_empty();
-            self.receipts.clear();
-        }
-        Ok((decision, withdrawn, saved))
     }
 }
 
@@ -103,7 +60,11 @@ fn decide(
         return Ok(WatchDecision { told: work.told, ..Default::default() });
     }
     let Some(deadline) = settle_deadline(&report.ran, listing_end, work.cut, window) else {
-        return Ok(WatchDecision { overflow: true, ..Default::default() });
+        return Ok(WatchDecision {
+            lost_runs: report.ran.iter().filter_map(|run| run.staged_run.clone()).collect(),
+            lost_listings: listings.iter().map(|listing| listing.id.clone()).collect(),
+            ..Default::default()
+        });
     };
     let reports = watcher.drain_until(deadline);
     for report in &reports {
@@ -128,23 +89,33 @@ fn publish(
     missing: &MissingStore, decision: Option<&WatchDecision>, ran: &[Ran], listings: &[StagedListing],
 ) -> Result<bool, String> {
     missing.settle_staged(|store| {
-        let mut withdrawn = BTreeSet::new();
-        let runs = ran.iter().filter_map(|run| run.staged_run.as_deref())
-            .filter(|&id| decision.is_none_or(|d| d.withdraw(id)) && withdrawn.insert(id))
-            .map(|id| store.withdraw_run(id));
-        let listings = listings.iter().filter(|listing| decision.is_none_or(|d| d.withdraw_listing(&listing.id)))
-            .map(|listing| store.withdraw_listing(&listing.id));
-        let withdrawals = runs.chain(listings);
-        if decision.is_none_or(WatchDecision::withdraw_all) {
-            return withdrawals.fold(Ok(()), Result::and);
+        let mut kept = false;
+        let mut seen = BTreeSet::new();
+        for id in ran.iter().filter_map(|run| run.staged_run.as_deref()).filter(|id| seen.insert(*id)) {
+            if decision.is_none_or(|d| d.withdraw(id)) {
+                store.withdraw_run(id)?;
+            } else {
+                kept = true;
+            }
         }
-        for withdrawal in withdrawals {
-            withdrawal?;
+        for listing in listings {
+            if decision.is_none_or(|d| d.withdraw_listing(&listing.id)) {
+                store.withdraw_listing(&listing.id)?;
+            } else {
+                kept = true;
+            }
         }
-        store.settle_call()
+        if kept {
+            store.settle_call()?;
+        }
+        Ok(())
     })
 }
 
 #[cfg(test)]
 #[path = "settle_tests.rs"]
 mod settle_tests;
+#[cfg(test)]
+mod settle_window_tests;
+#[cfg(test)]
+mod pend_listings_tests;

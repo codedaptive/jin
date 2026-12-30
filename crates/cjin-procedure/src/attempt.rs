@@ -67,7 +67,7 @@ pub(crate) fn attempt(
     state.told = state.told.take().or(run.told.take());
     state.placement_causes.append(&mut run.placement_causes);
     if run.watch.is_some() {
-        run.work.capture(&run.scope, run.listed, &run.wants);
+        run.work.capture(&run.scope, &run.listed, &run.wants, missing.take_staged_listings());
         if matches!(cut.end, Some((cjin_runner::StopKind::Bound, _)))
             || matches!(walked, Err(RunFault::Stopped(cjin_runner::StopKind::Bound, _))) {
             run.work.at_bound();

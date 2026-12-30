@@ -9,6 +9,6 @@ pub(super) use native::NativeDirectories;
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum DirectoryHint {
     Folders(Vec<PathBuf>),
-    Lost,
+    Lost(Option<PathBuf>),
     Refused(cjin_rows::CannotWatch),
 }
