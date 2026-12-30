@@ -2,7 +2,7 @@ use cjin_runner::{RunFault, StopKind};
 use std::io::Write;
 
 pub(crate) fn init_replace(
-    path: &std::path::Path, text: &str, create_only: bool, stopped: &dyn Fn() -> bool,
+    path: &std::path::Path, text: &str, create_only: bool, original_edit: Option<&str>, stopped: &dyn Fn() -> bool,
 ) -> Result<(), RunFault> {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let beside = path.with_file_name(format!(".{name}.cjin-init-{}", std::process::id()));
@@ -33,10 +33,21 @@ pub(crate) fn init_replace(
             _ => error(e),
         })
     } else {
-        std::fs::rename(&beside, path).map_err(error)
+        require_unchanged(path, original_edit).and_then(|()| std::fs::rename(&beside, path).map_err(error))
     };
     if create_only || published.is_err() {
         let _ = std::fs::remove_file(&beside);
     }
     published
+}
+
+fn require_unchanged(path: &std::path::Path, original_edit: Option<&str>) -> Result<(), RunFault> {
+    let Some(original) = original_edit else { return Ok(()) };
+    if crate::context::config_text(path)?.as_deref() == Some(original) {
+        return Ok(());
+    }
+    Err(RunFault::from(format!(
+        "4:{}: it changed or was removed after cjin init read it, so it was not written over; look at what is there, \
+         then run cjin init again.", path.display()
+    )))
 }

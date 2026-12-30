@@ -343,7 +343,7 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
     }
     survey.notes.extend(notes);
     if let Some(text) = &pending {
-        super::init_replace::init_replace(&path, text, create_only, &cjin_runner::stop_requested)?;
+        super::init_replace::init_replace(&path, text, create_only, None, &cjin_runner::stop_requested)?;
     }
     Ok(report(&survey))
 }
