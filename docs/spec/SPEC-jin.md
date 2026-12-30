@@ -104,8 +104,10 @@ place it is.
   overwrites a settings file that is there.
 - **The Code Chi place is ccutillib's.** Jin finds `.code-chi/jin.toml`, and reads it as a TOML table, only through
   ccutillib's config-file interface. That interface names that one path and never searches. Jin has no locator or
-  reader of its own for that path. An error the interface gives in reading is never taken as the file being absent.
-  A file the interface cannot read, or cannot decode as TOML, is `bad-config`, and its line names the file and the
+  reader of its own for that path. The path is absent only where rule 4.25 calls a path absent: not found, or under
+  a path that is not a folder, as where `.code-chi` is a file. That holds whether the interface says so as a missing
+  file or as the error for it, such as a "not a directory" error. Any other error the interface gives in reading is
+  never taken as the file being absent. A file the interface cannot read, or cannot decode as TOML, is `bad-config`, and its line names the file and the
   error the interface gave. The legacy `jin.toml`, and a file `CJIN_CONFIG` names, are not Code Chi paths, so Jin
   reads them with its own reader, as before 2.1. Whichever reader gave it, Jin checks what a settings file holds by
   one check, from its TOML table: the key table above and `old-config`. The check for both places is Jin's too. Jin
