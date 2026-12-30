@@ -1,19 +1,23 @@
 use crate::internal_path::INTERNAL_PATH;
 use crate::tool_fault::tool_fault;
-use cjin_config::{config_from_text, template_for, LEVELS_LINE};
+use cjin_config::{template_for, LEVELS_LINE};
 use cjin_nodes::Tree;
 use cjin_procedure::Declared;
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
 use cjin_runner::RunFault;
 use cjin_ting_cli::CliTing;
-use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_tables, zones_used, Survey};
+use cjin_zonemap::{draft, placements, proposed_level, report, zones_used, Survey};
+use init_settings::InitSettings;
 use super::init_ceiling::ceiling;
 use super::init_measure::measure;
 use super::init_progress::Progress;
 use super::ting_fault::TingFault;
 use super::zone_code::zone_code;
 use std::collections::{BTreeMap, BTreeSet};
+
+#[path = "init_settings.rs"]
+mod init_settings;
 
 pub(crate) fn init(args: &[String]) -> i32 {
     let undeclared = match args {
@@ -48,39 +52,33 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
     let repo = cjin_repo_git::open_repo(&cwd)?;
     let id = crate::first_commit::first_commit(&repo)?;
     let home_folder = crate::context::call_home();
-    let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| repo.top.join("jin.toml"), std::path::PathBuf::from);
+    let mut settings = InitSettings::open(&repo.top)?;
+    let name = settings.name().display().to_string();
     let mut done = Vec::new();
-    let mut pending: Option<String> = None;
-    let found = crate::context::config_text(&path)?;
-    let create_only = found.is_none();
-    let mut text = match found {
-        Some(text) => text,
+    let mut config = match settings.config() {
+        Some(config) => config,
         None if !undeclared => {
             let tables = cjin_config::detected_runners(&repo.top);
             if tables.is_empty() {
-                return Err(tool_fault("internal", INTERNAL_PATH, &format!("{}: it is not there, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
+                return Err(tool_fault("internal", INTERNAL_PATH, &format!("{name}: it is not there, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
                     repository for cjin init to start it from. Write it with the level words, lowest first, and a [[runner]] per \
-                    test runner, then run cjin init again:\n{}", path.display(), template_for(&repo.top))).into());
+                    test runner, then run cjin init again:\n{}", template_for(&repo.top))).into());
             }
-            let text = format!("{LEVELS_LINE}\n\n{}\n", tables.join("\n\n"));
-            pending = Some(text.clone());
-            done.push(format!("There was no jin.toml; cjin init wrote one with the level words and the runners it found at the top of \
+            let config = settings.create(format!("{LEVELS_LINE}\n\n{}\n", tables.join("\n\n")))?;
+            done.push(format!("There was no {name}; cjin init wrote one with the level words and the runners it found at the top of \
                 the repository ({} [[runner]] tables, ruling 71). Check their roots: a root is a folder the runner lists tests in.", tables.len()));
-            text
+            config
         }
         None => return Err(tool_fault("internal", INTERNAL_PATH, &format!(
-            "{}: it is not there. Write it first with the level words, lowest first, and a [[runner]] per test runner, or run cjin init, \
-             which writes it from the runners it finds:\n{}", path.display(), template_for(&repo.top)
+            "{name}: it is not there. Write it first with the level words, lowest first, and a [[runner]] per test runner, or run cjin init, \
+             which writes it from the runners it finds:\n{}", template_for(&repo.top)
         )).into()),
     };
-    let mut config = config_from_text(&text, &path).map_err(crate::context::config_fault)?;
     if undeclared {
-        crate::context::default_levels(&mut config, &path);
+        crate::context::default_levels(&mut config, settings.name());
     } else if config.levels.is_empty() {
-        text = format!("{LEVELS_LINE}\n{text}");
-        config = config_from_text(&text, &path).map_err(crate::context::config_fault)?;
-        pending = Some(text.clone());
-        done.push(format!("jin.toml listed no levels; cjin init wrote {LEVELS_LINE} at its top (ruling 63)."));
+        config.levels = settings.add_levels()?;
+        done.push(format!("{name} listed no levels; cjin init wrote {LEVELS_LINE} at its top (ruling 63)."));
     }
     cjin_runner::set_limits(config.limits.test, config.limits.build);
     let (kept, left_out, lines) = super::init_left_out::init_left_out(&Git, &repo.top, &config.runners)?;
@@ -147,23 +145,17 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
     if drafted {
         let (zones, left) = draft(&units);
         if zones.is_empty() {
-            survey.done.push("jin.toml declares no zone, and the runners' package lists hold no build unit; write the zones by hand.".into());
+            survey.done.push(format!("{name} declares no zone, and the runners' package lists hold no build unit; write the zones by hand."));
         } else {
-            let written = format!("{}{}", text.trim_end_matches('\n').to_string() + "\n", zone_tables(&zones));
-            let parsed = config_from_text(&written, &path).map_err(|e| tool_fault("internal", INTERNAL_PATH,
-                &format!("the drafted zones are not valid ({e}); jin.toml is unchanged.")))?;
-            config.zones = parsed.zones;
-            if !undeclared {
-                pending = Some(written.clone());
-            }
+            config.zones = settings.add_zones(&zones, undeclared)?;
             survey.done.push(format!(
-                "jin.toml declared no zone; cjin init wrote {} zones to it, one per build unit (a cargo package as cargo \
+                "{name} declared no zone; cjin init wrote {} zones to it, one per build unit (a cargo package as cargo \
                  metadata lists it, a top-level Python package of the repository, a library target Package.swift declares).", zones.len()
             ));
         }
         survey.done.extend(left);
     } else {
-        survey.done.push(format!("jin.toml declares {} zones; cjin init never changes a map that exists (ruling 65).", config.zones.len()));
+        survey.done.push(format!("{name} declares {} zones; cjin init never changes a map that exists (ruling 65).", config.zones.len()));
     }
     survey.zones = config.zones.clone();
     let tree = Tree::build(&config.levels, &config.zones, &survey.files);
@@ -297,18 +289,16 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
     if !placed.is_empty() && !drafted {
         survey.done.push(format!(
             "{} test files sit beside the code and were measured to use only one zone's code. To prove each with that zone, \
-             add its path to the zone's paths in jin.toml; cjin init changes nothing. One per line, the zone, a tab, the path:",
+             add its path to the zone's paths in {name}; cjin init changes nothing. One per line, the zone, a tab, the path:",
             placed.len()
         ));
         for (zone, file) in &placed {
             survey.done.push(format!("  {zone}\t{file}"));
         }
-    } else if let (false, Some(now)) = (placed.is_empty(), pending.clone()) {
-        let edited = add_paths(&now, &placed).and_then(|text| config_from_text(&text, &path).ok().map(|config| (text, config)));
-        match edited {
-            Some((text, edited)) => {
-                pending = Some(text);
-                config.zones = edited.zones;
+    } else if !placed.is_empty() {
+        match settings.add_paths(&placed) {
+            Some(zones) => {
+                config.zones = zones;
                 for (zone, file) in &placed {
                     survey.done.push(format!("{file} sits beside the code and was measured to use only zone {zone}'s code; cjin \
                         init added its path to zone {zone}, which it drafted now (ruling 56)."));
@@ -325,7 +315,7 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
             None => {
                 for (zone, file) in &placed {
                     survey.done.push(format!("{file} sits beside the code and uses only zone {zone}'s code; add {file:?} to \
-                        zone {zone}'s paths in jin.toml (cjin init could not edit that table)."));
+                        zone {zone}'s paths in {name} (cjin init could not edit that table)."));
                 }
             }
         }
@@ -342,8 +332,6 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
             (path, a tab, the line), from what it was measured to use.", to_declare));
     }
     survey.notes.extend(notes);
-    if let Some(text) = &pending {
-        super::init_replace::init_replace(&path, text, create_only, None, &cjin_runner::stop_requested)?;
-    }
+    settings.publish()?;
     Ok(report(&survey))
 }

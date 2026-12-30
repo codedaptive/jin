@@ -226,11 +226,12 @@ fn r71_init_writes_the_runner_tables_it_detects_and_never_changes_existing_ones(
     commit_all(top);
     let indexed = ting.call("init", top);
     let first = init(top, &ting);
-    let written = std::fs::read_to_string(top.join("jin.toml")).unwrap_or_default();
+    let written = std::fs::read_to_string(top.join(".code-chi/jin.toml")).unwrap_or_default();
+    assert!(!top.join("jin.toml").exists());
     let mine = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"mine\"\nkind = \"cargo\"\nroots = [\"crates/a\"]\n";
-    write(top, "jin.toml", mine);
+    write(top, ".code-chi/jin.toml", mine);
     let second = init(top, &ting);
-    let kept = std::fs::read_to_string(top.join("jin.toml")).unwrap();
+    let kept = std::fs::read_to_string(top.join(".code-chi/jin.toml")).unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
     let text = |out: &Output| format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert_eq!(first.status.code(), Some(0), "{}", text(&first));
@@ -260,6 +261,7 @@ fn init_stops_with_exit_1_when_a_roots_tests_do_not_build() {
     assert!(text.contains("mismatched types"), "{text}");
     assert!(!text.contains("listing-incomplete") && !text.contains("tool fault:"), "{text}");
     assert!(!top.join("jin.toml").exists(), "{text}");
+    assert!(!top.join(".code-chi/jin.toml").exists(), "{text}");
 }
 
 #[cfg(unix)]
@@ -328,6 +330,7 @@ fn init_ends_as_a_named_fault_when_a_cargo_root_holds_no_package() {
     assert_eq!(out.status.code(), Some(4), "{text}");
     assert!(text.contains("tool fault: no-package;"), "{text}");
     assert!(!top.join("jin.toml").exists(), "{text}");
+    assert!(!top.join(".code-chi/jin.toml").exists(), "{text}");
     assert_eq!(file_bytes(top, &[".git", ".ccting"]), before, "{text}");
 }
 

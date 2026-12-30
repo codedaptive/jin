@@ -119,12 +119,13 @@ fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     assert!(!refused.contains("tool fault: listing-incomplete;"), "{refused}");
     assert!(refused.contains("the Swift build of the tests"), "{refused}");
     assert!(refused.contains("a Swift package's tests are built") && !refused.contains("a Cargo package's test targets"), "{refused}");
-    assert!(!repo.root.join("jin.toml").exists(), "a refused init wrote jin.toml: {refused}");
+    assert!(!repo.root.join("jin.toml").exists() && !repo.root.join(".code-chi/jin.toml").exists(), "a refused init wrote settings: {refused}");
     fs::remove_file(repo.root.join("Sources/Core/Broken.swift")).unwrap();
     repo.git(&["add", "-A"]);
     repo.index();
     let done = checked(repo.cjin(&["init"]).output().unwrap(), 0);
-    let written = fs::read_to_string(repo.root.join("jin.toml")).unwrap();
+    let written = fs::read_to_string(repo.root.join(".code-chi/jin.toml")).unwrap();
+    assert!(!repo.root.join("jin.toml").exists(), "{done}");
     assert!(written.contains("kind = \"swift\"") && written.contains("[[zone]]"), "{written}\n{done}");
 }
 

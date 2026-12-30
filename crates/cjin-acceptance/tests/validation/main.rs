@@ -10,6 +10,7 @@ mod scratch_ting_call;
 mod project;
 mod report;
 mod bounded;
+mod settings_file;
 
 use fixture::Repo;
 use project::Language::{self, Python, Rust};

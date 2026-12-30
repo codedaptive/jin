@@ -18,9 +18,11 @@ mod environments;
 #[cfg(test)]
 mod environments_tests;
 mod failed_roots;
+mod load_config;
 mod package_roots;
 #[cfg(test)]
 pub(crate) mod package_roots_tests;
+mod read_settings;
 mod repo_name;
 mod rows_once;
 #[cfg(test)]
@@ -33,6 +35,7 @@ mod rows_once_source_tests;
 mod rows_once_source_walk_tests;
 #[cfg(test)]
 mod rows_once_tests;
+mod settings_source;
 mod setup_failed;
 mod tool_copies;
 #[cfg(test)]
@@ -49,6 +52,9 @@ pub(crate) use config_fault::config_fault;
 pub(crate) use config_text::config_text;
 pub(crate) use default_levels::default_levels;
 pub(crate) use failed_roots::FailedRoots;
+pub(crate) use load_config::load_config;
+pub(crate) use read_settings::read_settings;
+pub(crate) use settings_source::SettingsSource;
 pub(crate) use unknown_level::unknown_level;
 pub(crate) use package_roots::package_roots;
 pub(crate) use repo_name::repo_name;
@@ -56,7 +62,6 @@ pub(crate) use rows_once::RowsOnce;
 pub(crate) use setup_failed::SetupFailed;
 use chosen_name::chosen_name;
 use cjin_cases::JinConfig;
-use cjin_config::config_from_text;
 use cjin_evaluator::Evaluator;
 use cjin_repo::Repository;
 use cjin_repo_git::{open_repo, Git};
@@ -65,7 +70,6 @@ use cjin_tree::CommitTree;
 use environments::environments;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
-use std::path::Path;
 use std::path::PathBuf;
 
 pub(crate) struct Context {
@@ -79,17 +83,6 @@ pub(crate) struct Context {
     pub name: Option<String>,
     pub state: Option<PathBuf>,
     pub tools: Option<PathBuf>,
-}
-pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
-    let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| top.join("jin.toml"), std::path::PathBuf::from);
-    let text = config_text(&path)?.ok_or_else(|| {
-        format!("{}: it is not there. Run cjin init: it writes jin.toml with the runners it finds at the top of the repository and drafts \
-            the zones. Or write it yourself, starting from:\n{}", path.display(), cjin_config::template_for(top))
-    })?;
-    let mut config = config_from_text(&text, &path).map_err(config_fault)?;
-    cjin_runner::set_limits(config.limits.test, config.limits.build);
-    default_levels(&mut config, &path);
-    Ok(config)
 }
 
 pub(crate) fn open_context(write: bool) -> Result<Context, RunFault> {
