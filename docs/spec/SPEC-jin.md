@@ -2910,8 +2910,9 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
 
 The look at the end of each run and the run's trace hold in every mode.
 
-A report of a write that reaches Jin after the run started, but
-that the file's change time dates before the start, is a write made before the run, not a change during it. Jin
+In every mode, Jin dates a change against the run's start as follows, and the look at the end of each run uses the
+same dating (below). A report of a write, with `watch = true` or the `"files"` mode, that reaches Jin after the run
+started, but that the file's change time dates before the start, is a write made before the run, not a change during it. Jin
 dates it by the change time, which no tool sets back, and allows a margin for a system that stamps times coarsely:
 a change dated at most 100 ms before the start, or at most 2 seconds for a time stamped in whole seconds, counts
 as made during the run. A file with no change time, or one that is gone, counts as changed. On a system that gives no
