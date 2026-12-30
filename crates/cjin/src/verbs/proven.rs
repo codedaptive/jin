@@ -57,7 +57,7 @@ fn proven_in(ctx: Context, level: String, zone: Option<String>, report: &mut Rep
     let call = StoreCall::new();
     let zone = zone.as_deref();
     match head.as_deref() {
-        Some(commit) => with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store| {
+        Some(commit) => with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store, _| {
             proven_with(&ctx, store, &call, &level, zone, Some(commit), report)
         }),
         None => proven_with(

@@ -7,20 +7,21 @@ use crate::store_not_ready_nothing_run::store_not_ready_nothing_run;
 use ccsrv_db::OpenMode;
 use cjin_cases::{ToolFault, STORE_NOT_READY};
 use cjin_runner::RunFault;
-use cjin_store::{OpenError, Store};
+use cjin_store::{OpenError, RunSettlement, Store};
 use std::time::Instant;
 use store_memory::Memory;
 
-pub(crate) fn run_with<D: Store + Sync, T>(
+pub(crate) fn run_with<D: Store + RunSettlement + Sync, T>(
     opened: Result<D, OpenError>,
     mode: OpenMode,
     call: &StoreCall,
-    body: &mut dyn FnMut(&(dyn Store + Sync)) -> Result<T, RunFault>,
+    body: &mut dyn FnMut(&(dyn Store + Sync), &(dyn RunSettlement + Sync)) -> Result<T, RunFault>,
 ) -> Result<T, RunFault> {
     let result = match opened {
-        Ok(db) => body(&db),
+        Ok(db) => body(&db, &db),
         Err(OpenError::Missing(_)) if mode == OpenMode::ReadOnly => {
-            body(&Memory::default().with_deadline(call.deadline()).with_build(running_build()))
+            let memory = Memory::default().with_deadline(call.deadline()).with_build(running_build());
+            body(&memory, &memory)
         }
         Err(error) => return Err(failed_open(call, &error).into()),
     };

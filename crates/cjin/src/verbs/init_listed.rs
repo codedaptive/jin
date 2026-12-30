@@ -105,7 +105,7 @@ fn remember(
         return Ok(());
     }
     let states = states?;
-    with_store(ctx, OpenMode::Write, call, &mut |db| {
+    with_store(ctx, OpenMode::Write, call, &mut |db, _| {
         let (result, lines) = with_call(db, call, Some(CallKind::Init), &ctx.repo.top, || head.clone(), || {
             for (source, why) in &kept {
                 cjin_procedure::remember_listing_note(

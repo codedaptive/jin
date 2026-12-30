@@ -75,7 +75,7 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
     if !files.is_empty() {
         ctx.evaluator.set_up()?;
     }
-    with_store(&ctx, OpenMode::ReadOnly, call,&mut |db| {
+    with_store(&ctx, OpenMode::ReadOnly, call,&mut |db, _| {
         let mut stored = Vec::new();
         let mut seen = BTreeSet::new();
         for file in files {

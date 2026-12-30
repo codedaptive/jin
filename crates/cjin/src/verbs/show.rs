@@ -20,7 +20,7 @@ pub(crate) fn show(args: &[String]) -> i32 {
 
 fn show_in(ctx: Context, result: Option<&str>) -> Result<String, RunFault> {
     let call = StoreCall::new();
-    with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| {
+    with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db, _| {
         let states = OnceCell::new();
         let met = Cell::new(None);
         let why = |source: &str| {

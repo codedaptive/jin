@@ -18,7 +18,8 @@ fn init_unreadable_names_held_tests_and_stored_readers() {
             let context = if matches!(label, "no store" | "stored reader" | "folder held" | "unreadable store") {
                 let (ctx, _) = crate::context::unresolved_tests::git_context(top.path(), state.path());
                 if label == "stored reader" {
-                    crate::with_store::with_store(&ctx, OpenMode::Write, &crate::store_call::StoreCall::new(), &mut |db| {
+                    crate::with_store::with_store(&ctx, OpenMode::Write, &crate::store_call::StoreCall::new(), &mut |db, settlement| {
+                        assert!(std::ptr::addr_eq(db, settlement));
                         db.save_runs(&[SavedRun {
                             test: "reader_t", key: "key", rows: &[Row::new(WT, "tests/b.rs", "hash")],
                             duration_ms: Some(1), platform: "test", outcome: "pass", reason: None, output: "", caller: "test", group: None,

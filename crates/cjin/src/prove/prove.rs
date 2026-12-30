@@ -2,7 +2,7 @@ use super::{bound::Bound, ProveArgs};
 use crate::context::{load_config, open_context_with, package_roots, Context};
 use crate::{ending_kept::ending_kept, store_call::StoreCall, tool_fault::tool_fault, with_call::with_call};
 use crate::{with_joined_runners::with_joined_runners, with_prune_context::with_prune_context, with_store::with_store};
-use {ccsrv_db::OpenMode, cjin_cases::{ToolFault, WatchCall, WatchMode}, cjin_report::Report, cjin_store::Store, cjin_ting_cli::CliTing};
+use {ccsrv_db::OpenMode, cjin_cases::{ToolFault, WatchCall, WatchMode}, cjin_report::Report, cjin_store::{RunSettlement, Store}, cjin_ting_cli::CliTing};
 use cjin_procedure::{Ask, DefaultBase, Proved, World};
 use cjin_repo_git::{open_repo, Git};
 use cjin_runner::{Allowance, Permit, RunFault};
@@ -66,12 +66,12 @@ fn prove_in(
     ctx.evaluator.set_up()?;
     let call = if args.json { StoreCall::reporting() } else { StoreCall::new() };
     let mut kept = None;
-    let ended = with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
+    let ended = with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store, settlement| {
         (*report, kept) = (Report { default_base: default.line(&base), ..Report::default() }, None);
         let kind = super::prove_call_kind::prove_call_kind(args.plan);
         let head = || cjin_repo::Repository::head(&Git, &ctx.repo.top).map_err(cjin_procedure::git_fault);
         let (result, lines) = with_call(store, &call, kind, &ctx.repo.top, head, || {
-            prove_with(args, bound, (base.clone(), commit.clone(), default), report, &ctx, store, &call, proved, &mut kept)
+            prove_with(args, bound, (base.clone(), commit.clone(), default), report, &ctx, store, settlement, &call, proved, &mut kept)
         });
         super::close_finding::close_finding(report, lines);
         result
@@ -83,8 +83,8 @@ fn prove_in(
     ended
 }
 fn prove_with(
-    args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, String, DefaultBase),
-    report: &mut Report, ctx: &Context, db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved, kept: &mut Option<bool>,
+    args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, String, DefaultBase), report: &mut Report, ctx: &Context,
+    db: &(dyn Store + Sync), settlement: &(dyn RunSettlement + Sync), call: &StoreCall, proved: &mut Proved, kept: &mut Option<bool>,
 ) -> Result<(), RunFault> {
     let mode = ctx.config.watch.resolve(if args.plan { WatchCall::NoRun } else { WatchCall::Prove }).mode;
     let watching = match mode {
@@ -117,7 +117,7 @@ fn prove_with(
             include_ignored: args.include_ignored, default_base,
         };
         let prune = |report: &mut Report| with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, report));
-        let (attempted, ended) = cjin_procedure::prove_within(&world, &ask, report, bounded);
+        let (attempted, ended) = cjin_procedure::prove_within(&world, settlement, &ask, report, bounded);
         let stored = ended.as_ref().err().and_then(|error| {
             super::store_failed::store_failed(
                 error, report.ran.len(), proved.stopped + attempted.stopped, proved.listings_saved + attempted.listings_saved,

@@ -8,7 +8,7 @@ use std::sync::mpsc;
 #[test]
 fn stop_keeps_the_recorded_refusal_before_it() {
     let call = StoreCall::saying(|_| panic!());
-    let result = super::run_with(Ok(Memory::default()), ReadOnly, &call, &mut |_| {
+    let result = super::run_with(Ok(Memory::default()), ReadOnly, &call, &mut |_, _| {
         call.refuse(&ReadOnlyRefusal::new("save_inventory").to_string()).unwrap();
         Err::<(), _>(RunFault::Failed("1:Ting not ready, nothing run: index stale".into()))
     });
@@ -30,7 +30,7 @@ fn failed_open_names_rewrites_before_the_fault() {
         }],
         error: Box::new(OpenError::Unreadable("broken".into())),
     });
-    let result = super::run_with(opened, Write, &call, &mut |_| -> Result<(), RunFault> {
+    let result = super::run_with(opened, Write, &call, &mut |_, _| -> Result<(), RunFault> {
         panic!("failed open must not run the body")
     });
     assert_eq!(result.unwrap_err().message(), concat!(
@@ -88,7 +88,8 @@ fn run_with() {
         let call = StoreCall::saying(move |_| send.send(()).unwrap());
         let mut seen = Vec::new();
         let mut first = response;
-        let result = super::run_with(opened, mode, &call, &mut |store| {
+        let result = super::run_with(opened, mode, &call, &mut |store, settlement| {
+            assert!(std::ptr::addr_eq(store, settlement));
             let saved = store.programs("test")?.contains("saved");
             seen.push(saved);
             match std::mem::replace(&mut first, Return) {
