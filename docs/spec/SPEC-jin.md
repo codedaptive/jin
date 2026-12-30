@@ -1550,8 +1550,10 @@ it creates `.code-chi/jin.toml`, making the `.code-chi` folder when there is non
 one, it adds to it where it is. `init` writes with its own edit of the file's text, which keeps comments and
 formatting, at the path ccutillib names for the Code Chi place or at the legacy path. To edit the Code Chi file, it
 reads that file's text at that path, for the edit alone. The settings Jin acts on still come only from ccutillib's
-read (rule 2.8). It writes the edit back only while the file's text is still what it read; when the text changed in
-the meantime, it changes nothing and says so. It never writes through ccutillib, which replaces a whole file. It creates a file only where none is, and never replaces one that appeared
+read (rule 2.8). Just before it replaces the file, it reads the text again. If the text differs from what it first
+read, it changes nothing and says so. This check is best effort. A write by another program that lands between that
+last read and the replace is not caught, since no file system replaces a file only if it holds given bytes. `init`
+takes no lock. It never writes through ccutillib, which replaces a whole file. It creates a file only where none is, and never replaces one that appeared
 while it worked. The file it creates holds
 the `levels` line and the `[[runner]]` tables it can detect at the repository root: a Cargo workspace or package
 (`Cargo.toml`), a Python project (`pyproject.toml`, `setup.py`, `setup.cfg`, `pytest.ini` or `tox.ini`) and a Swift
