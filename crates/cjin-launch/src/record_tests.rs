@@ -55,21 +55,20 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
         let db = Memory::default();
         let mut report = Report::default();
         let mut omitted = Vec::new();
+        let ended = Instant::now();
         let runs = [(&a, Row::new(kind, name, "-")), (&b, Row::new(WT, "kept.rs", "hash"))]
             .into_iter().map(|(case, row)| {
                 let (rows, group) = if grouped && case == &a {
                     (vec![], Some(("build".into(), "hash".into(), vec![row])))
                 } else { (vec![row], None) };
                 Completed { case, why: &[], tests_left: vec![], run: TestRun {
-                    started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
+                    started: UNIX_EPOCH, started_monotonic: ended, ended_at: UNIX_EPOCH, ended_monotonic: ended, evidence: Default::default(), build_records: Default::default(),
                     reason: if case == &a { reason.clone() } else { None }, input_gap: 0, outcome: if case == &a || outcome != "skipped" { outcome } else { "pass" }.into(), why: String::new(), output: if case == &a { output } else { "" }.into(),
                     duration_ms: Some(1), file_duration_ms: None, rows, group,
                     untracked: Vec::new(), fault: None,
                 } }
             }).collect();
-        let before = Instant::now();
         record(&launch, &db, &db, "host", &mut report, runs, &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)),&|_| (".".to_string(), None));
-        let after = Instant::now();
         let observations = db.observations_of(&ids).unwrap();
         assert_eq!(observations.len(), saved, "{label}");
         if saved == 2 {
@@ -97,10 +96,49 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
         assert!(report.pending.is_empty(), "{label}");
         assert!(report.findings.is_empty(), "{label}");
         assert_eq!(&omitted.iter().map(|(case, path, _)| (case.clone(), path.clone())).collect::<Vec<_>>(), expected, "{label}");
-        assert!(omitted.iter().all(|(_, _, at)| before <= *at && *at <= after), "{label}");
+        assert!(omitted.iter().all(|(_, _, at)| *at == ended), "{label}");
         if let [first, second] = omitted.as_slice() {
             assert_eq!(first.2, second.2, "{label}");
         }
+    }
+}
+
+#[test]
+fn record_uses_earliest_matching_end_for_the_whole_batch() {
+    let cases = ["A", "B", "C"].map(|name| TestCase {
+        id: format!("p:pair.py::{name}"), runner: "p".into(),
+        kind: TestKind::Pytest { node: format!("pair.py::{name}") },
+    });
+    let base = Instant::now() - std::time::Duration::from_secs(10);
+    for (label, ends, grouped, expected_path) in [
+        ("out of order", [1, 4, 2], false, "left/b.rs"),
+        ("group member", [1, 4, 2], true, "left/b.rs"),
+    ] {
+        let launch = Launch { left_out: BTreeSet::from(["left/a.rs".into(), "left/b.rs".into()]), ..Launch::default() };
+        let db = Memory::default();
+        let mut report = Report::default();
+        let mut omitted = Vec::new();
+        let runs = cases.iter().zip(["kept.rs", "left/a.rs", "left/b.rs"]).zip(ends).enumerate()
+            .map(|(index, ((case, path), seconds))| {
+                let row = Row::new(WT, path, "hash");
+                let (rows, group) = if grouped && index == 2 {
+                    (vec![], Some(("build".into(), "hash".into(), vec![row])))
+                } else { (vec![row], None) };
+                Completed { case, why: &[], tests_left: vec![], run: TestRun {
+                    started: UNIX_EPOCH, started_monotonic: base, ended_at: UNIX_EPOCH,
+                    ended_monotonic: base + std::time::Duration::from_secs(seconds),
+                    evidence: Default::default(), build_records: Default::default(), reason: None,
+                    input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+                    duration_ms: Some(1), file_duration_ms: None, rows, group, untracked: vec![], fault: None,
+                } }
+            }).collect();
+        record(&launch, &db, &db, "host", &mut report, runs, &mut omitted,
+            (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)), &|_| (".".into(), None));
+        assert_eq!(omitted.iter().map(|(case, path, at)| (case.clone(), path.as_str(), *at)).collect::<Vec<_>>(),
+            vec![(cases[0].clone(), "left/b.rs", base + std::time::Duration::from_secs(2)),
+                 (cases[1].clone(), "left/a.rs", base + std::time::Duration::from_secs(2)),
+                 (cases[2].clone(), expected_path, base + std::time::Duration::from_secs(2))], "{label}");
+        assert!(report.ran.is_empty(), "{label}");
     }
 }
 

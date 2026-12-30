@@ -34,8 +34,8 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
             vec![(a.clone(), "left".into()), (b.clone(), "left".into())], vec![], 1, vec![]),
         ("partial failure", vec![a.clone(), b.clone()], BTreeSet::new(),
             RunError::from(Ending::Partial).with_kept(vec![Some(TestRun {
-                started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
-                ended_at: std::time::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(), build_records: Default::default(),
+                started: std::time::UNIX_EPOCH, started_monotonic: Instant::now() - std::time::Duration::from_secs(20),
+                ended_at: std::time::UNIX_EPOCH, ended_monotonic: Instant::now() - std::time::Duration::from_secs(10), evidence: Default::default(), build_records: Default::default(),
                 reason: None,
                 input_gap: 0, outcome: "fail".into(), why: String::new(),
                 output: "failed".into(), duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
@@ -57,6 +57,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         let ids: Vec<_> = cases.iter().map(|case| case.id.clone()).collect();
         let units: Vec<_> = cases.into_iter().map(|case| (case, vec![])).collect();
         launch.files = files_of(&units);
+        let kept_end = error.kept.iter().flatten().next().map(|run| run.ended_monotonic);
         let before = Instant::now();
         launch.run(&db, &db, "host", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| {
             calls.fetch_add(1, Ordering::SeqCst);
@@ -64,7 +65,17 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         }).unwrap();
         let after = Instant::now();
         assert_eq!(launch.read_left_out.iter().map(|(case, path, _)| (case.clone(), path.clone())).collect::<Vec<_>>(), expected_left_out, "{label}");
-        assert!(launch.read_left_out.iter().all(|(_, _, at)| before <= *at && *at <= after), "{label}");
+        assert!(launch.read_left_out.iter().all(|(_, _, at)| match kept_end {
+            Some(end) => *at == end,
+            None => before <= *at && *at <= after,
+        }), "{label}");
+        if let Some(end) = kept_end {
+            let stop = end + std::time::Duration::from_secs(1);
+            assert!(end < stop && stop < before, "{label}");
+            for (_, _, at) in &launch.read_left_out {
+                assert!(*at < stop, "{label}");
+            }
+        }
         if let [first, second] = launch.read_left_out.as_slice() {
             assert_eq!(first.2, second.2, "{label}");
         }

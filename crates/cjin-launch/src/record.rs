@@ -30,16 +30,14 @@ impl Completed<'_> {
 
 fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String, Instant)> {
     if launch.left_out.is_empty() && launch.left_out_folders.is_empty() { return Vec::new(); }
-    let mut first = None;
     let paths: Vec<_> = runs.iter().map(|done| {
         let members = done.run.group.iter().flat_map(|(_, _, members)| members);
-        let path = left_out_path(launch, done.run.rows.iter().chain(members));
-        if let Some(path) = path {
-            first.get_or_insert_with(|| (path, Instant::now()));
-        }
-        path
+        left_out_path(launch, done.run.rows.iter().chain(members))
     }).collect();
-    let Some((first, met)) = first else { return Vec::new(); };
+    let earliest = runs.iter().zip(&paths)
+        .filter_map(|(done, path)| path.map(|path| (done.run.ended_monotonic, path)))
+        .min_by_key(|(ended, _)| *ended);
+    let Some((met, first)) = earliest else { return Vec::new(); };
     runs.iter().zip(paths).map(|(done, path)| {
         (done.case.clone(), path.unwrap_or(first).clone(), met)
     }).collect()
