@@ -17,14 +17,14 @@ impl WatchRoots for Evaluator {
             if !keep_going() {
                 return Vec::new();
             }
-            self.walk_listing(root, keep_going, |_| {}, Some(&mut pairs));
+            self.walk_listing(root, keep_going, |_, _| {}, Some(&mut pairs));
         }
         self.watch_aliases.publish(pairs, keep_going)
     }
 
     fn listing_links(&self, root: &str, keep_going: &dyn Fn() -> bool) -> Vec<(PathBuf, PathBuf)> {
         let mut links = Vec::new();
-        self.walk_listing(root, keep_going, |_| {}, Some(&mut links));
+        self.walk_listing(root, keep_going, |_, _| {}, Some(&mut links));
         links
     }
 }

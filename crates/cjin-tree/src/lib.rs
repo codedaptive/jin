@@ -2,9 +2,11 @@ mod is_folder;
 mod list;
 mod names_hash;
 mod passed_over;
+mod stored_list_digest;
 
 pub use names_hash::names_hash;
 pub use passed_over::passed_over;
+pub use stored_list_digest::stored_list_digest;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Every path of a commit's tree and its state as `path_state` would give it in a worktree checked out there: a

@@ -1,4 +1,5 @@
 use super::{child_rel::child_rel, Evaluator};
+use super::folder_entries::folder_entries;
 use cjin_rows::{written_name, RowSource};
 use read_regular::{shape, PathShape};
 use std::collections::HashMap;
@@ -7,7 +8,7 @@ use std::path::PathBuf;
 
 impl Evaluator {
     pub(super) fn walk_listing(
-        &self, root: &str, keep_going: &dyn Fn() -> bool, mut visit: impl FnMut(&str),
+        &self, root: &str, keep_going: &dyn Fn() -> bool, mut visit: impl FnMut(&str, bool),
         mut links: Option<&mut Vec<(PathBuf, PathBuf)>>,
     ) {
         let rel = written_name(root.trim_end_matches('/')).to_owned();
@@ -20,19 +21,19 @@ impl Evaluator {
                 continue;
             }
             let Ok(folder) = plain_path::canonical(&path, |_| false) else {
-                visit(&rel);
+                visit(&rel, false);
                 continue;
             };
             if chain.contains(&folder) {
                 continue;
             }
-            visit(&rel);
-            let children = cache.entry(folder.clone()).or_insert_with(|| {
-                directories(std::fs::read_dir(&path), keep_going, |entry| {
-                    (shape(&entry.path()) == PathShape::Directory).then(|| entry.file_name().to_string_lossy().into_owned())
+            let listed = cache.entry(folder.clone()).or_insert_with(|| {
+                directories(folder_entries(&path), keep_going, |name| {
+                    (shape(&path.join(&name)) == PathShape::Directory).then_some(name)
                 })
             });
-            let Some(children) = children else { continue };
+            visit(&rel, listed.as_ref().is_some_and(|(_, failed)| *failed));
+            let Some((children, _)) = listed else { continue };
             if let Some(out) = links.as_mut().filter(|_| folder != expected) {
                 out.push((plain_path::plain(&path), folder.clone()));
             }
@@ -50,17 +51,19 @@ impl Evaluator {
 fn directories<T>(
     entries: io::Result<impl IntoIterator<Item = io::Result<T>>>,
     keep_going: &dyn Fn() -> bool, directory_name: impl Fn(T) -> Option<String>,
-) -> Option<Vec<String>> {
+) -> Option<(Vec<String>, bool)> {
     let mut children = Vec::new();
+    let mut failed = false;
     for entry in entries.ok()? {
         if !keep_going() {
             return None;
         }
-        if let Some(name) = entry.ok().and_then(&directory_name) {
-            children.push(name);
+        match entry {
+            Ok(entry) => children.extend(directory_name(entry)),
+            Err(_) => failed = true,
         }
     }
-    Some(children)
+    Some((children, failed))
 }
 
 #[cfg(test)]

@@ -3,6 +3,7 @@ use super::{
     changed_since::spellings,
     child_rel::child_rel,
     explain::explain,
+    folder_entries::folder_entries,
     kept_since::kept_since,
     list_state::list_state,
     outside_names::outside_names,
@@ -48,8 +49,8 @@ fn outside_folders(evaluator: &Evaluator, dir: &Path) -> Vec<PathBuf> {
         if evaluator.private(&folder) || !seen.insert(folder.canonicalize().unwrap_or_else(|_| folder.clone())) {
             continue;
         }
-        if let Ok(entries) = std::fs::read_dir(&folder) {
-            pending.extend(entries.flatten().map(|entry| entry.path()).filter(|child| child.is_dir()));
+        if let Ok(entries) = folder_entries(&folder) {
+            pending.extend(entries.filter_map(Result::ok).map(|name| folder.join(name)).filter(|child| child.is_dir()));
         }
         folders.push(folder);
     }

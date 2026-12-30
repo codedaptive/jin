@@ -16,6 +16,34 @@ fn list_state_is_unreadable_for_a_socket_or_a_file_absent_for_a_missing_path_and
 }
 
 #[test]
+fn list_state_is_unreadable_for_malformed_member_names() {
+    use std::ffi::OsString;
+    #[cfg(target_os = "linux")]
+    use std::os::unix::ffi::OsStringExt;
+
+    for name in [
+        OsString::from("x\u{fffd}"),
+        #[cfg(target_os = "linux")]
+        OsString::from_vec(vec![b'x', 0xff]),
+    ] {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join(&name), b"x").unwrap();
+        assert_eq!(list_state(folder.path(), |_, _| false), UNREADABLE, "{name:?}");
+    }
+}
+
+#[test]
+fn visible_listing_of_a_gone_folder_is_absent_even_when_filtered() {
+    let folder = tempfile::tempdir().unwrap();
+    let files = ["gone/tracked".to_string()];
+    let tree = cjin_tree::CommitTree::from_paths(files.iter());
+    let evaluator = super::Evaluator::with_visible(folder.path(), tree, &files.into_iter().collect());
+    for hash in ["", "names:old/output"] {
+        assert_eq!(evaluator.current(&Row::new(LIST, "gone", hash)), ABSENT, "{hash}");
+    }
+}
+
+#[test]
 fn exclude_outputs_filters_only_the_output_in_the_listed_folder() {
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(folder.path().join("out.txt"), "output").unwrap();
@@ -33,9 +61,12 @@ fn exclude_outputs_filters_only_the_output_in_the_listed_folder() {
 }
 
 #[test]
-fn empty_git_listing_keeps_only_the_root() {
-    for (key, expected) in [(".", "names:e3b0c44298fc1c149afbf4c8"), ("transient", ABSENT)] {
-        assert_eq!(super::stored_list_digest(key, true, Some(std::iter::empty())), expected, "{key}");
+fn commit_listing_with_only_passed_over_children_is_absent_even_when_filtered() {
+    let files = ["nested/__pycache__/entry.pyc".to_string()];
+    let tree = cjin_tree::CommitTree::from_paths(files.iter());
+    let evaluator = super::Evaluator::at_commit(std::path::Path::new("."), tree);
+    for hash in ["", "names:old/output"] {
+        assert_eq!(evaluator.current(&Row::new(LIST, "nested", hash)), ABSENT, "{hash}");
     }
 }
 

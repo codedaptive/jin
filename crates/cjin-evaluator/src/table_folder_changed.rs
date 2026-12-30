@@ -1,10 +1,11 @@
 use super::{in_walk, JudgeInputs};
 use crate::{
     changed_since::spellings, folder_hash::folder_hash, has_tracked::has_tracked,
-    list_state::stored_list_digest, made_path::made_path, outside_names::outside_names,
+    made_path::made_path, outside_names::outside_names,
     watch::watch_names_changed, Evaluator,
 };
 use cjin_rows::{GitListing, Row, RunEvidence, ABSENT, LIST, OUT, UNREADABLE};
+use cjin_tree::stored_list_digest;
 use read_regular::{shape, PathShape};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

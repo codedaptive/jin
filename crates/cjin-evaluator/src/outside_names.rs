@@ -1,8 +1,8 @@
 use super::{child_rel::child_rel, missing::missing, reached::Reached};
+use super::{folder_entries::folder_entries, name_text::name_text};
 use cjin_rows::{ABSENT, UNREADABLE};
 use read_regular::PathShape;
 use std::collections::HashMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 struct Member {
@@ -58,8 +58,8 @@ fn root_records(dir: &Path, unreadable: &mut bool) -> Vec<(String, Option<String
     if !dir.symlink_metadata().is_ok_and(|metadata| metadata.is_symlink()) {
         return Vec::new();
     }
-    match (text(dir.to_path_buf()), dir.read_link().ok().and_then(text)) {
-        (Some(name), Some(target)) => vec![(name, Some(target))],
+    match (name_text(dir.to_path_buf()), dir.read_link().and_then(name_text)) {
+        (Ok(name), Ok(target)) => vec![(name, Some(target))],
         _ => {
             *unreadable = true;
             Vec::new()
@@ -68,13 +68,13 @@ fn root_records(dir: &Path, unreadable: &mut bool) -> Vec<(String, Option<String
 }
 
 fn listing(dir: &Path, unreadable: &mut bool) -> Option<Vec<Member>> {
-    let Ok(entries) = fs::read_dir(dir) else {
+    let Ok(entries) = folder_entries(dir) else {
         *unreadable = true;
         return None;
     };
     let mut members = Vec::new();
     for entry in entries {
-        let Some(name) = entry.ok().and_then(|e| text(e.file_name().into())) else {
+        let Ok(name) = entry else {
             *unreadable = true;
             continue;
         };
@@ -85,7 +85,7 @@ fn listing(dir: &Path, unreadable: &mut bool) -> Option<Vec<Member>> {
             continue;
         };
         if metadata.is_symlink() {
-            let target = path.read_link().ok().and_then(text);
+            let target = path.read_link().and_then(name_text).ok();
             *unreadable |= target.is_none();
             members.push(Member { name, folder: Some(path.is_dir()), link: true, target });
         } else {
@@ -93,8 +93,4 @@ fn listing(dir: &Path, unreadable: &mut bool) -> Option<Vec<Member>> {
         }
     }
     Some(members)
-}
-
-fn text(path: PathBuf) -> Option<String> {
-    path.into_os_string().into_string().ok().filter(|s| !s.contains(char::REPLACEMENT_CHARACTER))
 }

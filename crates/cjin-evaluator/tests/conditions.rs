@@ -28,6 +28,7 @@ fn visible_listings_and_commit_states_override_disk() {
     let at = Evaluator::at_commit(tmp.path(), tree);
     assert_eq!(at.now(WT, "dir/file").hash, "abc");
     assert_eq!(at.now(LIST, "dir").hash, expected);
+    std::fs::create_dir(tmp.path().join("dir")).unwrap();
     let live = Evaluator::with_visible(tmp.path(), CommitTree::from_paths(paths.iter()), &Default::default());
     assert_eq!(live.now(WT, "dir/file").hash, "-");
     assert_eq!(live.now(LIST, "dir").hash, expected);

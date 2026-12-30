@@ -1,5 +1,5 @@
 use super::{lookup_key::lookup_key, missing::missing, resolved::resolved, Evaluator};
-use cjin_rows::{ReadRows, Row, RowSource, RunEvidence, LIST, WT};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence, LIST, UNREADABLE, WT};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -55,7 +55,9 @@ impl RowSource for Evaluator {
 
     fn list_rows(&self, root: &str) -> Vec<Row> {
         let mut rows = Vec::new();
-        self.walk_listing(root, &|| true, |rel| rows.push(self.now(LIST, rel)), None);
+        self.walk_listing(root, &|| true, |rel, failed| {
+            rows.push(if failed { Row::new(LIST, rel, UNREADABLE) } else { self.now(LIST, rel) });
+        }, None);
         rows
     }
 

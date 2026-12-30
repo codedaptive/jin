@@ -1,5 +1,5 @@
 use super::directories_watch_backend::DirectoryHint;
-use crate::{list_state::members, missing::missing, watch::watch_paths::WatchPaths};
+use crate::{folder_entries::folder_entries, list_state::members, missing::missing, watch::watch_paths::WatchPaths};
 use cjin_rows::{CannotWatch, WatchSignal, ABSENT, UNREADABLE};
 use read_regular::PathShape;
 use std::{collections::{BTreeMap, BTreeSet}, path::{Path, PathBuf}, time::{Instant, SystemTime}};
@@ -129,7 +129,7 @@ pub(super) fn capture(folder: &Path, paths: &WatchPaths<'_>) -> Option<Capture> 
 fn followed(path: &Path, paths: &WatchPaths<'_>) -> Option<PathBuf> {
     if read_regular::shape(path) != PathShape::Directory || !admitted(path, paths) { return None; }
     if !path.is_symlink() { return Some(path.to_owned()); }
-    link_target(path, plain_path::canonical(path, missing).ok()?, paths, |p| p.read_dir().is_ok())
+    link_target(path, plain_path::canonical(path, missing).ok()?, paths, |p| folder_entries(p).is_ok())
 }
 
 fn admitted(path: &Path, paths: &WatchPaths<'_>) -> bool {
