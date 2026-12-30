@@ -26,7 +26,7 @@ impl MissingStore<'_> {
             build_reads: &build_reads, build_writes: &build_writes,
         };
         let id = self.guarded_write(None, || self.timed(|| settlement.save_listing_unsettled(listing).map(Some)))?;
-        self.staged.lock().unwrap_or_else(PoisonError::into_inner).extend(id);
+        self.staged.lock().unwrap_or_else(PoisonError::into_inner).extend(id.map(|id| (id, source.to_owned())));
         Ok(())
     }
 }

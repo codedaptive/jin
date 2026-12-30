@@ -44,9 +44,16 @@ fn save_listing_unsettled_publishes_inventory_and_builds_only_after_settlement()
     };
     let note = UnsettledListingNote { identity: &["cargo:a".to_owned()], message: "note" };
     store.save_listing_unsettled("cargo:a", &attempt, note).unwrap();
+    let note = UnsettledListingNote { identity: &["cargo:b".to_owned()], message: "note" };
+    store.save_listing_unsettled("cargo:b", &attempt, note).unwrap();
     let staged = store.staged.lock().unwrap().clone();
-    assert_eq!(staged.len(), 1);
-    assert!(!staged[0].is_empty());
+    assert_eq!(staged.len(), 2);
+    assert!(!staged[0].0.is_empty());
+    assert!(!staged[1].0.is_empty());
+    assert_ne!(staged[0].0, staged[1].0);
+    assert_eq!(staged[0].1, "cargo:a");
+    assert_eq!(staged[1].1, "cargo:b");
+    memory.withdraw_listing(&staged[1].0).unwrap();
     assert!(store.saved_listings().is_empty());
     assert!(memory.inventories_of("cargo:a").unwrap().is_empty());
     assert_eq!(memory.build_reads("unit", "artifact").unwrap(), None);
@@ -59,6 +66,7 @@ fn save_listing_unsettled_publishes_inventory_and_builds_only_after_settlement()
     assert_eq!(inventory[0].tests, tests);
     assert_eq!(inventory[0].ignored, ignored);
     assert_eq!(inventory[0].test_files, files);
+    assert!(memory.inventories_of("cargo:b").unwrap().is_empty());
     assert_eq!(memory.build_reads("unit", "artifact").unwrap(), Some(vec![Row::new(WT, "src/lib.rs", "v2")]));
     assert_eq!(memory.build_writes("unit").unwrap(), Some(vec!["target/bin".into()]));
 }
@@ -123,8 +131,10 @@ fn discover_picked_note_row(failed: bool, empty_reads: bool, withdraw: bool) {
     assert_eq!(memory.build_writes("unit").unwrap(), None);
     let staged = store.staged.lock().unwrap().clone();
     assert_eq!(staged.len(), 1);
+    assert!(!staged[0].0.is_empty());
+    assert_eq!(staged[0].1, "py:a");
     if withdraw {
-        memory.withdraw_listing(&staged[0]).unwrap();
+        memory.withdraw_listing(&staged[0].0).unwrap();
     }
     memory.settle_call().unwrap();
     let inventory = memory.inventories_of("py:a").unwrap();

@@ -14,7 +14,7 @@ pub struct MissingStore<'a> {
     pub(super) save_failed: AtomicBool,
     pub(super) refused: AtomicBool,
     pub(crate) settlement: Option<&'a (dyn RunSettlement + Sync)>,
-    pub(super) staged: Mutex<Vec<String>>,
+    pub(super) staged: Mutex<Vec<(String, String)>>,
     pub(super) drafts: Mutex<BTreeMap<String, ListingAttempt>>,
     first_call: OnceLock<Duration>,
 }
