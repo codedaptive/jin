@@ -171,6 +171,15 @@ macro_rules! withdrawal_cases {
                 assert!(repo.store.inventories_of("py:a").unwrap().is_empty());
             }
             assert_eq!(watcher.deadlines.lock().unwrap().len(), 1);
+            let said = if $lost { "lost reports of changes during the run" } else { "a/src.py changed while " };
+            let lines: Vec<_> = report.findings.iter().filter(|line| line.contains(said)).collect();
+            for test in ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"] {
+                assert!(lines.iter().any(|line| line.contains(test)), "{test}: {:?}", report.findings);
+            }
+            if $lost {
+                assert!(lines.iter().all(|line| !line.contains("a/src.py")), "{lines:?}");
+            }
+            assert!(report.text().contains(said), "{}", report.text());
         }
     )+};
 }
@@ -350,44 +359,33 @@ fn watch_settlement_stop_told_at_drain_withdraws_all_staged_work() {
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
 }
 
-macro_rules! placement_after_settlement_cases {
-    ($($name:ident: $told:expr),+ $(,)?) => {$ (
-        #[test]
-        fn $name() {
-            if !stand_ins::told_row_in_child(stringify!($name), stringify!($name)) { return; }
-            let mut repo = Repo::new();
-            repo.cargo_roots.clear();
-            repo.roots = vec!["a".into()];
-            repo.listing_rows = true;
-            repo.edit("a/src.py", "2");
-            repo.file_of_error_after_listing = Some((
-                "py:a".into(), stand_ins::id("a/test_one.py"),
-                cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound,
-                    cjin_runner::stopped_text("a placement", Duration::ZERO, true, "")),
-            ));
-            repo.materialise();
-            let path = PathBuf::from("a/test_one.py");
-            let changed = ScriptedWatcher {
-                judgment: WatchJudgment::Changed(path.clone()),
-                reports: vec![WatchReport::Written { received: Instant::now(), path }],
-                deadlines: Default::default(),
-            };
-            let watcher: &dyn WatchJudge = if $told { &StopAtDrain } else { &changed };
-            let (report, _, _) = prove_scripted(&repo, watcher, false);
-            assert!(!repo.listed.lock().unwrap().is_empty(), "{}", report.text());
-            assert!(repo.store.inventories_of("py:a").unwrap().is_empty(), "{}", report.text());
-            assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
-            assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
-            assert_eq!(report.told, $told, "{}", report.text());
-            if $told {
-                assert!(report.text().contains("What finished is not kept."), "{}", report.text());
-            }
-        }
-    )+};
-}
-
-placement_after_settlement_cases! {
-    watch_settlement_bound_placement_with_spoiled_listing: false,
+#[test]
+fn watch_settlement_bound_placement_with_spoiled_listing() {
+    let name = "watch_settlement_bound_placement_with_spoiled_listing";
+    if !stand_ins::told_row_in_child(name, name) { return; }
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into()];
+    repo.listing_rows = true;
+    repo.edit("a/src.py", "2");
+    repo.file_of_error_after_listing = Some((
+        "py:a".into(), stand_ins::id("a/test_one.py"),
+        cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound,
+            cjin_runner::stopped_text("a placement", Duration::ZERO, true, "")),
+    ));
+    repo.materialise();
+    let path = PathBuf::from("a/test_one.py");
+    let changed = ScriptedWatcher {
+        judgment: WatchJudgment::Changed(path.clone()),
+        reports: vec![WatchReport::Written { received: Instant::now(), path }],
+        deadlines: Default::default(),
+    };
+    let (report, _, _) = prove_scripted(&repo, &changed, false);
+    assert!(!repo.listed.lock().unwrap().is_empty(), "{}", report.text());
+    assert!(repo.store.inventories_of("py:a").unwrap().is_empty(), "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
+    assert!(!report.told, "{}", report.text());
 }
 
 #[test]

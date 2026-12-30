@@ -1,7 +1,34 @@
 // codechi:test zut
-use super::{Report, StagedListing, WatchDecision, WatchWork};
+use super::{BTreeSet, Report, StagedListing, WatchDecision, WatchWork};
+use crate::queued_receipt::QueuedReceipt;
 use cjin_cases::{TestCase, TestKind};
+use cjin_store::Receipt;
 use std::time::{Instant, UNIX_EPOCH};
+
+#[test]
+fn only_a_listing_with_unknown_dependents_releases_no_receipt() {
+    for (name, entry, receipts, expected) in [
+        ("unknown", None, 0, &[][..]),
+        ("known none", Some(&[][..]), 1, &[][..]),
+        ("known one", Some(&["zone:a"][..]), 1, &["zone:a"][..]),
+    ] {
+        let mut work = WatchWork::default();
+        if let Some(nodes) = entry {
+            work.dependent_nodes.insert("l1".into(), nodes.iter().map(|&node| node.into()).collect());
+        }
+        work.receipts.push(QueuedReceipt {
+            receipt: Receipt {
+                node: "zone:b".into(), level: "zut".into(), code: "tree".into(), files: Default::default(),
+                outside: Default::default(), tests: vec![], children: vec![], complete: true,
+            },
+            kept: vec![], previous: None, runs: 0..0, left_out: 0, left_files: 0,
+        });
+        let mut blocked = BTreeSet::new();
+        work.block_dependents("l1", &mut blocked);
+        assert_eq!(work.receipts.len(), receipts, "{name}");
+        assert_eq!(blocked.iter().map(String::as_str).collect::<Vec<_>>(), expected, "{name}");
+    }
+}
 
 #[test]
 fn pending_names_come_from_the_withdrawn_listing_only_and_are_not_duplicated() {

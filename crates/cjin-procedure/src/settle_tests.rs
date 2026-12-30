@@ -378,7 +378,10 @@ fn deadline_overflow_withdraws_every_stage_without_settling() {
     let line = "the system lost reports of changes during the run; tests left: a, b (2).";
     assert_eq!(report.unkept_line.as_deref(), Some(line));
     assert_eq!(report.findings, [line]);
-    assert_eq!(cjin_report::finish::exit_code(&report), 5);
+    report.exit = cjin_report::finish::exit_code(&report);
+    assert_eq!(report.exit, 5);
+    let text = report.text();
+    assert!(text.contains(&format!("{line} Repeat the same command.")), "{text}");
     assert_eq!(*withdrawals.0.lock().unwrap(), ["run:r1", "listing:l1"]);
     assert!(report.ran.iter().all(|r| r.staged_run.is_none() && r.result_id.is_empty()));
     assert_eq!(report.remaining, 2);

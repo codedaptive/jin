@@ -22,7 +22,7 @@ impl WatchWork {
                 continue;
             }
             report.total_unknown = true;
-            blocked.extend(self.dependent_nodes.remove(&listing.id).into_iter().flatten());
+            self.block_dependents(&listing.id, &mut blocked);
             self.spoiled_listing(world, missing, report, &listing, decision.listings.get(&listing.id));
         }
         if saved {
@@ -32,6 +32,13 @@ impl WatchWork {
             report.exit = cjin_report::finish::exit_code(report);
         }
         blocked
+    }
+
+    fn block_dependents(&mut self, id: &str, blocked: &mut BTreeSet<String>) {
+        match self.dependent_nodes.remove(id) {
+            Some(nodes) => blocked.extend(nodes),
+            None => self.receipts.clear(),
+        }
     }
 }
 
