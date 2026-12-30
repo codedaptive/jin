@@ -12,7 +12,7 @@ impl RowSource for Files {
             ("stat", "target/new") => "f",
             ("stat", "/outside/tool") => "-",
             ("stat", "target/denied") => "unreadable:",
-            ("list", "target/folder") => "unreadable:",
+            ("list", "target/folder" | "" | ".") => "unreadable:",
             _ => panic!("unexpected read: {kind} {name}"),
         })
     }
@@ -35,6 +35,7 @@ fn untracked_paths_answer_their_row_of_the_asked_kind_by_name() {
         ("/outside/tool", STAT, Some(Row::new("stat", "/outside/tool", "-"))),
         ("/work/target/denied", STAT, Some(Row::new("stat", "target/denied", "unreadable:"))),
         ("/work/target/folder", LIST, Some(Row::new("list", "target/folder", "unreadable:"))),
+        ("/work", LIST, Some(Row::new("list", ".", "unreadable:"))),
     ] {
         assert_eq!(untracked_state(&Files, &tracked, Path::new(path), kind), expected, "{path} {kind}");
     }

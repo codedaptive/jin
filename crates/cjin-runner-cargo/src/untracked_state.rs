@@ -14,7 +14,7 @@ pub(super) fn untracked_state(
         }
         Err(_) => path.to_string_lossy().into_owned(),
     };
-    Some(evaluator.now(kind, &name))
+    Some(evaluator.now(kind, cjin_rows::written_name(&name)))
 }
 
 #[cfg(test)]
