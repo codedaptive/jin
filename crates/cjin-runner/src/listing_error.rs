@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ListingError {
     Fatal(String),
+    FatalTool(crate::MetFault),
     Failed {
         message: String,
         reads: Vec<cjin_rows::Row>,

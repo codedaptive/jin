@@ -12,7 +12,7 @@ impl Cargo<'_> {
         let kept = match result {
             Ok(_) | Err(ListingError::Failed { .. }) => true,
             Err(ListingError::Pending { stop: None, faults, unkept: None, tracer_reason: None, .. }) => faults.is_empty() && !unread,
-            Err(ListingError::Fatal(_)) => !untracked && !listed && !unread,
+            Err(ListingError::Fatal(_) | ListingError::FatalTool(_)) => !untracked && !listed && !unread,
             _ => false,
         };
         if !kept && self.store.deferred() {

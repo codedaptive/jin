@@ -4,7 +4,7 @@ use cjin_runner::{BuildRecords, Discovery, ListingError, Runner};
 use cjin_store::BuildReads;
 use store_memory::Memory;
 
-fn settlement_case(error: ListingError, listed: bool, unread: bool, kept: bool) {
+fn settlement_case(error: ListingError, listed: bool, unread: bool, untracked: bool, kept: bool) {
     with_reads(Ok(None), |cargo| {
         let store = cargo.reads.unwrap();
         let batch = ListingBuild {
@@ -18,28 +18,42 @@ fn settlement_case(error: ListingError, listed: bool, unread: bool, kept: bool) 
         if unread {
             cargo.unread_builds.lock().unwrap().insert("r".into());
         }
+        if untracked {
+            cargo.untracked_failed.lock().unwrap().insert("r".into());
+        }
         cargo.settle_listing("r", &Err(error));
         assert_eq!(cargo.store.build_reads(store, "u", "a").is_some(), kept);
     });
 }
 
 macro_rules! settlement_rows {
-    ($($name:ident => ($error:expr, $listed:expr, $unread:expr, $kept:expr)),+ $(,)?) => {$ (
+    ($($name:ident => ($error:expr, $listed:expr, $unread:expr, $untracked:expr, $kept:expr)),+ $(,)?) => {$ (
         #[test]
-        fn $name() { settlement_case($error, $listed, $unread, $kept); }
+        fn $name() { settlement_case($error, $listed, $unread, $untracked, $kept); }
     )+};
 }
+fn fatal_tool() -> ListingError {
+    ListingError::FatalTool(cjin_runner::MetFault {
+        fault: cjin_cases::ToolFault::new("no-temp-folder", "retry"),
+        cause: "disk full".into(), met: std::time::Instant::now(),
+    })
+}
+
 settlement_rows! {
-    failed_list => (ListingError::Fatal("failed".into()), true, false, false),
-    unmarked_list_failure => (ListingError::Fatal("failed".into()), false, false, true),
-    failed_build => (ListingError::Fatal("1:failed".into()), false, false, true),
-    traced_failed_build => (ListingError::Failed { message: "1:failed".into(), reads: vec![] }, false, false, true),
+    fatal_tool_listed => (fatal_tool(), true, false, false, false),
+    fatal_tool_unmarked => (fatal_tool(), false, false, false, true),
+    fatal_tool_unread => (fatal_tool(), false, true, false, false),
+    fatal_tool_untracked => (fatal_tool(), false, false, true, false),
+    failed_list => (ListingError::Fatal("failed".into()), true, false, false, false),
+    unmarked_list_failure => (ListingError::Fatal("failed".into()), false, false, false, true),
+    failed_build => (ListingError::Fatal("1:failed".into()), false, false, false, true),
+    traced_failed_build => (ListingError::Failed { message: "1:failed".into(), reads: vec![] }, false, false, false, true),
     tracer_pending => (ListingError::Pending { message: "missing harness".into(), tracer_reason: Some("missing harness".into()), tests: vec![],
-        unkept: None, faults: vec![], stop: None }, false, false, false),
+        unkept: None, faults: vec![], stop: None }, false, false, false, false),
     plain_pending => (ListingError::Pending { message: "build failed".into(), tracer_reason: None, tests: vec![],
-        unkept: None, faults: vec![], stop: None }, false, false, true),
+        unkept: None, faults: vec![], stop: None }, false, false, false, true),
     unread_plain_pending => (ListingError::Pending { message: "build failed".into(), tracer_reason: None, tests: vec![],
-        unkept: None, faults: vec![], stop: None }, false, true, false),
+        unkept: None, faults: vec![], stop: None }, false, true, false, false),
 }
 
 fn with_shared_build(mode: WatchMode, check: impl FnOnce(&Cargo<'_>, &Memory, Vec<Row>)) {

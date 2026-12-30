@@ -72,6 +72,7 @@ fn a_listing_is_judged_by_when_its_exit_is_seen() {
                     let (message, stop) = match &error {
                         ListingError::Fatal(message) | ListingError::Failed { message, .. } => (message, None),
                         ListingError::Pending { message, stop, .. } => (message, *stop),
+                        ListingError::FatalTool(met) => panic!("{name}: unexpected fatal tool fault: {met:?}"),
                     };
                     assert_ne!(stop, Some(cjin_runner::StopKind::Bound), "{name}: {message}");
                     assert!(!message.contains(&cjin_runner::cut_text("Listing sample")), "{name}: {message}");
