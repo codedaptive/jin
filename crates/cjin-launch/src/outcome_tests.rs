@@ -8,6 +8,21 @@ use crate::Latch;
 use store_memory::Memory;
 
 #[test]
+fn take_preserves_the_worker_moment_of_a_left_out_read_through_a_stop() {
+    let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
+    let mut left = Left::default();
+    let mut report = Report::default();
+    let met = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    let attempt = Some(Err(RunError::from(Ending::LeftOut("left/out.rs".into(), met))));
+    left.stop.record(StopKind::Bound, Some("bound"));
+    let result = left.take(&Memory::default(), &case, &[], attempt, &mut report,
+        (&Latch::default(), &Allowance::new(&Unbounded, &ChecksPassed)));
+    assert_eq!(result, Ok(None));
+    assert_eq!(left.stop.kind(), Some(StopKind::Bound));
+    assert_eq!(left.read_left_out, vec![(case, "left/out.rs".into(), met)]);
+}
+
+#[test]
 fn take_keeps_the_first_failed_build_and_reports_later_ones_without_ending_publication() {
     let mut left = Left::default();
     let mut report = Report::default();

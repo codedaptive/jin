@@ -16,7 +16,7 @@ pub struct Launch {
     pub file_durations: BTreeMap<String, i64>,
     pub left_out: BTreeSet<String>,
     pub left_out_folders: BTreeSet<String>,
-    pub read_left_out: Vec<(TestCase, String)>,
+    pub read_left_out: Vec<(TestCase, String, std::time::Instant)>,
     pub faults: Faults,
     pub pending_faults: Vec<MetFault>,
     pub tracer_fault: bool,

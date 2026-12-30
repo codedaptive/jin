@@ -15,7 +15,7 @@ pub(super) fn refused(launch: &Launch, outcome: Result<Vec<TestRun>, RunError>) 
         _ => None,
     };
     match path {
-        Some(path) => Err(RunError::from(Ending::LeftOut(path.clone()))),
+        Some(path) => Err(RunError::from(Ending::LeftOut(path.clone(), std::time::Instant::now()))),
         None => outcome,
     }
 }

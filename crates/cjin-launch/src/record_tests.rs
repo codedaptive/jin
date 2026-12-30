@@ -67,7 +67,9 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
                     untracked: Vec::new(), fault: None,
                 } }
             }).collect();
+        let before = Instant::now();
         record(&launch, &db, &db, "host", &mut report, runs, &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)),&|_| (".".to_string(), None));
+        let after = Instant::now();
         let observations = db.observations_of(&ids).unwrap();
         assert_eq!(observations.len(), saved, "{label}");
         if saved == 2 {
@@ -94,7 +96,11 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
         }
         assert!(report.pending.is_empty(), "{label}");
         assert!(report.findings.is_empty(), "{label}");
-        assert_eq!(&omitted, expected, "{label}");
+        assert_eq!(&omitted.iter().map(|(case, path, _)| (case.clone(), path.clone())).collect::<Vec<_>>(), expected, "{label}");
+        assert!(omitted.iter().all(|(_, _, at)| before <= *at && *at <= after), "{label}");
+        if let [first, second] = omitted.as_slice() {
+            assert_eq!(first.2, second.2, "{label}");
+        }
     }
 }
 
@@ -191,7 +197,8 @@ fn record_leaves_out_a_skip_that_read_a_left_out_path() {
     record(&launch, &db, &db, "host", &mut report, vec![Completed { case: &case, why: &[], tests_left: vec![], run }],
         &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)), &|_| (".".to_string(), None));
 
-    assert_eq!(omitted, vec![(case.clone(), "left/out.rs".to_string())]);
+    assert_eq!(omitted.iter().map(|(case, path, _)| (case.clone(), path.clone())).collect::<Vec<_>>(),
+        vec![(case.clone(), "left/out.rs".to_string())]);
     assert!(report.ran.is_empty());
     assert!(report.pending.is_empty());
     assert!(report.findings.is_empty());
@@ -233,7 +240,8 @@ fn launch_keeps_one_staged_run_per_recorded_run_and_none_for_a_dropped_one() {
                 group: None, untracked: Vec::new(), fault: None,
             }])).unwrap();
     }
-    assert_eq!(launch.read_left_out, [(case.clone(), "left/out.rs".to_string())]);
+    assert_eq!(launch.read_left_out.iter().map(|(case, path, _)| (case.clone(), path.clone())).collect::<Vec<_>>(),
+        [(case.clone(), "left/out.rs".to_string())]);
     let reported: Vec<_> = report.ran.iter().map(|ran| vec![ran.result_id.clone()]).collect();
     let staged: Vec<_> = launch.staged_runs.iter().map(|staged| staged.result_ids.clone()).collect();
     assert_eq!(staged.len(), 2);

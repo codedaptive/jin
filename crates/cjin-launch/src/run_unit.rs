@@ -50,7 +50,7 @@ pub(super) fn run_unit(
             Part::Error(error) => {
                 if stops(&error) { stop(); }
                 save(match error.ending {
-                    Ending::LeftOut(_) | Ending::Pending { .. } => pending_batch(from, unit.len() - from, error),
+                    Ending::LeftOut(..) | Ending::Pending { .. } => pending_batch(from, unit.len() - from, error),
                     _ => fatal_batch(from, error),
                 }, None);
                 break;
@@ -103,7 +103,7 @@ fn part(rest: &[&TestCase], outcome: Outcome) -> Part {
         Err(RunError { ending: Ending::Unfinished { message }, kept, faults, .. }) => {
             Part::Error(too_many(&rest[0].id, kept.len(), rest.len(), &message, faults.first()))
         }
-        Err(e) if rest.len() == 1 || matches!(e.ending, Ending::LeftOut(_) | Ending::Fatal(_)
+        Err(e) if rest.len() == 1 || matches!(e.ending, Ending::LeftOut(..) | Ending::Fatal(_)
             | Ending::Pending { unkept: Some(_), .. }) || stops(&e) => Part::Error(e),
         _ if rest.len() == 1 => Part::Error(RunError::unknown(&rest[0].id)),
         Err(e) if matches!(e.ending, Ending::Pending { .. }) && e.kept.iter().any(Option::is_some) => Part::Error(e),

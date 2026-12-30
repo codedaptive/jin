@@ -9,7 +9,7 @@ fn only_never_started_and_not_started_do_not_count_as_started() {
         (Ending::Unknown { message: "unknown".into(), reason: Reason::Unclear }, true),
         (Ending::Gone { message: "gone".into() }, true),
         (Ending::FileNotFound { file: "t.py".into(), message: "missing".into() }, true),
-        (Ending::LeftOut("p".into()), true),
+        (Ending::LeftOut("p".into(), std::time::Instant::now()), true),
         (Ending::Learned(vec!["t".into()]), true),
         (Ending::Pending {
             message: "waiting".into(), fault: Some("busy".into()), tracer_fault: false,

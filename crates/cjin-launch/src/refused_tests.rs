@@ -23,7 +23,16 @@ fn refused_partial_names_a_left_out_group_member() {
             message: "pytest: pytest: wait failed: no result; the next call runs it".into(),
         }).with_kept(vec![None, Some(kept.clone())]).with_fault(Some(fault.clone())),
     ] {
-        assert_eq!(crate::refused::refused(&launch, Err(error)), Err(RunError::from(Ending::LeftOut("src/hidden.rs".into()))));
+        let before = std::time::Instant::now();
+        let result = crate::refused::refused(&launch, Err(error));
+        let after = std::time::Instant::now();
+        match result {
+            Err(RunError { ending: Ending::LeftOut(path, at), .. }) => {
+                assert_eq!(path, "src/hidden.rs");
+                assert!(before <= at && at <= after);
+            }
+            other => panic!("unexpected result: {other:?}"),
+        }
     }
 }
 
@@ -42,14 +51,26 @@ fn refused_keeps_a_pending_reason_or_kept_failure_over_a_left_out_read() {
         message: "pending".into(), fault: None, tracer_fault: false, unkept, retry_on_change: None,
         reads: vec![Row::new(cjin_rows::STAT, "src/hidden.rs", "hash")],
     }).with_kept(kept);
-    let left_out = RunError::from(Ending::LeftOut("src/hidden.rs".into()));
     for (label, error, expected) in [
-        ("nothing kept, no reason", pending(None, vec![None]), left_out),
-        ("late reports", pending(Some(Unkept::LateReports), vec![]), pending(Some(Unkept::LateReports), vec![])),
+        ("nothing kept, no reason", pending(None, vec![None]), None),
+        ("late reports", pending(Some(Unkept::LateReports), vec![]), Some(pending(Some(Unkept::LateReports), vec![]))),
         ("changed file", pending(Some(Unkept::Changed("x.py".into())), vec![]),
-            pending(Some(Unkept::Changed("x.py".into())), vec![])),
-        ("kept failure", pending(None, vec![Some(failed.clone())]), pending(None, vec![Some(failed.clone())])),
+            Some(pending(Some(Unkept::Changed("x.py".into())), vec![]))),
+        ("kept failure", pending(None, vec![Some(failed.clone())]), Some(pending(None, vec![Some(failed.clone())]))),
     ] {
-        assert_eq!(crate::refused::refused(&launch, Err(error)), Err(expected), "{label}");
+        let before = std::time::Instant::now();
+        let result = crate::refused::refused(&launch, Err(error));
+        let after = std::time::Instant::now();
+        if let Some(expected) = expected {
+            assert_eq!(result, Err(expected), "{label}");
+        } else {
+            match result {
+                Err(RunError { ending: Ending::LeftOut(path, at), .. }) => {
+                    assert_eq!(path, "src/hidden.rs", "{label}");
+                    assert!(before <= at && at <= after, "{label}");
+                }
+                other => panic!("{label}: unexpected result: {other:?}"),
+            }
+        }
     }
 }

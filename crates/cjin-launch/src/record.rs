@@ -1,6 +1,7 @@
 use super::*;
 use crate::left_out_path::left_out_path;
 use cjin_rows::registration_key;
+use std::time::Instant;
 
 pub(super) struct Completed<'a> {
     pub case: &'a TestCase,
@@ -27,15 +28,20 @@ impl Completed<'_> {
     }
 }
 
-fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)> {
+fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String, Instant)> {
     if launch.left_out.is_empty() && launch.left_out_folders.is_empty() { return Vec::new(); }
+    let mut first = None;
     let paths: Vec<_> = runs.iter().map(|done| {
         let members = done.run.group.iter().flat_map(|(_, _, members)| members);
-        left_out_path(launch, done.run.rows.iter().chain(members))
+        let path = left_out_path(launch, done.run.rows.iter().chain(members));
+        if let Some(path) = path {
+            first.get_or_insert_with(|| (path, Instant::now()));
+        }
+        path
     }).collect();
-    let Some(&first) = paths.iter().flatten().next() else { return Vec::new(); };
+    let Some((first, met)) = first else { return Vec::new(); };
     runs.iter().zip(paths).map(|(done, path)| {
-        (done.case.clone(), path.unwrap_or(first).clone())
+        (done.case.clone(), path.unwrap_or(first).clone(), met)
     }).collect()
 }
 
@@ -43,7 +49,7 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
 pub(super) fn record(
     launch: &Launch, db: &dyn Store, settlement: &dyn RunSettlement, platform: &str,
     report: &mut Report, mut runs: Vec<Completed>,
-    read_left_out: &mut Vec<(TestCase, String)>, gate: WriteGate<'_>, versions: &Versions<'_>,
+    read_left_out: &mut Vec<(TestCase, String, Instant)>, gate: WriteGate<'_>, versions: &Versions<'_>,
 ) -> Vec<StagedRun> {
     if runs.is_empty() { return Vec::new(); }
     let dropped = left_out_reads(&runs, launch);

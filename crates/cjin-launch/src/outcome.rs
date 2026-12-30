@@ -8,7 +8,7 @@ use std::{collections::BTreeMap, sync::{Arc, Mutex, PoisonError}, time::{Instant
 type Times = (SystemTime, Instant, SystemTime, Instant);
 
 pub(crate) struct Left {
-    pub read_left_out: Vec<(TestCase, String)>,
+    pub read_left_out: Vec<(TestCase, String, Instant)>,
     pub faults: Faults,
     pub pending_faults: Vec<MetFault>,
     pub tracer_fault: bool,
@@ -47,8 +47,8 @@ impl Left {
                 Self::rank(report, faults.into_iter().next());
                 Ok(None)
             }
-            Err(RunError { ending: Ending::LeftOut(path), .. }) => {
-                self.read_left_out.push((case.clone(), path));
+            Err(RunError { ending: Ending::LeftOut(path, at), .. }) => {
+                self.read_left_out.push((case.clone(), path, at));
                 Ok(None)
             }
             Err(RunError { ending: Ending::Learned(programs), .. }) => {

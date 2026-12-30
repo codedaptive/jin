@@ -7,7 +7,7 @@ pub enum Ending {
     Unknown { message: String, reason: Reason },
     Gone { message: String },
     FileNotFound { file: String, message: String },
-    LeftOut(String),
+    LeftOut(String, std::time::Instant),
     Learned(Vec<String>),
     Pending {
         message: String,
