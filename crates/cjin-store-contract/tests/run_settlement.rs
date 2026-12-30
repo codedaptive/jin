@@ -6,7 +6,7 @@ use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, WT};
 use cjin_store::{
     FileTime, History, Inventories, Observations, RecordTime, RunSettlement, SavedRun, Store,
-    UnsettledListing, UnsettledListingOutcome, UnsettledRun,
+    UnsettledBuildReads, UnsettledBuildWrites, UnsettledListing, UnsettledListingOutcome, UnsettledRun,
 };
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
@@ -205,6 +205,93 @@ damaged_listing!(damaged_listing_time_database,
 damaged_listing!(damaged_listing_tests_database,
     "UPDATE inventory SET tests=x'ff' WHERE source='cargo:root' AND key='key'");
 
+#[derive(Clone, Copy)]
+enum BuildSettlement {
+    Both,
+    WithdrawRun,
+    WithdrawListing,
+    Drop,
+}
+
+fn build_settlement<S: Store + RunSettlement>(open: impl Fn() -> S, settlement: BuildSettlement) {
+    let reader = open();
+    let old_rows = vec![Row::new(WT, "src/old.rs", "old-hash")];
+    let old_files = vec!["target/old".to_string()];
+    for unit in ["run", "listing"] {
+        reader.save_build_reads(unit, "artifact", &old_rows).unwrap();
+        reader.save_build_writes(unit, &old_files).unwrap();
+    }
+
+    let writer = open();
+    writer.start_call(&start(123, 1000, "/repo")).unwrap();
+    let run_rows = [Row::new(WT, "src/run.rs", "run-hash")];
+    let listing_rows = [Row::new(WT, "src/listing.rs", "listing-hash")];
+    let run_files = ["target/run".to_string()];
+    let listing_files = ["target/listing".to_string()];
+    let run_reads = [
+        UnsettledBuildReads { unit: "run", artifact: "artifact", rows: &run_rows },
+        UnsettledBuildReads { unit: "run-new", artifact: "artifact", rows: &run_rows },
+    ];
+    let run_writes = [
+        UnsettledBuildWrites { unit: "run", files: &run_files },
+        UnsettledBuildWrites { unit: "run-new", files: &run_files },
+    ];
+    let listing_reads = [
+        UnsettledBuildReads { unit: "listing", artifact: "artifact", rows: &listing_rows },
+        UnsettledBuildReads { unit: "listing-new", artifact: "artifact", rows: &listing_rows },
+    ];
+    let listing_writes = [
+        UnsettledBuildWrites { unit: "listing", files: &listing_files },
+        UnsettledBuildWrites { unit: "listing-new", files: &listing_files },
+    ];
+    let runs = [run("build-key", "pass", &[])];
+    let mut pending_run = batch(&runs, 2_000_000_000, &[], &[], &[], &[]);
+    pending_run.build_reads = &run_reads;
+    pending_run.build_writes = &run_writes;
+    let run_id = writer.save_runs_unsettled(pending_run).unwrap().id;
+    let listing_id = writer.save_listing_unsettled(UnsettledListing {
+        source: "cargo:build-listing", key: "key", rows: &[],
+        ended_at: UNIX_EPOCH + Duration::from_secs(2_000_000_001),
+        outcome: UnsettledListingOutcome::Failed { failure: "listing failed" },
+        build_reads: &listing_reads, build_writes: &listing_writes,
+    }).unwrap();
+
+    for (unit, fresh) in [("run", "run-new"), ("listing", "listing-new")] {
+        assert_eq!(reader.build_reads(unit, "artifact").unwrap(), Some(old_rows.clone()));
+        assert_eq!(reader.build_writes(unit).unwrap(), Some(old_files.clone()));
+        assert_eq!(reader.build_reads(fresh, "artifact").unwrap(), None);
+        assert_eq!(reader.build_writes(fresh).unwrap(), None);
+    }
+
+    match settlement {
+        BuildSettlement::Both => writer.settle_call().unwrap(),
+        BuildSettlement::WithdrawRun => {
+            writer.withdraw_run(&run_id).unwrap();
+            writer.settle_call().unwrap();
+        }
+        BuildSettlement::WithdrawListing => {
+            writer.withdraw_listing(&listing_id).unwrap();
+            writer.settle_call().unwrap();
+        }
+        BuildSettlement::Drop => {}
+    }
+    drop(writer);
+    let reopened = open();
+    for (unit, fresh, rows, files, published) in [
+        ("run", "run-new", run_rows.to_vec(), run_files.to_vec(),
+            matches!(settlement, BuildSettlement::Both | BuildSettlement::WithdrawListing)),
+        ("listing", "listing-new", listing_rows.to_vec(), listing_files.to_vec(),
+            matches!(settlement, BuildSettlement::Both | BuildSettlement::WithdrawRun)),
+    ] {
+        assert_eq!(reopened.build_reads(unit, "artifact").unwrap(),
+            Some(if published { rows.clone() } else { old_rows.clone() }), "{unit}");
+        assert_eq!(reopened.build_writes(unit).unwrap(),
+            Some(if published { files.clone() } else { old_files.clone() }), "{unit}");
+        assert_eq!(reopened.build_reads(fresh, "artifact").unwrap(), published.then_some(rows), "{fresh}");
+        assert_eq!(reopened.build_writes(fresh).unwrap(), published.then_some(files), "{fresh}");
+    }
+}
+
 macro_rules! backends {
     ($memory:ident, $database:ident, $body:expr) => {
         #[test]
@@ -220,6 +307,10 @@ macro_rules! backends {
     };
 }
 
+backends!(build_both_memory, build_both_database, |open| build_settlement(open, BuildSettlement::Both));
+backends!(build_withdraw_run_memory, build_withdraw_run_database, |open| build_settlement(open, BuildSettlement::WithdrawRun));
+backends!(build_withdraw_listing_memory, build_withdraw_listing_database, |open| build_settlement(open, BuildSettlement::WithdrawListing));
+backends!(build_drop_memory, build_drop_database, |open| build_settlement(open, BuildSettlement::Drop));
 backends!(results_memory, results_database, results);
 backends!(listings_memory, listings_database, listings);
 backends!(close_memory, close_database, |open| early_end(open, true));
