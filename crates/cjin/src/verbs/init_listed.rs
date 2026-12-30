@@ -45,7 +45,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     let runners = crate::runners::Runners::for_listing(&ctx, ting);
     let current = |row: &cjin_rows::Row| cjin_rows::RowSource::current(&ctx.evaluator, row);
     let found = cjin_discovery::discover_picked(
-        &ctx.config.runners, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &cjin_discovery::MissingStore::new(&store), &|_| false,
+        &ctx.config.runners, &ctx.config.runners, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &cjin_discovery::MissingStore::new(&store), &|_| false,
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
