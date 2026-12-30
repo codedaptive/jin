@@ -74,6 +74,7 @@ mod watch_modes {
         let mut report = Report::default();
         let mut launch = Launch { files: files_of(&cases), ..Launch::default() };
         if let Some(mode) = mode { launch.watch = mode; }
+        let launched = Instant::now();
         let result = launch.run(
             &store, &settlement, "test", &cases, &mut report, 1,
             &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
@@ -81,7 +82,9 @@ mod watch_modes {
                 Some(vec![("pytest".into(), "8.3".into())])),
             |unit| Ok(unit.iter().map(|case| {
                 let mut run = passed();
-                run.ended_at = UNIX_EPOCH + Duration::from_secs(if case.id.ends_with("test_a") { 200 } else { 100 });
+                let offset = Duration::from_secs(if case.id.ends_with("test_a") { 200 } else { 100 });
+                run.ended_at = UNIX_EPOCH + offset;
+                run.ended_monotonic = launched + offset;
                 run.file_duration_ms = Some(240);
                 run
             }).collect()),
