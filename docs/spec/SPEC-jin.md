@@ -1551,7 +1551,8 @@ cjin init [--undeclared]
 ```
 
 9.9 `init` drafts the zone map and tells the reader how to finish it. With no `jin.toml` in either place (rule 2.8),
-it creates `.code-chi/jin.toml`, making the `.code-chi` folder when there is none, never `jin.toml` at the top. With
+it creates `.code-chi/jin.toml`, making the `.code-chi` folder when there is none, never `jin.toml` at the top,
+unless it finds no test tool to draft it from (below). With
 one, it adds to it where it is. `init` writes with its own edit of the file's text, which keeps comments and
 formatting, at the path ccutillib names for the Code Chi place or at the legacy path. To edit the Code Chi file, it
 reads that file's text at that path, for the edit alone. The settings Jin acts on still come only from ccutillib's
@@ -1562,7 +1563,10 @@ takes no lock. It never writes through ccutillib, which replaces a whole file. I
 while it worked. The file it creates holds
 the `levels` line and the `[[runner]]` tables it can detect at the repository root: a Cargo workspace or package
 (`Cargo.toml`), a Python project (`pyproject.toml`, `setup.py`, `setup.cfg`, `pytest.ini` or `tox.ini`) and a Swift
-package (`Package.swift`), one table for each it finds. It never changes runner tables that exist. With no `levels`,
+package (`Package.swift`), one table for each it finds. When it would create the file and finds none of these, it
+creates nothing, since a file with no runner runs nothing, and ends as the tool fault `no-runner` (exit 4), naming
+the file it would have made and printing the level words and a `[[runner]]` table to write there by hand; with the
+file written, `init` goes on from it. It never changes runner tables that exist. With no `levels`,
 it writes `levels = ["zut", "zit", "rit"]`. With no zones, it writes one zone per build unit (a Cargo package, a
 top-level Python package, a library target of a Swift package; a Swift test target is not a zone). It never changes a
 map that exists. [r46, r63, r65, r71, answer, config]
@@ -3573,7 +3577,7 @@ The tool faults, by their reason word:
 | `build-output-missing` | A build that ended well but left no test program where its tool said it built one, so that root's tests cannot run; the output names the program and the build folder; the other roots go on | The same command, which builds it again | 11.10 |
 | `lock-stale` | A tracked `Cargo.lock` that Cargo would have to change to build or list a root (`--locked` refused) | `cargo update --workspace --manifest-path <root>/Cargo.toml`, then commit the `Cargo.lock` of the root's workspace, then the same command | 11.7 |
 | `test-file-missing` | A test file Jin was to run was not there when it ran | The same command: the next listing drops a deleted file; if it repeats, report it | 6.8 |
-| `no-runner` | A changed Rust, Python or Swift file that no runner covers | A runner whose roots hold the file, or its folder added to a runner's `roots` | 11.9 |
+| `no-runner` | A changed Rust, Python or Swift file that no runner covers; or `init` with no settings file to add to, where it finds no test tool at the repository's top folder to draft one from | A runner whose roots hold the file, or its folder added to a runner's `roots`; for `init`, the settings file written by hand with the level words and a `[[runner]]` table, as it prints, then `init` again | 11.9, 9.9 |
 | `git` | A call to git that failed or passed its deadline. Not the question for the live folders and branches: in `prune` a failed answer is `store-not-ready` (rule 9.29), and in the prune a saving call makes it prunes nothing and is never a fault (rule 12.5) | The same command once git answers | 10.13 |
 | `output-blocked` | An answer that its reader did not take within the deadline: the reader keeps its end open and reads nothing | The same command, with its standard output read as it comes or sent to a file; the saved results answer it without running the tests again | 10.13 |
 | `shallow-clone` | A shallow clone, on a call that needs the repository's folder of the state folder | `git fetch --unshallow`, then the same command | 12.1 |
