@@ -5,19 +5,20 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn apply_watch_decision(
     report: &mut Report, decision: &WatchDecision, settled: bool,
-) -> BTreeSet<usize> {
-    let mut withdrawn = BTreeSet::new();
+) -> BTreeMap<usize, String> {
+    let mut withdrawn = BTreeMap::new();
     let mut affected = BTreeMap::new();
     for (index, run) in report.ran.iter_mut().enumerate() {
         let Some(id) = run.staged_run.take() else { continue };
         let spoiled = decision.withdraw(&id);
-        if !settled || spoiled {
-            run.result_id.clear();
+        if settled && !spoiled {
+            continue;
         }
+        let result_id = std::mem::take(&mut run.result_id);
         if !spoiled || decision.told {
             continue;
         }
-        withdrawn.insert(index);
+        withdrawn.insert(index, result_id);
         let (_, names) = affected.entry(id).or_insert_with(|| (index, Vec::new()));
         names.push(run.case.id.clone());
         names.extend(run.tests_left.iter().cloned());
@@ -29,10 +30,10 @@ pub(crate) fn apply_watch_decision(
 }
 
 fn name_changes(
-    report: &mut Report, decision: &WatchDecision, withdrawn: &BTreeSet<usize>, affected: BTreeMap<String, (usize, Vec<String>)>,
+    report: &mut Report, decision: &WatchDecision, withdrawn: &BTreeMap<usize, String>, affected: BTreeMap<String, (usize, Vec<String>)>,
 ) {
     let mut pending: BTreeSet<_> = report.pending.iter().map(|(case, _)| case.id.clone()).collect();
-    for &index in withdrawn {
+    for &index in withdrawn.keys() {
         let run = &report.ran[index];
         if pending.insert(run.case.id.clone()) {
             report.pending.push((run.case.clone(), run.why.clone()));
@@ -40,6 +41,7 @@ fn name_changes(
     }
     report.remaining = report.pending.len();
     if decision.lost {
+        report.receipt_written = Some(false);
         pending.extend(affected.into_values().flat_map(|(_, names)| names));
         let tests: Vec<_> = pending.into_iter().collect();
         let line = Unkept::Lost.message(cjin_rows::Ran::Test { id: "", tests_left: &tests });

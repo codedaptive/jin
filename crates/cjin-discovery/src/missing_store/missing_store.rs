@@ -1,5 +1,6 @@
 use super::latch_kind::LatchKind;
 use crate::listing_attempt::ListingAttempt;
+use crate::StagedListing;
 use cjin_store::{RunSettlement, Store, Unusable};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -14,7 +15,7 @@ pub struct MissingStore<'a> {
     pub(super) save_failed: AtomicBool,
     pub(super) refused: AtomicBool,
     pub(crate) settlement: Option<&'a (dyn RunSettlement + Sync)>,
-    pub(super) staged: Mutex<Vec<(String, String)>>,
+    pub(super) staged: Mutex<Vec<StagedListing>>,
     pub(super) drafts: Mutex<BTreeMap<String, ListingAttempt>>,
     pub(super) listing_end: Mutex<Option<Instant>>,
     first_call: OnceLock<Duration>,

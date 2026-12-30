@@ -66,6 +66,13 @@ pub(crate) fn attempt(
     let (cut, wait_cut) = (std::mem::take(&mut run.listing_cut), run.wait_cut.take());
     state.told = state.told.take().or(run.told.take());
     state.placement_causes.append(&mut run.placement_causes);
+    if run.watch.is_some() {
+        run.work.capture(&run.scope, run.listed, &run.wants);
+        if matches!(cut.end, Some((cjin_runner::StopKind::Bound, _)))
+            || matches!(walked, Err(RunFault::Stopped(cjin_runner::StopKind::Bound, _))) {
+            run.work.at_bound();
+        }
+    }
     *state.unlisted = crate::unlisted_in_scope::unlisted_in_scope(world, state).unwrap_or_default();
     if cut.end.is_some() {
         let told = state.told.is_some() || cut.end.iter().chain(&cut.later_end).any(|(kind, _)| {

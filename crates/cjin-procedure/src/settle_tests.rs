@@ -5,7 +5,7 @@ use crate::queued_receipt::QueuedReceipt;
 use crate::watch_decision::WatchDecision;
 use crate::watch_work::WatchWork;
 use cjin_cases::{TestCase, TestKind, ToolFault};
-use cjin_discovery::MissingStore;
+use cjin_discovery::{MissingStore, StagedListing};
 use cjin_report::{Ran, Report};
 use cjin_rows::{CannotWatch, Row, RunEvidence, RunWatchReports, WatchJudge, WatchJudgment, WatchMode, WatchReport, Watcher};
 use cjin_runner::RunFault;
@@ -43,7 +43,16 @@ fn settle_deadline_uses_the_last_end_even_when_runs_return_out_of_order() {
         ("listing last", &runs[..], Some(at(80)), 1000, Some(at(1080))),
         ("no delay", &runs[..], None, 0, Some(at(70))),
     ] {
-        assert_eq!(settle_deadline(ran, listing, Duration::from_millis(window)), expected, "{name}");
+        assert_eq!(settle_deadline(ran, listing, None, Duration::from_millis(window)), expected, "{name}");
+    }
+    for (name, ran, listing, cut, expected) in [
+        ("cut without work", &runs[..0], None, 90, None),
+        ("cut after listing", &runs[..0], Some(at(20)), 90, Some(at(1090))),
+        ("cut after runs", &runs[..], Some(at(60)), 90, Some(at(1090))),
+        ("run after cut", &runs[..], None, 30, Some(at(1070))),
+        ("listing after cut", &runs[..], Some(at(80)), 75, Some(at(1080))),
+    ] {
+        assert_eq!(settle_deadline(ran, listing, Some(at(cut)), Duration::from_secs(1)), expected, "{name}");
     }
 }
 
@@ -115,16 +124,6 @@ fn only_loss_judged_against_a_staged_run_withdraws_it() {
     }
 }
 
-#[test]
-fn an_overflowing_window_fails_before_draining_or_publishing() {
-    let mut report = Report { ran: vec![run(Instant::now(), "a", "r1")], ..Report::default() };
-    assert!(matches!(decide(&LossJudge, Duration::MAX, &mut report, None, false), Err(cjin_runner::RunFault::Failed(_))));
-    assert_eq!(report.faults[0].reason, "cannot-watch");
-    assert!(report.ran[0].result_id.is_empty());
-    assert!(report.ran[0].staged_run.is_none());
-    assert_eq!(report.receipt_written, Some(false));
-}
-
 struct Refusal;
 
 impl Watcher for Refusal {
@@ -167,7 +166,7 @@ fn refused_watch_withdraws_the_whole_call_without_releasing_receipts() {
     let start = Instant::now();
     let mut unstaged = run(start, "unstaged", "unused");
     unstaged.staged_run = None;
-    let listings = [("l1".into(), "py:a".into()), ("l2".into(), "py:b".into())];
+    let listings = [("l1", "py:a"), ("l2", "py:b")];
     for (name, ran, end, staged, expected) in [
         ("groups and listings", vec![run(start, "a", "r1"), run(start, "b", "r2"), run(start, "c", "r1")],
             Some(start), &listings[..], vec!["run:r1", "run:r2", "listing:l1", "listing:l2"]),
@@ -187,7 +186,10 @@ fn refused_watch_withdraws_the_whole_call_without_releasing_receipts() {
             },
             kept: vec![], previous: None, runs: 0..report.ran.len(), left_out: 0, left_files: 0,
         });
-        let Err(RunFault::Failed(error)) = work.settle_window((&Refusal, Duration::ZERO), &missing, &mut report, end, staged)
+        let mut staged: Vec<_> = staged.iter().map(|&(id, source)| StagedListing {
+            id: id.into(), source: source.into(), started: (UNIX_EPOCH, start), reads: vec![],
+        }).collect();
+        let Err(RunFault::Failed(error)) = work.settle_window((&Refusal, Duration::ZERO), &missing, &mut report, end, &mut staged, |_| unreachable!())
             else { panic!("{name}: expected cannot-watch") };
         assert_eq!(ToolFault::from_text(&error).unwrap().reason, "cannot-watch", "{name}");
         let cause = ToolFault::cause(&error).unwrap();
@@ -208,6 +210,26 @@ fn refused_watch_withdraws_the_whole_call_without_releasing_receipts() {
 
 #[test]
 fn no_runs_or_listings_skip_the_watch_window() {
-    let mut report = Report::default();
-    assert!(decide(&LossJudge, Duration::MAX, &mut report, None, false).is_ok());
+    let work = WatchWork { cut: Some(Instant::now()), ..Default::default() };
+    assert!(decide(&work, (&LossJudge, Duration::MAX), &Report::default(), None, &mut [], |_| unreachable!()).is_ok());
+}
+
+#[test]
+fn deadline_overflow_withdraws_every_stage_without_settling() {
+    let start = Instant::now();
+    let store = store_memory::Memory::default();
+    let withdrawals = Withdrawals::default();
+    let missing = MissingStore::new(&store).with_settlement(&withdrawals);
+    let mut report = Report { ran: vec![run(start, "a", "r1"), run(start, "b", "r1")], ..Default::default() };
+    let mut listings = [StagedListing { id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![] }];
+    let outcome = WatchWork::default().settle_window(
+        (&LossJudge, Duration::MAX), &missing, &mut report, Some(start), &mut listings, |_| unreachable!(),
+    );
+    assert!(outcome.is_ok());
+    assert!(report.faults.is_empty());
+    assert!(report.unkept_line.as_deref().unwrap().contains("lost reports"));
+    assert_eq!(cjin_report::finish::exit_code(&report), 5);
+    assert_eq!(*withdrawals.0.lock().unwrap(), ["run:r1", "listing:l1"]);
+    assert!(report.ran.iter().all(|r| r.staged_run.is_none() && r.result_id.is_empty()));
+    assert_eq!(report.remaining, 2);
 }

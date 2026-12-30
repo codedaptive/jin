@@ -86,6 +86,16 @@ impl Receipts for Refusing<'_> {
         self.saving("save_receipt_with_caller_env", |store| store.save_receipt_with_caller_env(receipt, env))
     }
     fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
+        let mut attempts = self.11.receipt_attempts.lock().unwrap();
+        let key = (receipt.node.clone(), receipt.level.clone());
+        attempts.push(key.clone());
+        if self.11.refuse_receipt.as_ref() == Some(&key) && attempts.iter().filter(|entry| **entry == key).count() == 1 {
+            return Err(format!("{REFUSED_RECEIPT}the code no longer holds."));
+        }
+        if self.11.fail_receipt_attempt == Some(attempts.len()) {
+            return Err(Unusable::new("second receipt write failed").to_string());
+        }
+        drop(attempts);
         self.saving("save_receipt_with_config", |store| store.save_receipt_with_config(receipt, env, config_digest))
     }
     fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String> {

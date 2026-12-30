@@ -33,6 +33,9 @@ mod kept_listing;
 mod kept_listings;
 #[cfg(test)]
 mod kept_listings_tests;
+mod list_fresh;
+#[cfg(test)]
+mod list_fresh_tests;
 mod listing_attempt;
 mod listing_note;
 mod listing_stop;
@@ -77,9 +80,16 @@ mod refused;
 mod save_listing_note;
 #[cfg(test)]
 mod save_listing_note_tests;
+mod staged_listing;
+mod stored_listings;
+#[cfg(test)]
+mod stored_listings_tests;
 mod stranded_lines;
 #[cfg(test)]
 mod stranded_lines_tests;
+mod tool_listing;
+#[cfg(test)]
+mod tool_listing_tests;
 mod uncollected_file;
 mod uncollected_look;
 mod unkept_lines;
@@ -105,6 +115,7 @@ pub use notes_for::notes_for;
 pub use path_of::path_of;
 pub use refused::Refused;
 pub use save_listing_note::save_listing_note;
+pub use staged_listing::StagedListing;
 pub use stranded_lines::stranded_lines;
 pub use uncollected_file::UncollectedFile;
 pub use unkept_lines::unkept_lines;

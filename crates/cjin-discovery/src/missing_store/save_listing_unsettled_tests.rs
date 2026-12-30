@@ -7,7 +7,7 @@ use cjin_runner::BuildRecords;
 use cjin_store::{BuildReads, CallKind, CallStart, History, Inventories, RunSettlement, StagedRun, UnsettledListing, UnsettledListingNote, UnsettledRun};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use store_memory::Memory;
 
 struct FailingSettlement(AtomicUsize);
@@ -37,9 +37,13 @@ fn save_listing_unsettled_publishes_inventory_and_builds_only_after_settlement()
     let ignored = vec!["test-two".into()];
     let files = vec![("test-one".into(), "tests/a.rs".into())];
     let outcome = DraftOutcome::Listed { tests: tests.clone(), ignored: ignored.clone(), test_files: files.clone() };
+    let started = (UNIX_EPOCH + Duration::from_secs(90), Instant::now());
+    let reads = vec![Row::new(WT, "src/lib.rs", "v2")];
     let attempt = ListingAttempt {
+        started,
         ended_at: UNIX_EPOCH + Duration::from_secs(100),
         ended_monotonic: Instant::now(),
+        reads: reads.clone(),
         builds,
         inventory: Some(DraftInventory { key: "key".into(), rows: rows.clone(), outcome }),
     };
@@ -49,12 +53,16 @@ fn save_listing_unsettled_publishes_inventory_and_builds_only_after_settlement()
     store.save_listing_unsettled("cargo:b", &attempt, note).unwrap();
     let staged = store.staged.lock().unwrap().clone();
     assert_eq!(staged.len(), 2);
-    assert!(!staged[0].0.is_empty());
-    assert!(!staged[1].0.is_empty());
-    assert_ne!(staged[0].0, staged[1].0);
-    assert_eq!(staged[0].1, "cargo:a");
-    assert_eq!(staged[1].1, "cargo:b");
-    memory.withdraw_listing(&staged[1].0).unwrap();
+    assert!(!staged[0].id.is_empty());
+    assert!(!staged[1].id.is_empty());
+    assert_ne!(staged[0].id, staged[1].id);
+    assert_eq!(staged[0].source, "cargo:a");
+    assert_eq!(staged[1].source, "cargo:b");
+    for listing in &staged {
+        assert_eq!(listing.started, started);
+        assert_eq!(listing.reads, reads);
+    }
+    memory.withdraw_listing(&staged[1].id).unwrap();
     assert!(store.saved_listings().is_empty());
     assert!(memory.inventories_of("cargo:a").unwrap().is_empty());
     assert_eq!(memory.build_reads("unit", "artifact").unwrap(), None);
@@ -80,8 +88,10 @@ fn save_listing_unsettled_latches_failure_and_suppresses_later_writes() {
     for key in ["first", "second"] {
         let outcome = DraftOutcome::Failed { failure: "listing failed".into() };
         let attempt = ListingAttempt {
+            started: (SystemTime::now(), Instant::now()),
             ended_at: UNIX_EPOCH,
             ended_monotonic: Instant::now(),
+            reads: vec![],
             builds: BuildRecords::default(),
             inventory: Some(DraftInventory { key: key.into(), rows: vec![], outcome }),
         };
@@ -109,9 +119,11 @@ fn discover_picked_note_row(failed: bool, empty_reads: bool, withdraw: bool) {
     let configs = [cjin_cases::RunnerConfig {
         name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None,
     }];
+    let before = Instant::now();
     let (tests, _, _, refused) = crate::discover_picked(
         &configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false,
     ).unwrap();
+    let after = Instant::now();
     assert_eq!(runner.listed.get(), 1);
     assert_eq!(runner.taken.get(), 1);
     assert!(store.staged.lock().unwrap().is_empty());
@@ -133,10 +145,14 @@ fn discover_picked_note_row(failed: bool, empty_reads: bool, withdraw: bool) {
     assert_eq!(memory.build_writes("unit").unwrap(), None);
     let staged = store.staged.lock().unwrap().clone();
     assert_eq!(staged.len(), 1);
-    assert!(!staged[0].0.is_empty());
-    assert_eq!(staged[0].1, "py:a");
+    assert!(!staged[0].id.is_empty());
+    assert_eq!(staged[0].source, "py:a");
+    assert!(before <= staged[0].started.1 && staged[0].started.1 <= after);
+    let listed = (!empty_reads).then(|| Row::new(WT, "a/input", "v1"));
+    let reads: Vec<_> = listed.into_iter().chain([Row::new(WT, "a/build-input", "v2")]).collect();
+    assert_eq!(staged[0].reads, reads);
     if withdraw {
-        memory.withdraw_listing(&staged[0].0).unwrap();
+        memory.withdraw_listing(&staged[0].id).unwrap();
     }
     memory.settle_call().unwrap();
     let inventory = memory.inventories_of("py:a").unwrap();

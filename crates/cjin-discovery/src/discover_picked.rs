@@ -1,12 +1,11 @@
-use crate::bounded_listing::bounded_listing;
-use crate::keep_listing::keep_listing;
-use crate::{fresh_listing, matching_inventory, MissingStore, Refused, UncollectedFile};
-use cjin_cases::{RunnerConfig, TestCase, ToolFault};
-use cjin_rows::{Row, UNREADABLE, WT};
-use cjin_runner::{Discovery, ListingError, RunFault, Runner, Uncollected};
-use cjin_store::History;
-use std::time::{Instant, SystemTime};
+use crate::list_fresh::list_fresh;
+use crate::stored_listings::stored_listings;
 use crate::uncollected_look::UncollectedLook;
+use crate::{MissingStore, Refused};
+use cjin_cases::{RunnerConfig, TestCase};
+use cjin_rows::Row;
+use cjin_runner::Runner;
+use cjin_store::History;
 
 pub fn discover_picked<'a>(
     configs: &[RunnerConfig], select: &dyn Fn(&str) -> &'a dyn Runner,
@@ -17,22 +16,7 @@ pub fn discover_picked<'a>(
     let mut tests = Vec::new();
     let mut ignored = std::collections::BTreeSet::new();
     let mut relisted = Vec::new();
-    let mut found_stored = std::collections::HashMap::new();
-    let mut to_build = Vec::new();
-    for runner in configs {
-        for root in &runner.roots {
-            let source = cjin_cases::source_key(&runner.name, &root.path);
-            if root.failed.is_some() {
-                found_stored.insert(source, None);
-                continue;
-            }
-            let matching = matching_inventory(db, &source, current)?;
-            if matching.is_none() && runner.kind == "cargo" {
-                to_build.push(root.path.clone());
-            }
-            found_stored.insert(source, matching);
-        }
-    }
+    let (mut found_stored, to_build) = stored_listings(configs, current, db)?;
     prebuild(&to_build);
     'walk: for runner in configs {
         for root in &runner.roots {
@@ -53,40 +37,10 @@ pub fn discover_picked<'a>(
                 }
                 None => {
                     let look = UncollectedLook { root: &root.path, runner, source: &source, db, current, picked };
-                    let mut named = Vec::new();
-                    let mut test_files = Vec::new();
-                    let list = || match &root.failed {
-                        Some(text) => Err(Box::new(ListingError::Fatal(text.clone()))),
-                        None => {
-                            let tool = select(&runner.kind);
-                            tool.list(runner, &root.path)
-                                .and_then(|mut found| {
-                                    named = std::mem::take(&mut found.uncollected);
-                                    test_files = files_of(&found.tests, runner, tool)?;
-                                    Ok(found)
-                                })
-                                .map_err(Box::new)
-                        }
-                    };
-                    let Some(listed) = fresh_listing::fresh_listing(&mut refused, &source, list) else { break 'walk };
-                    let ended = (Instant::now(), SystemTime::now());
-                    db.note_listing_end(ended.0);
-                    db.open_listing_draft(&source, ended, || select(&runner.kind).take_listing_build_records(&root.path));
-                    let mut found = match listed {
-                        Ok(found) => found,
-                        Err(error) => {
-                            tests.extend(refused.refuse_listing(*error, runner, &root.path, select(&runner.kind),
-                                look.db, look.current, look.picked)?);
-                            continue;
-                        }
-                    };
-                    refused.roles.insert(source.clone(), std::mem::take(&mut found.roles));
-                    if !carry_uncollected(&look, &mut found, named, &mut refused)? {
-                        let key = keep_listing(db, &source, &found, &test_files)?;
-                        refused.inventory_keys.insert(source.clone(), key);
-                        relisted.push(source);
-                    }
-                    (found.tests, found.ignored)
+                    let tool = select(&runner.kind);
+                    let listed = list_fresh(&look, root.failed.as_deref(), tool, &mut refused, &mut tests, &mut relisted)?;
+                    let Some(listed) = listed else { break 'walk };
+                    listed
                 }
             };
             ignored.extend(excluded);
@@ -94,40 +48,4 @@ pub fn discover_picked<'a>(
         }
     }
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
-}
-
-fn files_of(ids: &[String], runner: &RunnerConfig, tool: &dyn Runner) -> Result<Vec<(String, String)>, ListingError> {
-    ids.iter().map(|id| {
-        let incomplete = |why: &str| ListingError::Fatal(ToolFault::listing_incomplete().error(&format!("{id}: {why}")));
-        let case = TestCase::parse(id, runner).ok_or_else(|| incomplete("not a test id of this runner"))?;
-        match tool.file_of(&case) {
-            Ok(file) => Ok((id.clone(), file)),
-            Err(RunFault::Failed(why)) => {
-                let cause = ToolFault::from_text(&why).and_then(|_| ToolFault::cause(&why));
-                Err(incomplete(cause.as_deref().unwrap_or(&why)))
-            }
-            Err(stopped) => Err(stopped.into()),
-        }
-    }).collect()
-}
-
-fn carry_uncollected(
-    look: &UncollectedLook, found: &mut Discovery, named: Vec<Uncollected>, refused: &mut Refused,
-) -> Result<bool, String> {
-    let UncollectedLook { runner, root, .. } = *look;
-    let carried_readable = named.iter().any(|file| !file.unreadable);
-    for Uncollected { path, output, unreadable } in named {
-        if unreadable {
-            found.rows.retain(|row| row.kind != WT || row.name != path);
-            found.rows.push(Row::new(WT, path.clone(), UNREADABLE));
-            refused.unreadable.push(path);
-        } else {
-            refused.uncollected.push(UncollectedFile {
-                source: look.source.to_owned(),
-                stranded: Vec::new(),
-                root: root.to_owned(), tool: runner.kind.clone(), path, output: bounded_listing(&output),
-            });
-        }
-    }
-    Ok(carried_readable)
 }

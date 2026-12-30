@@ -2,6 +2,7 @@
 use crate::{fresh_listing::fresh_listing, Refused};
 use cjin_rows::{Row, WT};
 use cjin_runner::{Discovery, ListingError, StopKind, Unkept};
+use std::time::Instant;
 
 #[test]
 fn fresh_listing_rows() {
@@ -37,10 +38,17 @@ fn fresh_listing_rows() {
         ("ok passes on", None),
     ] {
         let mut refused = Refused::default();
-        let result = fresh_listing(&mut refused, "py:a", || match error.clone() {
-            Some(error) => Err(Box::new(error)),
-            None => Ok(Discovery::default()),
+        let (before, mut listing_at) = (Instant::now(), None);
+        let result = fresh_listing(&mut refused, "py:a", || {
+            listing_at = Some(Instant::now());
+            match error.clone() {
+                Some(error) => Err(Box::new(error)),
+                None => Ok(Discovery::default()),
+            }
         });
+        if let Some((started, _)) = &result {
+            assert!(before <= started.1 && listing_at.is_some_and(|at| started.1 <= at), "{name}");
+        }
         match name {
             "stopped untraced with a fault" | "stopped untraced without a fault" => {
                 assert!(result.is_none(), "{name}");
@@ -63,11 +71,11 @@ fn fresh_listing_rows() {
                 assert!(refused.unkept.is_empty(), "{name}");
             }
             "changed without a stop passes on" | "fatal passes on" | "failed passes on" => {
-                assert!(matches!(result, Some(Err(passed)) if Some(passed.as_ref()) == error.as_ref()), "{name}");
+                assert!(matches!(result, Some((_, Err(passed))) if Some(passed.as_ref()) == error.as_ref()), "{name}");
                 assert!(refused.stopped.is_none(), "{name}");
                 assert!(refused.failed.is_empty(), "{name}");
             }
-            "ok passes on" => assert!(matches!(result, Some(Ok(_))), "{name}"),
+            "ok passes on" => assert!(matches!(result, Some((_, Ok(_)))), "{name}"),
             _ => unreachable!(),
         }
     }

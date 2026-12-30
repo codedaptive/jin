@@ -22,6 +22,8 @@ mod observations_checked;
 mod observations_checked_tests;
 mod on_clock;
 mod open_listing_draft;
+#[cfg(test)]
+mod open_listing_draft_tests;
 mod paths;
 mod read_only_fault;
 #[cfg(test)]
