@@ -1,8 +1,7 @@
 use super::shown_id::shown_id;
 use cjin_cases::{source_key, RunnerConfig};
-use cjin_discovery::LISTING;
 use cjin_procedure::ListingWhy;
-use cjin_store::Store;
+use cjin_store::{Store, LISTING_NOTE_KIND};
 
 pub(super) fn shown(
     db: &(dyn Store + Sync), result: Option<&str>, runners: &[RunnerConfig],
@@ -21,7 +20,7 @@ fn findings_shown(
     let mut text = String::new();
     let mut has_listing = false;
     for (kind, message) in findings {
-        if kind == LISTING {
+        if kind == LISTING_NOTE_KIND {
             has_listing = true;
             continue;
         }
@@ -35,8 +34,8 @@ fn findings_shown(
         for root in &runner.roots {
             let source = source_key(&runner.name, &root.path);
             match listing_why(&source)? {
-                Some(ListingWhy::Failed(why)) => text.push_str(&format!("{LISTING}: the tests of {source} could not be listed: {why}\n")),
-                Some(ListingWhy::Clean) => clean.push_str(&format!("{LISTING}: the tests of {source} were listed\n")),
+                Some(ListingWhy::Failed(why)) => text.push_str(&format!("{LISTING_NOTE_KIND}: the tests of {source} could not be listed: {why}\n")),
+                Some(ListingWhy::Clean) => clean.push_str(&format!("{LISTING_NOTE_KIND}: the tests of {source} were listed\n")),
                 None => {}
             }
         }
