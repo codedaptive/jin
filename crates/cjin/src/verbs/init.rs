@@ -60,7 +60,9 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
         None if !undeclared => {
             let tables = cjin_config::detected_runners(&repo.top);
             if tables.is_empty() {
-                return Err(tool_fault("internal", INTERNAL_PATH, &format!("{name}: it is not there, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
+                return Err(tool_fault("no-runner",
+                    &format!("write {name} by hand with the level words and a [[runner]] table, then run cjin init again"),
+                    &format!("{name}: it is not there, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
                     repository for cjin init to start it from. Write it with the level words, lowest first, and a [[runner]] per \
                     test runner, then run cjin init again:\n{}", template_for(&repo.top))).into());
             }

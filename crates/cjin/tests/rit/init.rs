@@ -335,6 +335,32 @@ fn init_ends_as_a_named_fault_when_a_cargo_root_holds_no_package() {
 }
 
 #[test]
+fn init_ends_as_no_runner_without_settings_or_detectable_runner() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "notes.txt", "notes\n");
+    commit_all(top);
+    let out = init(top, &ting);
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(4), "{text}");
+    assert!(text.contains("tool fault: no-runner;"), "{text}");
+    assert!(text.replace('\\', "/").contains(".code-chi/jin.toml"), "{text}");
+    assert!(text.lines().any(|line| line == r#"levels = ["zut", "zit", "rit"]"#), "{text}");
+    assert!(text.lines().any(|line| line == "[[runner]]"), "{text}");
+    let remedy = String::from_utf8_lossy(&out.stderr)
+        .lines()
+        .find_map(|line| line.split_once("tool fault: no-runner; slower path: ").map(|(_, remedy)| remedy.replace('\\', "/")))
+        .expect(&text);
+    let mut rest = remedy.as_str();
+    for token in ["write ", ".code-chi/jin.toml", "by hand", "level words", "[[runner]]", "cjin init again"] {
+        rest = rest.split_once(token).unwrap_or_else(|| panic!("{token:?} is missing or out of order in the remedy: {remedy}")).1;
+    }
+    assert!(!top.join(".code-chi").exists(), "{text}");
+    assert!(!top.join("jin.toml").exists(), "{text}");
+}
+
+#[test]
 fn r70_init_asks_ting_in_batches_and_says_what_it_measures() {
     let dir = tempfile::tempdir().unwrap();
     let tools = tempfile::tempdir().unwrap();
