@@ -2983,7 +2983,7 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
     kept failure.
 
   Settling is the one moment they are saved, as rules 12.3, 12.5 and 15.6 mean a save, and it is what a call does
-  before it ends (rule 10.5). Results that settle together are saved in the order their runs ended, by the time as
+  before it ends (rule 10.5). What the store promises the procedure for it is rule 15.17. Results that settle together are saved in the order their runs ended, by the time as
   measured, not as stored, so what replaces what is as if each had been saved at its run's end; rules 4.1 and 4.23
   still judge two results by their times as stored. Results a dead call left unsettled are removed as rule 10.14
   removes what a dead process left.
@@ -4096,3 +4096,16 @@ it there, never from a copy:
   so what it changes is never found from a variable the caller set.
 - **Below every caller.** procio depends on no crate of Jin's above it, so the store, the edges, the program and
   their tests reach it with no dependency on the runners. [answer]
+
+15.17 **The settlement (store) to the procedure.** Under a `[watch]` mode other than `"off"`, every store keeps what a
+call hands it unsettled, and saves it only when the call settles it, as rule 12.2 says. This promise says only who
+does what; rule 12.2 says what settles and when.
+
+- **What it holds back.** Until the call settles them, a result, a root's listing, a build record and a listing note
+  the call handed over replace nothing, answer no other call and are in no stored history (rule 15.6).
+- **Who decides.** The procedure decides what is withdrawn and when the call settles. The store judges no report, and
+  saves what is settled in the order rule 12.2 gives: by when each run ended, as measured.
+- **What it never saves.** What a call never settled, because it was withdrawn or because the call was killed or told
+  to stop. What a dead call left unsettled is removed as rule 10.14 says.
+- **Every store alike.** The database and every stand-in hold back and settle the same, as the store's one contract
+  suite proves. [answer]
