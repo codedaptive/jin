@@ -102,12 +102,14 @@ place it is.
   `init` writes it (rule 9.9), and only by adding what is missing. Moving it to the Code Chi place is the
   repository's own explicit step, such as `git mv jin.toml .code-chi/jin.toml`. Jin never does it, and never
   overwrites a settings file that is there.
-- **The Code Chi place is ccutillib's.** Jin finds `.code-chi/jin.toml` and reads its bytes only through ccutillib's
-  config-file interface, which names that one path and never searches. Jin has no locator of its own for it. An
-  error that interface gives in reading is never taken as the file being absent: a path Jin cannot read is
-  `bad-config`, as below. The legacy `jin.toml` is not a Code Chi path, so Jin reads it at its one path with its own
-  reader, as before 2.1. The check for both places, and every check of what the file holds, are Jin's own. Jin never
-  writes through that interface (rule 9.9).
+- **The Code Chi place is ccutillib's.** Jin finds `.code-chi/jin.toml`, and reads it as a TOML table, only through
+  ccutillib's config-file interface. That interface names that one path and never searches. Jin has no locator or
+  reader of its own for that path. An error the interface gives in reading is never taken as the file being absent.
+  A file the interface cannot read, or cannot decode as TOML, is `bad-config`, and its line names the file and the
+  error the interface gave. The legacy `jin.toml`, and a file `CJIN_CONFIG` names, are not Code Chi paths, so Jin
+  reads them with its own reader, as before 2.1. Whichever reader gave it, Jin checks what a settings file holds by
+  one check, from its TOML table: the key table above and `old-config`. The check for both places is Jin's too. Jin
+  never writes through that interface (rule 9.9).
 - **`CJIN_CONFIG`,** when set and not empty, names the one settings file Jin reads in place of both places, for
   tests and tools. A relative value is taken from the folder the call runs in. Jin then looks at neither place and
   makes no check for both. Every other rule here holds for that file: paths in it stay relative to the repository's
