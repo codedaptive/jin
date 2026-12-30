@@ -7,10 +7,11 @@ use std::cell::Cell;
 use std::path::Path;
 use store_memory::Memory;
 
-struct Listing {
-    failed: bool,
-    listed: Cell<usize>,
-    taken: Cell<usize>,
+pub(crate) struct Listing {
+    pub(crate) failed: bool,
+    pub(crate) empty_reads: bool,
+    pub(crate) listed: Cell<usize>,
+    pub(crate) taken: Cell<usize>,
 }
 
 impl Runner for Listing {
@@ -18,7 +19,7 @@ impl Runner for Listing {
     fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         assert_eq!(root, "a");
         self.listed.set(self.listed.get() + 1);
-        let rows = vec![Row::new(WT, "a/input", "v1")];
+        let rows = if self.empty_reads { vec![] } else { vec![Row::new(WT, "a/input", "v1")] };
         if self.failed {
             Err(ListingError::Failed { message: "1:collection failed".into(), reads: rows })
         } else {
@@ -46,7 +47,7 @@ fn staging_row(failed: bool, stored: bool) {
     }
     memory.start_call(&CallStart { pid: 123, started_ms: 1000, folder: "/repo".into(), commit: None, kind: CallKind::Prove }).unwrap();
     let store = MissingStore::new(&memory).with_settlement(&memory);
-    let runner = Listing { failed, listed: Cell::new(0), taken: Cell::new(0) };
+    let runner = Listing { failed, empty_reads: false, listed: Cell::new(0), taken: Cell::new(0) };
     let configs = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None }];
     let (tests, _, _, refused) = crate::discover_picked(
         &configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false,
@@ -55,6 +56,7 @@ fn staging_row(failed: bool, stored: bool) {
     assert_eq!(runner.taken.get(), usize::from(!stored));
     assert!(store.saved_listings().is_empty());
     if stored {
+        assert!(memory.findings().unwrap().is_empty());
         assert!(tests.is_empty());
         assert!(refused.failed.iter().any(|source| source == "py:a"));
         assert_eq!(memory.build_reads("unit", "artifact").unwrap(), None);
@@ -64,6 +66,14 @@ fn staging_row(failed: bool, stored: bool) {
     assert!(memory.inventories_of("py:a").unwrap().is_empty());
     assert_eq!(memory.build_reads("unit", "artifact").unwrap(), None);
     assert_eq!(memory.build_writes("unit").unwrap(), None);
+    let (why, key) = if failed {
+        (Some("collection failed"), refused.failed_inventories[0].key.as_str())
+    } else {
+        (None, refused.inventory_keys["py:a"].as_str())
+    };
+    crate::save_listing_note::<String>(&store, |_| Some("code".into()), "py:a", why, Some(key), |_| {
+        Ok(Some(("{}".into(), "free".into())))
+    }).unwrap();
     memory.settle_call().unwrap();
     let inventory = memory.inventories_of("py:a").unwrap();
     assert_eq!(inventory.len(), 1);

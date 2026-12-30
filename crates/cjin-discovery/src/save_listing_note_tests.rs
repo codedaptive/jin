@@ -1,7 +1,10 @@
-use crate::listing::LISTING;
+use crate::draft_inventory::DraftInventory;
+use crate::draft_outcome::DraftOutcome;
 use crate::save_listing_note::save_listing_note;
 use crate::MissingStore;
-use cjin_store::{Deadline, History};
+use cjin_rows::{Row, WT};
+use cjin_runner::BuildRecords;
+use cjin_store::{BuildReads, CallKind, CallStart, Deadline, History, Inventories, RunSettlement, LISTING_NOTE_KIND};
 use std::time::Duration;
 use store_memory::Memory;
 
@@ -46,7 +49,7 @@ fn writes_one_note_in_the_listing_field_order() {
             Ok::<Fields, String>(fields)
         })
         .unwrap();
-        assert_eq!(store.findings().unwrap(), vec![(LISTING.to_owned(), message.to_owned())], "{message:?}");
+        assert_eq!(store.findings().unwrap(), vec![(LISTING_NOTE_KIND.to_owned(), message.to_owned())], "{message:?}");
         assert_eq!(asked, asked_root.map(|root| root.map(str::to_owned)), "{message:?}");
     }
 }
@@ -60,6 +63,55 @@ fn saves_nothing_without_a_path_or_when_the_fields_fail() {
         });
         assert_eq!(result, expected, "{source}");
         assert!(store.findings().unwrap().is_empty(), "{source}");
+    }
+}
+
+fn start_call(memory: &Memory) {
+    memory.start_call(&CallStart { pid: 123, started_ms: 1000, folder: "/repo".into(), commit: None, kind: CallKind::Prove }).unwrap();
+}
+
+#[test]
+fn saves_nothing_in_table_mode_without_a_draft() {
+    let memory = Memory::default();
+    start_call(&memory);
+    let store = MissingStore::new(&memory).with_settlement(&memory);
+    save_listing_note::<String>(&store, |_| Some("hash".into()), "py:a", None, None, |_| Ok(supplied())).unwrap();
+    memory.settle_call().unwrap();
+    assert!(memory.findings().unwrap().is_empty());
+}
+
+#[test]
+fn a_draft_with_unreadable_state_stages_only_the_note() {
+    for (label, hash, fields, expected, asks) in [
+        ("unreadable code", "unreadable:1", Ok(supplied()), Ok(()), false),
+        ("fields error", "hash", Err("4:fields".to_owned()), Err("4:fields".to_owned()), true),
+    ] {
+        let memory = Memory::default();
+        start_call(&memory);
+        let store = MissingStore::new(&memory).with_settlement(&memory);
+        store.open_listing_draft("py:a", || BuildRecords {
+            reads: vec![("unit".into(), "artifact".into(), vec![Row::new(WT, "a/build-input", "v2")])],
+            writes: vec![("unit".into(), vec!["target/bin".into()])],
+        });
+        assert!(store.draft_listing_inventory("py:a", || DraftInventory {
+            key: "key".into(),
+            rows: vec![Row::new(WT, "a/input", "v1")],
+            outcome: DraftOutcome::Listed { tests: vec![], ignored: vec![], test_files: vec![] },
+        }));
+        let mut asked = false;
+        let result = save_listing_note::<String>(&store, |_| Some(hash.into()), "py:a", None, Some("key"), |_| {
+            asked = true;
+            fields
+        });
+        assert_eq!(result, expected, "{label}");
+        assert_eq!(asked, asks, "{label}");
+        assert!(memory.findings().unwrap().is_empty(), "{label}");
+        memory.settle_call().unwrap();
+        assert!(memory.inventories_of("py:a").unwrap().is_empty(), "{label}");
+        assert_eq!(memory.build_reads("unit", "artifact").unwrap(), None, "{label}");
+        assert_eq!(memory.build_writes("unit").unwrap(), None, "{label}");
+        let note = (LISTING_NOTE_KIND.to_owned(), "py:a\tunreadable:none\t".to_owned());
+        assert_eq!(memory.findings().unwrap(), vec![note], "{label}");
     }
 }
 

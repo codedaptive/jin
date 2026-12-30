@@ -1,8 +1,8 @@
 // codechi:test zut
 use crate::remember_listing;
-use cjin_discovery::{kept_listings, LISTING};
+use cjin_discovery::kept_listings;
 use cjin_repo::FileStates;
-use cjin_store::{History, Inventories};
+use cjin_store::{History, Inventories, LISTING_NOTE_KIND};
 use store_memory::Memory;
 
 #[test]
@@ -12,11 +12,11 @@ fn keeps_comparable_listing_notes_in_store_order() {
         remember_listing(&store, &FileStates::default(), source, why).unwrap();
     }
     for (kind, source, message) in [
-        (LISTING, "py:b", "py:b\tunchecked\t"),
-        (LISTING, "py:c", "py:c\tunreadable:1\tfault"),
-        (LISTING, "py:d", "py:d\tmissing reason"),
-        (LISTING, "rs:", "rs:\tcode\told top"),
-        (LISTING, "rs:.", "rs:.\tcode\twritten top"),
+        (LISTING_NOTE_KIND, "py:b", "py:b\tunchecked\t"),
+        (LISTING_NOTE_KIND, "py:c", "py:c\tunreadable:1\tfault"),
+        (LISTING_NOTE_KIND, "py:d", "py:d\tmissing reason"),
+        (LISTING_NOTE_KIND, "rs:", "rs:\tcode\told top"),
+        (LISTING_NOTE_KIND, "rs:.", "rs:.\tcode\twritten top"),
         ("other", "py:e", "py:e\tcode\tother finding"),
     ] {
         store.save_feedback(kind, &[source.into()], message).unwrap();
@@ -45,7 +45,7 @@ fn keyed_listing_notes_require_the_sources_inventory() {
             store.save_inventory_needing(source, key, &[], &[], &[], None, &[]).unwrap();
         }
         let code = FileStates::default().code_hash(&["a".into()]);
-        store.save_feedback(LISTING, &["py:a".into()], &format!("py:a\t{code}\t{why}\t{{}}\t{code}\tkey")).unwrap();
+        store.save_feedback(LISTING_NOTE_KIND, &["py:a".into()], &format!("py:a\t{code}\t{why}\t{{}}\t{code}\tkey")).unwrap();
         let notes = kept_listings(&store).unwrap();
         assert_eq!(notes.len(), 1, "{label}");
         assert_eq!(notes[0].roles, has_roles.then(cjin_cases::FileRoles::default), "{label}");

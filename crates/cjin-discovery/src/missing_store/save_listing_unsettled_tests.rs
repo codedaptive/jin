@@ -1,7 +1,11 @@
 use super::MissingStore;
+use crate::draft_inventory::DraftInventory;
+use crate::draft_outcome::DraftOutcome;
+use crate::listing_attempt::ListingAttempt;
 use cjin_rows::{Row, WT};
 use cjin_runner::BuildRecords;
-use cjin_store::{BuildReads, CallKind, CallStart, History, Inventories, RunSettlement, StagedRun, UnsettledListing, UnsettledListingOutcome, UnsettledRun};
+use cjin_store::{BuildReads, CallKind, CallStart, History, Inventories, RunSettlement, StagedRun, UnsettledListing, UnsettledListingNote, UnsettledRun};
+use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 use store_memory::Memory;
@@ -32,8 +36,14 @@ fn save_listing_unsettled_publishes_inventory_and_builds_only_after_settlement()
     let tests = vec!["test-one".into()];
     let ignored = vec!["test-two".into()];
     let files = vec![("test-one".into(), "tests/a.rs".into())];
-    let outcome = UnsettledListingOutcome::Listed { tests: &tests, ignored: &ignored, needs_features: None, test_files: &files };
-    store.save_listing_unsettled("cargo:a", "key", &rows, outcome, UNIX_EPOCH + Duration::from_secs(100), &builds).unwrap();
+    let outcome = DraftOutcome::Listed { tests: tests.clone(), ignored: ignored.clone(), test_files: files.clone() };
+    let attempt = ListingAttempt {
+        ended_at: UNIX_EPOCH + Duration::from_secs(100),
+        builds,
+        inventory: Some(DraftInventory { key: "key".into(), rows: rows.clone(), outcome }),
+    };
+    let note = UnsettledListingNote { identity: &["cargo:a".to_owned()], message: "note" };
+    store.save_listing_unsettled("cargo:a", &attempt, note).unwrap();
     let staged = store.staged.lock().unwrap().clone();
     assert_eq!(staged.len(), 1);
     assert!(!staged[0].is_empty());
@@ -58,10 +68,15 @@ fn save_listing_unsettled_latches_failure_and_suppresses_later_writes() {
     let memory = Memory::default();
     let failure = FailingSettlement(AtomicUsize::new(0));
     let store = MissingStore::new(&memory).with_settlement(&failure);
-    let outcome = UnsettledListingOutcome::Failed { failure: "listing failed" };
-    let builds = BuildRecords::default();
     for key in ["first", "second"] {
-        store.save_listing_unsettled("cargo:a", key, &[], outcome, UNIX_EPOCH, &builds).unwrap();
+        let outcome = DraftOutcome::Failed { failure: "listing failed".into() };
+        let attempt = ListingAttempt {
+            ended_at: UNIX_EPOCH,
+            builds: BuildRecords::default(),
+            inventory: Some(DraftInventory { key: key.into(), rows: vec![], outcome }),
+        };
+        let note = UnsettledListingNote { identity: &["cargo:a".to_owned()], message: "note" };
+        store.save_listing_unsettled("cargo:a", &attempt, note).unwrap();
     }
     assert_eq!(failure.0.load(Ordering::SeqCst), 1);
     assert!(store.unusable());
@@ -71,3 +86,87 @@ fn save_listing_unsettled_latches_failure_and_suppresses_later_writes() {
     store.save_inventory_needing("cargo:b", "key", &[], &[], &[], None, &[]).unwrap();
     assert!(memory.inventories_of("cargo:b").unwrap().is_empty());
 }
+
+fn discover_picked_note_row(failed: bool, empty_reads: bool, withdraw: bool) {
+    let memory = Memory::default();
+    let old = (cjin_store::LISTING_NOTE_KIND.to_owned(), "py:a\told-code\t\t{}\told-free".to_owned());
+    memory.save_feedback(cjin_store::LISTING_NOTE_KIND, &["py:a".into()], &old.1).unwrap();
+    memory.start_call(&CallStart { pid: 123, started_ms: 1000, folder: "/repo".into(), commit: None, kind: CallKind::Prove }).unwrap();
+    let store = MissingStore::new(&memory).with_settlement(&memory);
+    let runner = crate::discover_picked_staging_tests::Listing {
+        failed, empty_reads, listed: Cell::new(0), taken: Cell::new(0),
+    };
+    let configs = [cjin_cases::RunnerConfig {
+        name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None,
+    }];
+    let (tests, _, _, refused) = crate::discover_picked(
+        &configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false,
+    ).unwrap();
+    assert_eq!(runner.listed.get(), 1);
+    assert_eq!(runner.taken.get(), 1);
+    assert!(store.staged.lock().unwrap().is_empty());
+    assert!(memory.inventories_of("py:a").unwrap().is_empty());
+    assert_eq!(memory.findings().unwrap(), vec![old.clone()]);
+    let key = if failed {
+        if empty_reads { None } else { Some(refused.failed_inventories[0].key.as_str()) }
+    } else {
+        assert_eq!(tests.len(), 1);
+        Some(refused.inventory_keys["py:a"].as_str())
+    };
+    let why = failed.then_some("collection failed");
+    crate::save_listing_note::<String>(&store, |_| Some("new-code".into()), "py:a", why, key, |_| {
+        Ok(Some(("{}".into(), "new-free".into())))
+    }).unwrap();
+    assert_eq!(memory.findings().unwrap(), vec![old.clone()]);
+    assert!(memory.inventories_of("py:a").unwrap().is_empty());
+    assert_eq!(memory.build_reads("unit", "artifact").unwrap(), None);
+    assert_eq!(memory.build_writes("unit").unwrap(), None);
+    let staged = store.staged.lock().unwrap().clone();
+    assert_eq!(staged.len(), 1);
+    if withdraw {
+        memory.withdraw_listing(&staged[0]).unwrap();
+    }
+    memory.settle_call().unwrap();
+    let inventory = memory.inventories_of("py:a").unwrap();
+    if withdraw {
+        assert!(inventory.is_empty());
+        assert_eq!(memory.findings().unwrap(), vec![old]);
+        assert_eq!(memory.build_reads("unit", "artifact").unwrap(), None);
+        assert_eq!(memory.build_writes("unit").unwrap(), None);
+        return;
+    }
+    if empty_reads {
+        assert!(inventory.is_empty());
+        assert_eq!(memory.build_reads("unit", "artifact").unwrap(), None);
+        assert_eq!(memory.build_writes("unit").unwrap(), None);
+    } else {
+        assert_eq!(inventory.len(), 1);
+        assert_eq!(inventory[0].rows, vec![Row::new(WT, "a/input", "v1")]);
+        assert_eq!(inventory[0].failure.as_deref(), failed.then_some("1:collection failed"));
+        if !failed {
+            assert_eq!(inventory[0].tests, ["py:a/test_one.py::test_one"]);
+        }
+        assert_eq!(memory.build_reads("unit", "artifact").unwrap(), Some(vec![Row::new(WT, "a/build-input", "v2")]));
+        assert_eq!(memory.build_writes("unit").unwrap(), Some(vec!["target/bin".into()]));
+    }
+    let notes = crate::kept_listings(&memory).unwrap();
+    let newest = crate::notes_for(&notes, "py:a").next().unwrap();
+    assert_eq!(newest.code, "new-code");
+    assert_eq!(newest.why, why.unwrap_or_default());
+    assert_eq!(newest.key.as_deref(), key);
+    assert_eq!(newest.roles.is_some(), !failed);
+    assert_eq!(newest.free.as_deref(), if failed { None } else { Some("new-free") });
+}
+
+macro_rules! note_row {
+    ($name:ident, $failed:expr, $empty_reads:expr, $withdraw:expr) => {
+        #[test]
+        fn $name() { discover_picked_note_row($failed, $empty_reads, $withdraw); }
+    };
+}
+
+note_row!(discover_picked_note_settles_success, false, false, false);
+note_row!(discover_picked_note_settles_kept_failure, true, false, false);
+note_row!(discover_picked_note_settles_unkept_failure, true, true, false);
+note_row!(discover_picked_note_withdraws_success, false, false, true);
+note_row!(discover_picked_note_withdraws_kept_failure, true, false, true);

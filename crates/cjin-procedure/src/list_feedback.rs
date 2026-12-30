@@ -12,8 +12,16 @@ impl Run<'_> {
             configs, &|kind| world.runners.runner(kind), &|roots| world.runners.prebuild(roots),
             &|row| world.rows.current(row), self.missing, &|_| false,
         ) {
-            Ok((tests, _, _, refused)) => (tests, refused),
-            Err(reason) => (Vec::new(), cjin_discovery::Refused { fatal: Some(reason), ..Default::default() }),
+            Ok((tests, _, _, refused)) => {
+                if let Err(error) = self.note_listing_drafts(configs, Some(&refused)) {
+                    report.add_finding(error.message().to_owned());
+                }
+                (tests, refused)
+            }
+            Err(reason) => {
+                let _ = self.note_listing_drafts(configs, None);
+                (Vec::new(), cjin_discovery::Refused { fatal: Some(reason), ..Default::default() })
+            }
         };
         crate::report_listing_faults::report_listing_faults(report, &refused);
         for line in std::mem::take(&mut refused.findings) {

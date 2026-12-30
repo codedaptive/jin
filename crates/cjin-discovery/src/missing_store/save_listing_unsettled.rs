@@ -1,24 +1,28 @@
 use super::MissingStore;
-use cjin_rows::Row;
-use cjin_runner::BuildRecords;
-use cjin_store::{UnsettledBuildReads, UnsettledBuildWrites, UnsettledListing, UnsettledListingOutcome};
+use crate::listing_attempt::ListingAttempt;
+use cjin_store::{UnsettledBuildReads, UnsettledBuildWrites, UnsettledListing, UnsettledListingNote};
 use std::sync::PoisonError;
-use std::time::SystemTime;
 
 impl MissingStore<'_> {
     pub(crate) fn save_listing_unsettled(
-        &self, source: &str, key: &str, rows: &[Row], outcome: UnsettledListingOutcome<'_>, ended_at: SystemTime,
-        builds: &BuildRecords,
+        &self, source: &str, attempt: &ListingAttempt, note: UnsettledListingNote<'_>,
     ) -> Result<(), String> {
         let Some(settlement) = self.settlement else { return Ok(()) };
-        let build_reads: Vec<_> = builds.reads.iter()
+        let inventory = attempt.inventory.as_ref();
+        let builds = inventory.map(|_| &attempt.builds);
+        let build_reads: Vec<_> = builds.into_iter().flat_map(|builds| &builds.reads)
             .map(|(unit, artifact, rows)| UnsettledBuildReads { unit, artifact, rows })
             .collect();
-        let build_writes: Vec<_> = builds.writes.iter()
+        let build_writes: Vec<_> = builds.into_iter().flat_map(|builds| &builds.writes)
             .map(|(unit, files)| UnsettledBuildWrites { unit, files })
             .collect();
         let listing = UnsettledListing {
-            source, key, rows, ended_at, outcome: Some(outcome), note: None,
+            source,
+            key: inventory.map_or("", |inventory| inventory.key.as_str()),
+            rows: inventory.map_or(&[][..], |inventory| inventory.rows.as_slice()),
+            ended_at: attempt.ended_at,
+            outcome: inventory.map(|inventory| inventory.outcome.as_unsettled()),
+            note: Some(note),
             build_reads: &build_reads, build_writes: &build_writes,
         };
         let id = self.guarded_write(None, || self.timed(|| settlement.save_listing_unsettled(listing).map(Some)))?;

@@ -111,7 +111,7 @@ macro_rules! listing_retention {
                 assert!(stand_ins::failed(result).contains("a does not compile"), "{}", report.text());
             }
             let notes = repo.store.findings().unwrap();
-            let failed_note = notes.iter().find_map(|(kind, note)| (kind == cjin_discovery::LISTING)
+            let failed_note = notes.iter().find_map(|(kind, note)| (kind == cjin_store::LISTING_NOTE_KIND)
                 .then(|| note.strip_prefix("py:a\t").and_then(|s| s.split_once('\t'))).flatten()
                 .filter(|(_, why)| !why.is_empty()));
             let (code, _) = failed_note.unwrap_or_else(|| panic!("{notes:?}"));

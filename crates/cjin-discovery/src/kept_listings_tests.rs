@@ -1,23 +1,22 @@
 use crate::kept_listing::KeptListing;
 use crate::kept_listings::{kept_listings, parse};
-use crate::listing::LISTING;
 use cjin_cases::FileRoles;
 use cjin_rows::{Row, WT};
-use cjin_store::{History, Inventories};
+use cjin_store::{History, Inventories, LISTING_NOTE_KIND};
 use store_memory::Memory;
 
 #[test]
 fn keeps_listing_notes_in_store_order_and_blanks_unusable_ones() {
     let store = Memory::default();
     for (kind, source, message) in [
-        (LISTING, "py:z", "py:z\tz-code\t"),
-        (LISTING, "py:a", "py:a\ta-code\tcollection failed"),
-        (LISTING, "py:b", "py:b\tunchecked\t"),
-        (LISTING, "py:c", "py:c\tunreadable:1\tfault"),
-        (LISTING, "py:d", "py:d\tmissing reason"),
-        (LISTING, "py:f", "py:f\tunreadable:none\tfault"),
-        (LISTING, "rs:", "rs:\tcode\told top"),
-        (LISTING, "rs:.", "rs:.\tcode\twritten top"),
+        (LISTING_NOTE_KIND,"py:z", "py:z\tz-code\t"),
+        (LISTING_NOTE_KIND,"py:a", "py:a\ta-code\tcollection failed"),
+        (LISTING_NOTE_KIND,"py:b", "py:b\tunchecked\t"),
+        (LISTING_NOTE_KIND,"py:c", "py:c\tunreadable:1\tfault"),
+        (LISTING_NOTE_KIND,"py:d", "py:d\tmissing reason"),
+        (LISTING_NOTE_KIND,"py:f", "py:f\tunreadable:none\tfault"),
+        (LISTING_NOTE_KIND,"rs:", "rs:\tcode\told top"),
+        (LISTING_NOTE_KIND,"rs:.", "rs:.\tcode\twritten top"),
         ("other", "py:e", "py:e\tcode\tother finding"),
     ] {
         store.save_feedback(kind, &[source.into()], message).unwrap();
@@ -56,7 +55,7 @@ fn keyed_listing_notes_require_the_sources_inventory() {
             Some((source, key, None)) => store.save_inventory_needing(source, key, &[], &[], &[], None, &[]).unwrap(),
             None => {}
         }
-        store.save_feedback(LISTING, &["py:a".into()], &format!("py:a\tcode\t{why}\t{{}}\tfree\tkey")).unwrap();
+        store.save_feedback(LISTING_NOTE_KIND,&["py:a".into()], &format!("py:a\tcode\t{why}\t{{}}\tfree\tkey")).unwrap();
         let notes = kept_listings(&store).unwrap();
         assert_eq!(notes.len(), 1, "{label}");
         let note = &notes[0];

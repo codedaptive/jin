@@ -2,9 +2,8 @@
 use crate::declaration_free_code_tests::{Blobs, FREE, ORIGINAL, ZIT};
 use crate::{remember_listing, remember_listing_note, remember_listing_roles};
 use cjin_cases::{FileRole, FileRoles};
-use cjin_discovery::LISTING;
 use cjin_repo::FileStates;
-use cjin_store::History;
+use cjin_store::{History, LISTING_NOTE_KIND};
 use std::path::Path;
 use store_memory::Memory;
 
@@ -33,6 +32,6 @@ fn listing_notes_keep_the_roles_and_declaration_free_code_together() {
             remember_listing(&store, &states, "py:a", why).unwrap();
         }
         assert_eq!(repo.0.get(), reads, "{label}");
-        assert_eq!(store.findings().unwrap().pop(), Some((LISTING.into(), format!("py:a\t{ORIGINAL}\t{expected}"))), "{label}");
+        assert_eq!(store.findings().unwrap().pop(), Some((LISTING_NOTE_KIND.into(), format!("py:a\t{ORIGINAL}\t{expected}"))), "{label}");
     }
 }

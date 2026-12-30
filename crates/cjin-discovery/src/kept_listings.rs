@@ -1,9 +1,8 @@
 use crate::kept_listing::KeptListing;
-use crate::listing::LISTING;
 use crate::path_of::path_of;
 use cjin_cases::FileRoles;
 use cjin_rows::{never_equal, NO_READS, UNCHECKED};
-use cjin_store::Store;
+use cjin_store::{Store, LISTING_NOTE_KIND};
 
 impl KeptListing {
     fn unusable(self) -> KeptListing {
@@ -32,7 +31,7 @@ pub(crate) fn parse(message: &str) -> Option<KeptListing> {
 pub fn kept_listings(store: &dyn Store) -> Result<Vec<KeptListing>, String> {
     let rows = store.findings().map_err(|error| format!("4:{error}"))?;
     let mut notes = Vec::new();
-    for (_, message) in rows.into_iter().filter(|(kind, _)| kind == LISTING) {
+    for (_, message) in rows.into_iter().filter(|(kind, _)| kind == LISTING_NOTE_KIND) {
         let Some(mut note) = parse(&message) else { continue };
         if let Some(key) = note.key.as_ref().filter(|_| note.why.is_empty()) {
             let inventories = store.inventories_of(&note.source).map_err(|error| format!("4:{error}"))?;

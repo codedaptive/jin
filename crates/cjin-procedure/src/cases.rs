@@ -78,7 +78,9 @@ impl Run<'_> {
             };
             cjin_discovery::discover_picked(
                 &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, self.missing, &picked,
-            )?
+            ).inspect_err(|_| {
+                let _ = self.note_listing_drafts(&configs, None);
+            })?
         };
         crate::report_listing_faults::report_listing_faults(report, &refused);
         crate::strand_uncollected::strand_uncollected(&world.config.runners, &current, self.missing, &mut refused.uncollected);

@@ -11,6 +11,8 @@ mod discover_picked;
 mod discover_picked_tests;
 #[cfg(test)]
 mod discover_picked_staging_tests;
+mod draft_inventory;
+mod draft_outcome;
 mod earlier_of;
 #[cfg(test)]
 mod earlier_of_tests;
@@ -26,12 +28,13 @@ mod gone_tests;
 mod keep_fatal;
 #[cfg(test)]
 mod keep_fatal_tests;
+mod keep_listing;
 mod kept_listing;
 mod kept_listings;
 #[cfg(test)]
 mod kept_listings_tests;
-mod listing;
 mod listing_attempt;
+mod listing_note;
 mod listing_stop;
 #[cfg(test)]
 mod listing_stop_tests;
@@ -93,7 +96,6 @@ pub use discover_picked::discover_picked;
 pub use failed_inventory::FailedInventory;
 pub use kept_listing::KeptListing;
 pub use kept_listings::kept_listings;
-pub use listing::LISTING;
 pub use matching_inventory::matching_inventory;
 pub use matching_listing::matching_listing;
 pub use met_before_stop::met_before_stop;

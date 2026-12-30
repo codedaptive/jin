@@ -2,9 +2,8 @@
 use crate::declaration_free_code_tests::Blobs;
 use crate::{newest_kept_roles, remember_listing_note, remember_listing_roles};
 use cjin_cases::{FileRole, FileRoles};
-use cjin_discovery::LISTING;
 use cjin_repo::FileStates;
-use cjin_store::History;
+use cjin_store::{History, LISTING_NOTE_KIND};
 use std::path::Path;
 use store_memory::Memory;
 
@@ -24,7 +23,7 @@ fn unreadable_listing_saves_failure_without_roles_and_clean_with_roles() {
         remember_listing_note(&store, &repo, top, &states, "py:a", why, supplied).unwrap();
         let findings = store.findings().unwrap();
         assert_eq!(findings.len(), 2, "{why:?}, {supplied:?}");
-        assert_eq!(findings[1], (LISTING.into(), format!("py:a\tunreadable:none\t{fields}")));
+        assert_eq!(findings[1], (LISTING_NOTE_KIND.into(), format!("py:a\tunreadable:none\t{fields}")));
         assert_eq!(newest_kept_roles(&store, "py:a").unwrap().as_ref(), expected);
         assert_eq!(repo.0.get(), 0);
     }

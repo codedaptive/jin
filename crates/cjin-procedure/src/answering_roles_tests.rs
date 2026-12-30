@@ -2,9 +2,8 @@
 use crate::answering_roles::answering_roles;
 use crate::declaration_free_code_tests::Blobs;
 use cjin_cases::{FileRole, FileRoles, RunnerConfig};
-use cjin_discovery::LISTING;
 use cjin_repo::FileStates;
-use cjin_store::History;
+use cjin_store::{History, LISTING_NOTE_KIND};
 use std::collections::BTreeMap;
 use std::path::Path;
 use store_memory::Memory;
@@ -28,7 +27,7 @@ fn only_configured_roots_with_current_roles_answer() {
         ("other:b", format!("{code}\t\t{field}\t{code}"), BTreeMap::new()),
     ] {
         let store = Memory::default();
-        store.save_feedback(LISTING, &[source.into()], &format!("{source}\t{fields}")).unwrap();
+        store.save_feedback(LISTING_NOTE_KIND, &[source.into()], &format!("{source}\t{fields}")).unwrap();
         let actual = answering_roles(&store, &Blobs::default(), Path::new("/missing-worktree"), &FileStates::default(), &runners);
         assert_eq!(actual, Ok(expected), "{source}, {fields:?}");
     }
@@ -46,9 +45,9 @@ fn newest_non_answering_note_blocks_older_roles() {
         ("unmatched key", format!("rs:b\t{code}\t\t{field}\t{code}\tmissing")),
     ] {
         let store = Memory::default();
-        store.save_feedback(LISTING, &["rs:b".into()], &format!("rs:b\t{code}\t\t{field}\t{code}")).unwrap();
-        store.save_feedback(LISTING, &["rs:b".into(), "newest".into()], &newest).unwrap();
-        assert_eq!(store.findings().unwrap().iter().filter(|(kind, _)| kind == LISTING).count(), 2, "{label}");
+        store.save_feedback(LISTING_NOTE_KIND, &["rs:b".into()], &format!("rs:b\t{code}\t\t{field}\t{code}")).unwrap();
+        store.save_feedback(LISTING_NOTE_KIND, &["rs:b".into(), "newest".into()], &newest).unwrap();
+        assert_eq!(store.findings().unwrap().iter().filter(|(kind, _)| kind == LISTING_NOTE_KIND).count(), 2, "{label}");
         let actual = answering_roles(&store, &Blobs::default(), Path::new("/missing-worktree"), &FileStates::default(), &runners);
         assert_eq!(actual, Ok(BTreeMap::new()), "{label}");
     }

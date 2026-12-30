@@ -1,9 +1,9 @@
 // codechi:test zut
 use crate::kept_failure::kept_failure;
 use cjin_cases::RunnerConfig;
-use cjin_discovery::{kept_listings, LISTING};
+use cjin_discovery::kept_listings;
 use cjin_rows::{Row, WT};
-use cjin_store::{History, Inventories};
+use cjin_store::{History, Inventories, LISTING_NOTE_KIND};
 use store_memory::Memory;
 
 #[test]
@@ -38,7 +38,7 @@ fn any_matching_failure_of_the_runner_answers() {
         let store = Memory::default();
         for (source, key, hash) in failures {
             store.save_failed_inventory(source, key, &[Row::new(WT, "common.py", hash)], &format!("1:{key}")).unwrap();
-            store.save_feedback(LISTING, &[key.into()], &format!("{source}\tprior\tnote\t\t\t{key}")).unwrap();
+            store.save_feedback(LISTING_NOTE_KIND, &[key.into()], &format!("{source}\tprior\tnote\t\t\t{key}")).unwrap();
         }
         let actual = kept_failure(&store, &kept_listings(&store).unwrap(), &|_| "1".into(),
             &runners, "py:a/sub/t", root, &Default::default()).unwrap();

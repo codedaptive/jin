@@ -1,8 +1,7 @@
 // codechi:test zut
 use crate::newest_kept_roles;
 use cjin_cases::{FileRole, FileRoles};
-use cjin_discovery::LISTING;
-use cjin_store::History;
+use cjin_store::{History, LISTING_NOTE_KIND};
 use store_memory::Memory;
 
 #[test]
@@ -19,8 +18,8 @@ fn newest_note_for_source_supplies_roles() {
         ("cargo:a", "code\t\tgarbage\tfree", None),
     ] {
         let store = Memory::default();
-        store.save_feedback(LISTING, &["old".into()], "cargo:a\tcode\t\t{\"a/tests/a.rs\":\"TestFile\"}\tfree").unwrap();
-        store.save_feedback(LISTING, &["new".into()], &format!("{source}\t{fields}")).unwrap();
+        store.save_feedback(LISTING_NOTE_KIND, &["old".into()], "cargo:a\tcode\t\t{\"a/tests/a.rs\":\"TestFile\"}\tfree").unwrap();
+        store.save_feedback(LISTING_NOTE_KIND, &["new".into()], &format!("{source}\t{fields}")).unwrap();
         assert_eq!(newest_kept_roles(&store, "cargo:a").unwrap().as_ref(), expected, "{source}, {fields:?}");
     }
 }

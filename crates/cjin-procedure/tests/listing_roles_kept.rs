@@ -30,7 +30,7 @@ fn save_roles(repo: &Repo) {
     let free_code = declaration_free.code_hash(&["a".into()]);
     let key = repo.store.inventories_of("py:a").unwrap().last().unwrap().key.clone();
     let note = format!("py:a\t{code}\t\t{}\t{free_code}\t{key}", roles.note_field());
-    repo.store.save_feedback(cjin_discovery::LISTING, &["py:a".into()], &note).unwrap();
+    repo.store.save_feedback(cjin_store::LISTING_NOTE_KIND, &["py:a".into()], &note).unwrap();
 }
 
 #[test]
@@ -40,11 +40,11 @@ fn a_later_prove_keeps_listing_roles() {
     result.unwrap_or_else(|e| panic!("{e:?} {}", first.text()));
     save_roles(&repo);
     let before = repo.store.findings().unwrap().into_iter().rev().find(|(kind, message)|
-        kind == cjin_discovery::LISTING && message.starts_with("py:a\t")).unwrap().1;
+        kind == cjin_store::LISTING_NOTE_KIND && message.starts_with("py:a\t")).unwrap().1;
     let before_fields: Vec<_> = before.split('\t').collect();
     assert_eq!(before_fields.len(), 6);
     assert_eq!(before_fields[5], repo.store.inventories_of("py:a").unwrap().last().unwrap().key);
-    repo.store.save_feedback(cjin_discovery::LISTING, &["py:other".into()], "py:other\tmarker\t").unwrap();
+    repo.store.save_feedback(cjin_store::LISTING_NOTE_KIND, &["py:other".into()], "py:other\tmarker\t").unwrap();
     repo.edit("a/src.py", "body02");
     std::fs::write(repo.top().join("a/src.py"), "changed body\n").unwrap();
     let listed_before = repo.listed.lock().unwrap().iter().filter(|source| *source == "py:a").count();
@@ -53,9 +53,9 @@ fn a_later_prove_keeps_listing_roles() {
     assert_eq!(repo.listed.lock().unwrap().iter().filter(|source| *source == "py:a").count(), listed_before);
     let notes = repo.store.findings().unwrap();
     let marker = notes.iter().position(|(kind, message)|
-        kind == cjin_discovery::LISTING && message.starts_with("py:other\t")).unwrap();
+        kind == cjin_store::LISTING_NOTE_KIND && message.starts_with("py:other\t")).unwrap();
     let newest = notes.iter().rposition(|(kind, message)|
-        kind == cjin_discovery::LISTING && message.starts_with("py:a\t")).unwrap();
+        kind == cjin_store::LISTING_NOTE_KIND && message.starts_with("py:a\t")).unwrap();
     assert!(newest > marker);
     let after_fields: Vec<_> = notes[newest].1.split('\t').collect();
     assert_eq!(after_fields.get(1).copied(), Some(FileStates(repo.states.clone()).code_hash(&["a".into()]).as_str()));
@@ -69,10 +69,10 @@ fn a_later_prove_does_not_carry_roles_past_an_unreadable_free_hash() {
     result.unwrap_or_else(|e| panic!("{e:?} {}", first.text()));
     save_roles(&repo);
     let newer = "py:a\tcode\t\t{\"a/test_gone.py\":\"TestFile\"}\tunreadable:1";
-    repo.store.save_feedback(cjin_discovery::LISTING, &["newer-key".into()], newer).unwrap();
+    repo.store.save_feedback(cjin_store::LISTING_NOTE_KIND, &["newer-key".into()], newer).unwrap();
     let notes = repo.store.findings().unwrap();
     let before: Vec<_> = notes.iter().filter(|(kind, message)|
-        kind == cjin_discovery::LISTING && message.starts_with("py:a\t")).collect();
+        kind == cjin_store::LISTING_NOTE_KIND && message.starts_with("py:a\t")).collect();
     assert_eq!(before.len(), 2);
     assert_eq!(before[0].1.split('\t').count(), 6);
     assert_eq!(before[1].1, newer);
@@ -84,7 +84,7 @@ fn a_later_prove_does_not_carry_roles_past_an_unreadable_free_hash() {
     assert_eq!(repo.listed.lock().unwrap().iter().filter(|source| *source == "py:a").count(), listed_before);
     let notes = repo.store.findings().unwrap();
     let newest = notes.iter().rev().find(|(kind, message)|
-        kind == cjin_discovery::LISTING && message.starts_with("py:a\t")).unwrap();
+        kind == cjin_store::LISTING_NOTE_KIND && message.starts_with("py:a\t")).unwrap();
     let fields: Vec<_> = newest.1.split('\t').collect();
     assert_eq!(fields.len(), 6, "{}", newest.1);
     assert_eq!(fields[3], "", "{}", newest.1);
@@ -103,21 +103,21 @@ macro_rules! non_answering_prove_rows {
         save_roles(&repo);
         let notes = repo.store.findings().unwrap();
         let older = &notes.iter().rev().find(|(kind, message)|
-            kind == cjin_discovery::LISTING && message.starts_with("py:a\t")).unwrap().1;
+            kind == cjin_store::LISTING_NOTE_KIND && message.starts_with("py:a\t")).unwrap().1;
         let fields: Vec<_> = older.split('\t').collect();
         let newer = match label {
             "unmatched key" => format!("py:a\t{}\t\t{}\t{}\tmissing-inventory", fields[1], fields[3], fields[4]),
             "partial note" => format!("py:a\t{}", fields[1]),
             _ => unreachable!(),
         };
-        repo.store.save_feedback(cjin_discovery::LISTING, &["newer-key".into()], &newer).unwrap();
+        repo.store.save_feedback(cjin_store::LISTING_NOTE_KIND, &["newer-key".into()], &newer).unwrap();
         repo.edit("a/src.py", "body02");
         std::fs::write(repo.top().join("a/src.py"), "changed body\n").unwrap();
         let (second, result) = repo.prove("rit", None, false, true);
         result.unwrap_or_else(|e| panic!("{label}: {e:?} {}", second.text()));
         let notes = repo.store.findings().unwrap();
         let newest = notes.iter().rev().find(|(kind, message)|
-            kind == cjin_discovery::LISTING && message.starts_with("py:a\t")).unwrap();
+            kind == cjin_store::LISTING_NOTE_KIND && message.starts_with("py:a\t")).unwrap();
         assert_ne!(newest.1, newer, "{label}");
         let fields: Vec<_> = newest.1.split('\t').collect();
         assert_eq!(fields.get(3).copied().unwrap_or(""), "", "{label}: {}", newest.1);
@@ -153,12 +153,12 @@ macro_rules! dropped_listing_rows {
             } else {
                 "py:a\tolder\told reason"
             };
-            repo.store.save_feedback(cjin_discovery::LISTING, &["py:a".into()], older).unwrap();
+            repo.store.save_feedback(cjin_store::LISTING_NOTE_KIND, &["py:a".into()], older).unwrap();
             let (report, _) = repo.prove("zut", Some("a"), false, true);
             assert!(repo.listed.lock().unwrap().iter().any(|source| source == "py:a"), "{}", report.text());
             let notes = repo.store.findings().unwrap();
             let newest = &notes.iter().rev().find(|(kind, note)|
-                kind == cjin_discovery::LISTING && note.starts_with("py:a\t")).unwrap().1;
+                kind == cjin_store::LISTING_NOTE_KIND && note.starts_with("py:a\t")).unwrap().1;
             if let Some(why) = $why {
                 let fields: Vec<_> = newest.split('\t').collect();
                 assert_eq!(fields.len(), 3, "{newest:?}");
