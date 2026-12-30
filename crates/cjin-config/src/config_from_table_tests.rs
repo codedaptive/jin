@@ -13,11 +13,11 @@ macro_rules! old_config_rows {
                 assert_eq!(ToolFault::from_text(&error).unwrap().reason, "old-config");
                 let cause = ToolFault::cause(&error).unwrap();
                 let after_move = cause.split_once($move).expect(&cause).1;
-                let after_init = after_move.split_once("cjin init").expect(&cause).1;
-                let before_zones = after_init.split_once("zones").expect(&cause);
-                assert!(before_zones.0.contains("runner"), "{cause}");
-                assert!(before_zones.0.contains("carry") || before_zones.0.contains("copy"), "{cause}");
-                assert!(before_zones.1.contains("cjin init --undeclared"), "{cause}");
+                let init = after_move.find("cjin init").expect(&cause);
+                let zones = after_move.find("carry your zones").expect(&cause);
+                assert!(init < zones, "{cause}");
+                assert!(after_move[init..zones].contains("[[runner]]"), "{cause}");
+                assert!(after_move[zones..].contains("cjin init --undeclared"), "{cause}");
                 for token in ["levels = [\"zut\", \"zit\", \"rit\"]", "[[runner]]", "name = \"rs\"", "kind = \"cargo\"", "roots = [\"catalog\", \"loans\"]"] {
                     assert!(cause.contains(token), "{cause}");
                 }

@@ -51,14 +51,12 @@ fn old_config(name: &Path) -> String {
     let cause = format!(
         "{name} is in Jin 1's form ([[check]] tables); Jin 2.0 reads [[runner]] tables instead. To move it over:\n\
          1. Keep the old file aside, where Jin 2.0 never reads it: git mv {name} {aside}\n\
-         2. Run cjin init: when it detects test runners at the repository top, it creates the new configuration with \
-         a [[runner]] table for each.\n\
+         2. Run cjin init to get the [[runner]] tables it detects at the repository top.\n\
          3. Then carry your zones over, starting from the drafts cjin init writes, and finish them as it says.\n\
          4. Run cjin init --undeclared: it prints the declaration line each test file needs.\n\
-         Only if cjin init detects no runner, in which case it creates no file: write the new configuration yourself, \
-         with the level words, lowest first, and one [[runner]] per test runner, then run cjin init again before you \
-         continue with your zones in step 3. Give each runner a unique name (one word without ':'), a kind (cargo, pytest or swift) \
-         and roots (the folders it lists tests in, relative to the repository top). For example:\n{LEVELS_LINE}\n\n\
+         For illustration only: the level words, lowest first, and a [[runner]] table, where name is unique (one word \
+         without ':'), kind is cargo, pytest or swift, and roots are the folders it lists tests in, relative to the \
+         repository top.\n{LEVELS_LINE}\n\n\
          [[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"catalog\", \"loans\"]"
     );
     ToolFault::new("old-config", format!("git mv {name} {aside}, then cjin init, then carry your zones over"))
