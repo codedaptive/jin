@@ -14,11 +14,38 @@ mod outputs;
 fn report() -> Traced {
     Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }
 }
+
+#[test]
+fn settle_wait_is_not_charged_to_run_or_file_time() {
+    let tmp = tempfile::tempdir().unwrap();
+    let called = std::sync::atomic::AtomicBool::new(false);
+    let mut trace = report();
+    trace.wall = std::time::Duration::from_millis(37);
+    let (run, _) = run_with_events(tmp.path(), trace, &[], &|_| {
+        called.store(true, std::sync::atomic::Ordering::Relaxed);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        WatchedChanges::default()
+    }, |_, _| {}).unwrap();
+    assert!(called.load(std::sync::atomic::Ordering::Relaxed));
+    assert_eq!(run.outcome, "pass");
+    assert_eq!(run.duration_ms, Some(37));
+    assert_eq!(run.file_duration_ms, None);
+}
+
 fn run(
     top: &Path,
     trace: Traced,
     tracked: &[&str],
     events: WatchedChanges,
+    prepare: impl FnOnce(&Evaluator, &mut Command),
+) -> Result<(TestRun, Vec<String>), RunError> {
+    run_with_events(top, trace, tracked, &|_| events.clone(), prepare)
+}
+fn run_with_events(
+    top: &Path,
+    trace: Traced,
+    tracked: &[&str],
+    events: &(dyn Fn(std::time::SystemTime) -> WatchedChanges + Sync),
     prepare: impl FnOnce(&Evaluator, &mut Command),
 ) -> Result<(TestRun, Vec<String>), RunError> {
     let evaluator = Evaluator::new(top).set_up().unwrap();
@@ -29,7 +56,7 @@ fn run(
         evaluator: &evaluator,
         state: top,
         tools: None,
-        events: Some(&|_| events.clone()),
+        events: Some(events),
         tracked: &tracked.iter().map(|s| s.to_string()).collect(),
         permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
