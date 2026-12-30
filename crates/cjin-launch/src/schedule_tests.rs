@@ -478,10 +478,10 @@ fn schedule_launches_no_picked_unit_after_the_gate_shut() {
 }
 
 #[test]
-fn schedule_gives_the_first_launch_to_the_head_of_to_run_whatever_it_needs() {
-    for (seconds, jobs, ending) in [
-        (vec![100, 1], 1, None),
-        (vec![100, 1, 200], 1, Some(StopKind::PassedOver)),
+fn schedule_passes_over_the_head_when_a_later_file_fits() {
+    for (seconds, jobs) in [
+        (vec![100, 1], 1),
+        (vec![100, 1, 200], 1),
     ] {
         let cases: Vec<_> = (0..seconds.len()).map(|i| case(&format!("p:{i}"))).collect();
         let units: Vec<_> = cases.iter().map(|case| vec![case]).collect();
@@ -499,15 +499,15 @@ fn schedule_gives_the_first_launch_to_the_head_of_to_run_whatever_it_needs() {
         }, |_, _| {}, 0, |_, _, _| true);
         let mut launched = launched.into_inner().unwrap();
         launched.sort();
-        assert_eq!(launched, ["p:0", "p:1"], "seconds={seconds:?} jobs={jobs}");
-        assert_eq!(permit.count(), 2, "seconds={seconds:?} jobs={jobs}");
-        assert_eq!(budget.spent.load(SeqCst), 2, "seconds={seconds:?} jobs={jobs}");
-        assert_eq!(stop, ending, "seconds={seconds:?} jobs={jobs}");
+        assert_eq!(launched, ["p:1"], "seconds={seconds:?} jobs={jobs}");
+        assert_eq!(permit.count(), 1, "seconds={seconds:?} jobs={jobs}");
+        assert_eq!(budget.spent.load(SeqCst), 1, "seconds={seconds:?} jobs={jobs}");
+        assert_eq!(stop, Some(StopKind::PassedOver), "seconds={seconds:?} jobs={jobs}");
     }
 }
 
 #[test]
-fn schedule_moves_the_first_launch_to_the_next_file_in_to_run_after_a_failed_build() {
+fn schedule_passes_over_the_next_file_after_a_failed_build_when_a_later_file_fits() {
     for (jobs, exclusive) in [(1, vec![]), (2, vec!["p:0", "p:1"])] {
         let cases: Vec<_> = (0..3).map(|i| case(&format!("p:{i}"))).collect();
         let units: Vec<_> = cases.iter().map(|case| vec![case]).collect();
@@ -529,14 +529,14 @@ fn schedule_moves_the_first_launch_to_the_next_file_in_to_run_after_a_failed_bui
             launched.lock().unwrap().push(unit[0].id.clone());
             Ok(vec![pass()])
         }, |_, _| {}, 0, |index, attempts, _| { published.push((index, attempts)); true });
-        assert_eq!(stop, None, "jobs={jobs} exclusive={exclusive:?}");
+        assert_eq!(stop, Some(StopKind::PassedOver), "jobs={jobs} exclusive={exclusive:?}");
         published.sort_unstable_by_key(|(index, _)| *index);
-        assert_eq!(launched.into_inner().unwrap(), ["p:1", "p:2"], "jobs={jobs} exclusive={exclusive:?}");
+        assert_eq!(launched.into_inner().unwrap(), ["p:2"], "jobs={jobs} exclusive={exclusive:?}");
         assert!(matches!(&published[0].1[0].1, Some(Err(RunError { ending: Ending::Pending { fault: Some(_), .. }, .. }))), "jobs={jobs}");
-        assert!(matches!(&published[1].1[0].1, Some(Ok(_))), "jobs={jobs}");
+        assert!(published[1].1[0].1.is_none(), "jobs={jobs}");
         assert!(matches!(&published[2].1[0].1, Some(Ok(_))), "jobs={jobs}");
-        assert_eq!(permit.count(), 2, "jobs={jobs}");
-        assert_eq!(budget.spent.load(SeqCst), 2, "jobs={jobs}");
+        assert_eq!(permit.count(), 1, "jobs={jobs}");
+        assert_eq!(budget.spent.load(SeqCst), 1, "jobs={jobs}");
     }
 }
 

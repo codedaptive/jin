@@ -30,17 +30,18 @@ pub(super) fn schedule(
     mut publish: impl FnMut(usize, Vec<(usize, Option<Attempt>)>, Option<MetFault>) -> bool,
 ) -> Option<StopKind> {
     let alone = |job: &Job| jobs <= 1 || job.iter().any(|case| exclusive.contains(&case.id));
-    let name_head = |resolved: &[bool]| {
-        if let Some(at) = (0..units.len()).find(|&at| !resolved[at] && !failed_root(&units[at])) {
-            permit.head(&units[at]);
-        }
-    };
     let resolved = Mutex::new(vec![false; units.len()]);
-    name_head(&resolved.lock().unwrap_or_else(PoisonError::into_inner));
-    let resolve = |at: usize| {
-        let mut resolved = resolved.lock().unwrap_or_else(PoisonError::into_inner);
-        resolved[at] = true;
-        name_head(&resolved);
+    let resolve = |at: usize| resolved.lock().unwrap_or_else(PoisonError::into_inner)[at] = true;
+    let head_fits = |unit: &[&TestCase]| {
+        if permit.first_granted().is_some() { return false; }
+        let resolved = resolved.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut waiting = units.iter().zip(resolved.iter()).filter(|&(job, &done)| !done && !failed_root(job));
+        let Some((head, _)) = waiting.next() else { return false };
+        if !unit.first().is_some_and(|case| head.contains(case)) || waiting.any(|(later, _)| permit.fits(later)) {
+            return false;
+        }
+        permit.head(head);
+        permit.fits(unit)
     };
     let mut offset = 0;
     for group in units.chunk_by(|a, b| alone(a) == alone(b)) {
@@ -71,7 +72,7 @@ pub(super) fn schedule(
         let gate = || launching() && permit.checks_passed();
         let fits = |unit: &[&TestCase]| {
             if failed_root(unit) { return false; }
-            let fit = refusal().is_none() && permit.fits(unit);
+            let fit = refusal().is_none() && (permit.fits(unit) || head_fits(unit));
             match refusal() {
                 Some(GateNo::End(kind)) => met.record(kind, None),
                 Some(GateNo::Store) => {}
