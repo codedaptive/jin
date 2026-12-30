@@ -85,7 +85,31 @@ missing (rule 9.9). [r1, r63, Bob]
 2.7 A test belongs to the zone its file sits in, at the level it declares. A test of a level above the zones belongs
 to the repository node, and may live outside every zone. [r4, r44]
 
-2.8 `jin.toml` sits at the repository root. It holds:
+2.8 Jin's settings file sits at the repository's top folder, in one of two places: `.code-chi/jin.toml`, the Code
+Chi place, or `jin.toml`, the place from before 2.1. Where this spec says `jin.toml`, it means that file, in whichever
+place it is.
+- **Only at the top.** Jin looks only at those two paths under the top folder. A `jin.toml` or `.code-chi/jin.toml`
+  in any folder below the top, or in a folder above it, is no settings file: it is a file of the repository like any
+  other. Jin never searches for one.
+- **One file.** When both places hold a file, the call ends as `bad-config`, naming both, and Jin picks neither. The
+  slower path is to keep one. When neither holds a file, the call is one without a `jin.toml`, as before.
+- **Paths are the top folder's.** Every path the file names (zone paths, runner roots, `per_case` files) is relative
+  to the repository's top folder in either place, never to the folder that holds the file. A file moved from one
+  place to the other means the same.
+- **The settings digest** (rule 4.8) covers the settings, never the place. A file moved from one place to the other,
+  with the same settings, leaves every receipt answering.
+- **Jin never changes it by reading it.** Reading never moves, copies, rewrites, reformats or creates the file. Only
+  `init` writes it (rule 9.9), and only by adding what is missing. Moving it to the Code Chi place is the
+  repository's own explicit step, such as `git mv jin.toml .code-chi/jin.toml`. Jin never does it, and never
+  overwrites a settings file that is there.
+- **Its defaults and checks are Jin's own,** in either place: this table, `bad-config` and `old-config` (rule 2.9).
+  The line naming what to fix names the file by its path under the top folder, such as
+  `.code-chi/jin.toml: [limits] test: "5 min" is not a time such as "5m"`. A path in either place that Jin cannot read
+  as rule 4.25 says is `bad-config`. An absent one is not there, including where `.code-chi` is not a folder.
+- **Only Jin's file.** Jin reads no other file under `.code-chi/` and changes none. Other tools' settings there,
+  `Cargo.toml`, third-party manifests and a team's manifests are never Jin's settings.
+
+It holds:
 
 | Key | What it holds |
 | --- | --- |
@@ -1506,7 +1530,9 @@ read, as rule 9.5 says. [r38, answer]
 cjin init [--undeclared]
 ```
 
-9.9 `init` drafts the zone map and tells the reader how to finish it. With no `jin.toml`, it creates one holding
+9.9 `init` drafts the zone map and tells the reader how to finish it. With no `jin.toml` in either place (rule 2.8),
+it creates `.code-chi/jin.toml`, making the `.code-chi` folder when there is none, never `jin.toml` at the top. With
+one, it adds to it where it is. The file it creates holds
 the `levels` line and the `[[runner]]` tables it can detect at the repository root: a Cargo workspace or package
 (`Cargo.toml`), a Python project (`pyproject.toml`, `setup.py`, `setup.cfg`, `pytest.ini` or `tox.ini`) and a Swift
 package (`Package.swift`), one table for each it finds. It never changes runner tables that exist. With no `levels`,
