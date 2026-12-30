@@ -23,8 +23,7 @@ fn remember_ends_on_a_failed_read_only_when_a_listing_is_kept() {
             let mut refused = cjin_discovery::Refused::default();
             if kept { refused.visited.push("python:.".into()); }
             let sql = crate::context::unresolved_tests::watch_calls(&ctx);
-            let events = |_| cjin_rows::WatchedChanges::default();
-            let runners = crate::runners::Runners::for_listing(&ctx, &events, &NoTing);
+            let runners = crate::runners::Runners::for_listing(&ctx, &NoTing);
             let (states, head) = match read {
                 "states" => (Err(RunFault::Failed("4:states".into())), Ok(Some(commit))),
                 _ => (Ok(cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap()), Err(RunFault::Failed("4:head".into()))),
@@ -79,9 +78,8 @@ fn remember_skips_the_prune_after_a_stop_the_listing_met() {
                 visited: vec!["python:.".into(), "python:b".into()], stopped, ..Default::default()
             };
             let sql = crate::context::unresolved_tests::watch_calls(&ctx);
-            let events = |_| cjin_rows::WatchedChanges::default();
             let runners = RecordingRunners {
-                listing: crate::runners::Runners::for_listing(&ctx, &events, &NoTing),
+                listing: crate::runners::Runners::for_listing(&ctx, &NoTing),
                 checked_versions: AtomicBool::new(false),
             };
             let states = cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap();
@@ -112,8 +110,7 @@ fn remember_starts_the_call_with_the_head_it_is_given() {
             });
             let refused = cjin_discovery::Refused { visited: ["python:.".into()].into(), ..Default::default() };
             let sql = crate::context::unresolved_tests::watch_calls(&ctx);
-            let events = |_| cjin_rows::WatchedChanges::default();
-            let runners = crate::runners::Runners::for_listing(&ctx, &events, &NoTing);
+            let runners = crate::runners::Runners::for_listing(&ctx, &NoTing);
             use cjin_repo::Repository as _;
             let states = cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap();
             let repo_head = cjin_repo_git::Git.head(&ctx.repo.top).unwrap();
@@ -169,8 +166,7 @@ fn remember_stores_the_failed_inventories_of_kept_sources() {
             }
             let call = crate::store_call::StoreCall::new();
             drop(crate::store_opened::store_opened(&ctx, ccsrv_db::OpenMode::Write, &call).unwrap());
-            let events = |_| cjin_rows::WatchedChanges::default();
-            let runners = crate::runners::Runners::for_listing(&ctx, &events, &NoTing);
+            let runners = crate::runners::Runners::for_listing(&ctx, &NoTing);
             let states = cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap();
             let result = super::remember(
                 &ctx, &refused, &call, &runners,

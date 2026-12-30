@@ -64,7 +64,6 @@ fn forget_in(
 ) -> Result<(Option<usize>, Option<RunFault>), RunFault> {
     let started = Instant::now();
     let clock = move || started.elapsed();
-    let events = |_| cjin_rows::WatchedChanges::default();
     let call = StoreCall::new();
     let owned = [test.to_string()];
     with_store(&ctx, OpenMode::Write, &call, &mut |db| {
@@ -73,7 +72,7 @@ fn forget_in(
             let named = &owned[..];
             let regs = db.registrations_of(named)?;
             let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), RunFault>| {
-                with_joined_runners(&ctx, db, &call, &events, None, &clock, false, None, crate::look_permit::look_permit(), |runners, _| body(runners))
+                with_joined_runners(&ctx, db, &call, None, None, &clock, false, None, crate::look_permit::look_permit(), |runners, _| body(runners))
             };
             let mut holding = HashSet::new();
             if regs.by_test.contains_key(test) {

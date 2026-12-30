@@ -82,9 +82,6 @@ fn prove_in(
     if let Some(kept) = kept { let _ = crate::SAVE_STATE.set(kept); }
     ended
 }
-fn events_since(changes: Option<&cjin_evaluator::watch::Changes>, started: std::time::SystemTime) -> cjin_rows::WatchedChanges {
-    changes.map_or_else(cjin_rows::WatchedChanges::default, |changes| changes.since(started))
-}
 fn prove_with(
     args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, String, DefaultBase),
     report: &mut Report, ctx: &Context, db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved, kept: &mut Option<bool>,
@@ -101,12 +98,13 @@ fn prove_with(
         mode @ (WatchMode::Files | WatchMode::Directories) => return Err(tool_fault("cannot-watch", "the same command once Jin supports the requested watch mode",
             &format!("cannot watch {} in {} mode: this Jin does not yet support that mode.", ctx.repo.top.display(), if mode == WatchMode::Files { "files" } else { "directories" })).into()),
     };
-    let events = |started| events_since(watching.as_ref().map(|(_, changes)| changes), started);
+    let legacy = watching.as_ref().map(|(_, changes)| legacy_watcher::LegacyWatcher { changes });
+    let events = legacy.as_ref().map(|watcher| watcher as &dyn cjin_rows::Watcher);
     let ting = CliTing::from_env(&ctx.repo.top).with_deadline(args.within.map(|within| bound.started + within));
     let (clock, checks_passed) = (move || bound.started.elapsed(), AtomicBool::new(false));
     let guard = crate::checks_guard::ChecksGuard(&checks_passed);
     let permit = Allowance::new(bound, &guard);
-    with_joined_runners(ctx, db, call, &events, Some(&ting), &clock, args.plan, Some(commit.clone()), &permit, |runners, bounded| {
+    with_joined_runners(ctx, db, call, events, Some(&ting), &clock, args.plan, Some(commit.clone()), &permit, |runners, bounded| {
         let world = World {
             top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners,
             rows: &ctx.evaluator, platform: &cjin_evaluator::platform(), permit: &permit, checks_passed: &checks_passed,
@@ -145,6 +143,7 @@ fn prove_with(
         super::proof_pruned::proof_pruned(prune(report), report, bound, proved, *kept)
     })
 }
+#[path = "legacy_watcher.rs"] mod legacy_watcher;
 #[cfg(test)] #[path = "bound_cut_tests.rs"] mod bound_cut_tests;
 #[cfg(test)] #[path = "prove_tests.rs"] mod tests;
 #[cfg(test)] #[path = "prove_head_tests.rs"] mod prove_head_tests;

@@ -5,14 +5,14 @@ use crate::store_call::StoreCall;
 use ccsrv_db::OpenMode;
 use cjin_procedure::BoundedRows;
 use cjin_store::Store;
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn with_joined_runners<T>(
     ctx: &Context,
     db: &(dyn Store + Sync),
     call: &StoreCall,
-    events: &(dyn Fn(SystemTime) -> cjin_rows::WatchedChanges + Sync),
+    events: Option<&dyn cjin_rows::Watcher>,
     ting: Option<&(dyn cjin_ting::Ting + Sync)>,
     clock: &(dyn Fn() -> Duration + Sync),
     plan: bool,

@@ -93,8 +93,7 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
             return Ok((Vec::new(), 0));
         }
         let reads = MissingReads::new(db, call, OpenMode::ReadOnly);
-        let events = |_| cjin_rows::WatchedChanges::default();
-        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, None, true, crate::look_permit::look_permit());
+        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, None, None, true, crate::look_permit::look_permit());
         let (known, left_out) = placements(db, &config.runners, &runners, stored.iter().map(|(_, test, _)| test.as_str()))?;
         if known.is_empty() {
             return Ok((Vec::new(), left_out));

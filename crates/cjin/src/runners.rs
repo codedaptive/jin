@@ -21,7 +21,7 @@ impl<'a> Runners<'a> {
         ctx: &'a Context,
         rows: &'a (dyn cjin_rows::RowSource + Sync),
         reads: &'a MissingReads<'a>,
-        events: &'a (dyn Fn(std::time::SystemTime) -> cjin_rows::WatchedChanges + Sync),
+        events: Option<&'a dyn cjin_rows::Watcher>,
         ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
         plan: bool,
         permit: &'a dyn Permit,
@@ -44,9 +44,8 @@ impl<'a> Runners<'a> {
         }
     }
 
-    pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> cjin_rows::WatchedChanges + Sync),
-        ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
-        let execution = execution(ctx, &ctx.evaluator, events, crate::look_permit::look_permit());
+    pub(crate) fn for_listing(ctx: &'a Context, ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
+        let execution = execution(ctx, &ctx.evaluator, None, crate::look_permit::look_permit());
         let cargo = Cargo::new(execution).listing_only().with_ting(ting).with_left_out(&ctx.left_out);
         Self {
             cargo: FailedFirst::new(cargo, ctx.failed.clone()),
@@ -60,7 +59,7 @@ impl<'a> Runners<'a> {
 fn execution<'a>(
     ctx: &'a Context,
     rows: &'a (dyn cjin_rows::RowSource + Sync),
-    events: &'a (dyn Fn(std::time::SystemTime) -> cjin_rows::WatchedChanges + Sync),
+    events: Option<&'a dyn cjin_rows::Watcher>,
     permit: &'a dyn Permit,
 ) -> cjin_execution::Execution<'a> {
     cjin_execution::Execution {
@@ -70,7 +69,7 @@ fn execution<'a>(
         state: ctx.state.as_deref().unwrap_or(&ctx.state_folder),
         tools: ctx.tools.as_deref(),
         tracer: &cjin_tracer_procio::Procio,
-        events: Some(events),
+        events,
         permit,
     }
 }

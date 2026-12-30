@@ -42,8 +42,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     let head = cjin_repo_git::Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
     let call = StoreCall::new();
     let store = store_memory::Memory::default().with_deadline(call.deadline());
-    let events = |_| cjin_rows::WatchedChanges::default();
-    let runners = crate::runners::Runners::for_listing(&ctx, &events, ting);
+    let runners = crate::runners::Runners::for_listing(&ctx, ting);
     let current = |row: &cjin_rows::Row| cjin_rows::RowSource::current(&ctx.evaluator, row);
     let found = cjin_discovery::discover_picked(
         &ctx.config.runners, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, &store, &|_| false,

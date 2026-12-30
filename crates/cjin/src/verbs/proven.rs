@@ -72,11 +72,10 @@ fn proven_with(
 ) -> Result<(), RunFault> {
     *report = Report::default();
     let reads = MissingReads::new(store, call, OpenMode::ReadOnly);
-    let events = |_| cjin_rows::WatchedChanges::default();
     let ting = CliTing::from_env(&ctx.repo.top);
     let checks_passed = AtomicBool::new(false);
     let permit = crate::look_permit::look_permit();
-    let runners = crate::runners::Runners::new(ctx, &ctx.evaluator, &reads, &events, Some(&ting), true, permit);
+    let runners = crate::runners::Runners::new(ctx, &ctx.evaluator, &reads, None, Some(&ting), true, permit);
     let platform = cjin_evaluator::platform();
     let say = |line: &str| {
         call.heard(line);
