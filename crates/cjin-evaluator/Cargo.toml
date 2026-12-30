@@ -13,6 +13,9 @@ notify = { version = "6", default-features = false, features = ["macos_fsevent"]
 plain-path = { path = "../plain-path" }
 read-regular = { path = "../read-regular" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+kqueue = "1.2.1"
+
 [dev-dependencies]
 procio = { path = "../procio" }
 repo-fake = { path = "../repo-fake" }

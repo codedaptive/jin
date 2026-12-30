@@ -1,11 +1,17 @@
 // codechi:test zut
 use super::{decide, settle_deadline};
 use crate::apply_watch_decision::apply_watch_decision;
+use crate::queued_receipt::QueuedReceipt;
 use crate::watch_decision::WatchDecision;
-use cjin_cases::{TestCase, TestKind};
+use crate::watch_work::WatchWork;
+use cjin_cases::{TestCase, TestKind, ToolFault};
+use cjin_discovery::MissingStore;
 use cjin_report::{Ran, Report};
 use cjin_rows::{CannotWatch, Row, RunEvidence, RunWatchReports, WatchJudge, WatchJudgment, WatchMode, WatchReport, Watcher};
+use cjin_runner::RunFault;
+use cjin_store::{Receipt, RunSettlement, StagedRun, UnsettledListing, UnsettledRun};
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 fn run(start: Instant, test: &str, stage: &str) -> Ran {
@@ -117,4 +123,91 @@ fn an_overflowing_window_fails_before_draining_or_publishing() {
     assert!(report.ran[0].result_id.is_empty());
     assert!(report.ran[0].staged_run.is_none());
     assert_eq!(report.receipt_written, Some(false));
+}
+
+struct Refusal;
+
+impl Watcher for Refusal {
+    fn mode(&self) -> WatchMode { WatchMode::Directories }
+    fn start(&self, _: &[PathBuf]) -> Result<(), CannotWatch> { unreachable!() }
+    fn reports_for_run(&self, _: SystemTime, _: Instant) -> RunWatchReports { unreachable!() }
+    fn drain_until(&self, deadline: Instant) -> Vec<WatchReport> {
+        vec![
+            WatchReport::Lost { since: deadline, received: deadline },
+            WatchReport::CannotWatch { received: deadline, folder: "/repo/new".into(), cause: "Permission denied (os error 13)".into() },
+        ]
+    }
+}
+
+impl WatchJudge for Refusal {
+    fn judge(&self, _: (SystemTime, Instant), _: &[Row], _: &RunEvidence, _: &[WatchReport]) -> WatchJudgment {
+        panic!("a refused watch must end the call before judging any run")
+    }
+}
+
+#[derive(Default)]
+struct Withdrawals(Mutex<Vec<String>>);
+
+impl RunSettlement for Withdrawals {
+    fn save_runs_unsettled(&self, _: UnsettledRun<'_>) -> Result<StagedRun, String> { unreachable!() }
+    fn save_listing_unsettled(&self, _: UnsettledListing<'_>) -> Result<String, String> { unreachable!() }
+    fn settle_call(&self) -> Result<(), String> { panic!("a refused watch must not settle") }
+    fn withdraw_run(&self, id: &str) -> Result<(), String> {
+        self.0.lock().unwrap().push(format!("run:{id}"));
+        Ok(())
+    }
+    fn withdraw_listing(&self, id: &str) -> Result<(), String> {
+        self.0.lock().unwrap().push(format!("listing:{id}"));
+        Ok(())
+    }
+}
+
+#[test]
+fn refused_watch_withdraws_the_whole_call_without_releasing_receipts() {
+    let start = Instant::now();
+    let mut unstaged = run(start, "unstaged", "unused");
+    unstaged.staged_run = None;
+    let listings = [("l1".into(), "py:a".into()), ("l2".into(), "py:b".into())];
+    for (name, ran, end, staged, expected) in [
+        ("groups and listings", vec![run(start, "a", "r1"), run(start, "b", "r2"), run(start, "c", "r1")],
+            Some(start), &listings[..], vec!["run:r1", "run:r2", "listing:l1", "listing:l2"]),
+        ("only listings", vec![], Some(start), &listings[..], vec!["listing:l1", "listing:l2"]),
+        ("unstaged run", vec![unstaged], None, &[][..], vec![]),
+        ("unstaged listing", vec![], Some(start), &[][..], vec![]),
+    ] {
+        let store = store_memory::Memory::default();
+        let withdrawals = Withdrawals::default();
+        let missing = MissingStore::new(&store).with_settlement(&withdrawals);
+        let mut report = Report { ran, receipt_to_write: true, ..Report::default() };
+        let mut work = WatchWork::default();
+        work.receipts.push(QueuedReceipt {
+            receipt: Receipt {
+                node: "repo".into(), level: "zut".into(), code: "tree".into(), files: Default::default(),
+                outside: Default::default(), tests: vec![], children: vec![], complete: true,
+            },
+            kept: vec![], previous: None, runs: 0..report.ran.len(), left_out: 0, left_files: 0,
+        });
+        let Err(RunFault::Failed(error)) = work.settle_window((&Refusal, Duration::ZERO), &missing, &mut report, end, staged)
+            else { panic!("{name}: expected cannot-watch") };
+        assert_eq!(ToolFault::from_text(&error).unwrap().reason, "cannot-watch", "{name}");
+        let cause = ToolFault::cause(&error).unwrap();
+        assert!(cause.contains("/repo/new"), "{name}");
+        assert!(cause.contains("Permission denied (os error 13)"), "{name}");
+        assert_eq!(report.faults[0].reason, "cannot-watch", "{name}");
+        assert_eq!(*withdrawals.0.lock().unwrap(), expected, "{name}");
+        assert!(report.ran.iter().all(|r| r.staged_run.is_none()), "{name}");
+        for r in &report.ran {
+            assert_eq!(r.result_id, if r.case.id == "unstaged" { "result-unstaged" } else { "" }, "{name}");
+        }
+        assert!(work.receipts.is_empty() && report.receipts.is_empty(), "{name}");
+        assert_eq!(report.receipt_written, Some(false), "{name}");
+        assert!(!report.receipt_to_write, "{name}");
+        assert!(report.unkept_line.is_none() && report.findings.is_empty() && !report.told, "{name}");
+    }
+}
+
+#[test]
+fn no_runs_or_listings_skip_the_watch_window() {
+    let mut report = Report::default();
+    assert!(decide(&LossJudge, Duration::MAX, &mut report, None, false).is_ok());
 }

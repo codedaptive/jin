@@ -11,5 +11,6 @@ pub enum WatchReport {
         folder: PathBuf,
         names: Result<BTreeSet<String>, String>,
     },
+    CannotWatch { received: Instant, folder: PathBuf, cause: String },
     Lost { since: Instant, received: Instant },
 }

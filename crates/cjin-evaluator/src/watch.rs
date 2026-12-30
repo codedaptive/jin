@@ -10,9 +10,9 @@ mod judge_watch_reports_tests;
 #[cfg(test)]
 #[path = "watch_names_changed_tests.rs"]
 mod watch_names_changed_tests;
-#[path = "cannot_watch_fault.rs"]
-mod cannot_watch_fault;
-pub use cannot_watch_fault::cannot_watch_fault;
+#[path = "directories_watch_source.rs"]
+mod directories_watch_source;
+pub use directories_watch_source::DirectoriesWatchSource;
 #[path = "files_watch_queue.rs"]
 mod files_watch_queue;
 #[path = "files_watch_signals.rs"]

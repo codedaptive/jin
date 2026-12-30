@@ -1,5 +1,4 @@
-use super::cannot_watch_fault;
-use cjin_cases::ToolFault;
+use crate::{cannot_watch_fault, ToolFault};
 use cjin_rows::CannotWatch;
 use std::path::PathBuf;
 

@@ -7,6 +7,10 @@ mod bound_message;
 #[cfg(test)]
 mod bound_message_tests;
 pub use self::{and_more::and_more, bound_message::bound_message};
+mod cannot_watch_fault;
+#[cfg(test)]
+mod cannot_watch_fault_tests;
+pub use cannot_watch_fault::cannot_watch_fault;
 mod fault_and_cause;
 #[cfg(test)]
 mod fault_and_cause_tests;

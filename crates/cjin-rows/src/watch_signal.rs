@@ -10,5 +10,6 @@ pub enum WatchSignal {
         folder: PathBuf,
         names: Result<BTreeSet<String>, String>,
     },
+    Refused { folder: PathBuf, cause: String },
     Lost { since: Instant },
 }

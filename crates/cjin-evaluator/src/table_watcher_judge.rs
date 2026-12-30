@@ -74,7 +74,7 @@ fn report_path(report: &WatchReport) -> Option<&Path> {
     match report {
         WatchReport::Named { path, .. } | WatchReport::Written { path, .. } => Some(path),
         WatchReport::Folder { folder, .. } => Some(folder),
-        WatchReport::Lost { .. } => None,
+        WatchReport::CannotWatch { .. } | WatchReport::Lost { .. } => None,
     }
 }
 
@@ -89,7 +89,7 @@ fn normalized_report<'a>(inputs: &JudgeInputs<'_>, raw: &'a WatchReport) -> Opti
         match report.to_mut() {
             WatchReport::Named { path, .. } | WatchReport::Written { path, .. } => *path = name,
             WatchReport::Folder { folder, .. } => *folder = name,
-            WatchReport::Lost { .. } => {}
+            WatchReport::CannotWatch { .. } | WatchReport::Lost { .. } => {}
         }
     }
     Some(report)

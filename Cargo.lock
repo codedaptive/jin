@@ -311,6 +311,7 @@ dependencies = [
  "cjin-repo",
  "cjin-rows",
  "cjin-tree",
+ "kqueue",
  "notify",
  "plain-path",
  "procio",

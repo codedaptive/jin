@@ -1,5 +1,5 @@
-use cjin_cases::ToolFault;
-use cjin_evaluator::watch::{cannot_watch_fault, FilesWatchSource, SystemWatchClock, TableWatcher};
+use cjin_cases::{cannot_watch_fault, ToolFault};
+use cjin_evaluator::watch::{FilesWatchSource, SystemWatchClock, TableWatcher};
 use cjin_rows::{CannotWatch, WatchMode, WatchReport, Watcher};
 use std::path::Path;
 use std::time::{Duration, Instant};

@@ -167,6 +167,19 @@ fn drain_until_preserves_folder_snapshots_and_loss_times() {
 }
 
 #[test]
+fn drain_until_keeps_the_refused_folder_and_receipt_time() {
+    let received = Instant::now();
+    let clock = Clock(Mutex::new(received));
+    let events = source(&clock, vec![WatchEvent {
+        received, signal: WatchSignal::Refused { folder: "/repo/new".into(), cause: "Too many open files (os error 24)".into() },
+    }]);
+    let watcher = TableWatcher::new(WatchMode::Directories, &events, &clock);
+    assert_eq!(watcher.drain_until(at(received, 5)), vec![
+        WatchReport::CannotWatch { received, folder: "/repo/new".into(), cause: "Too many open files (os error 24)".into() },
+    ]);
+}
+
+#[test]
 fn start_propagates_the_requested_mode_roots_and_refusal() {
     let clock = Clock(Mutex::new(Instant::now()));
     let folder = PathBuf::from("/repo/outside");
