@@ -2950,8 +2950,9 @@ no change to any run, even where the temp folder lies inside the repository.
 A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says of them holds only with one.
 - **Which calls watch.** Jin resolves the table once per call: its `mode` and `settle_ms`, and for `prove` any `mode`
   or `settle_ms` that `[watch.prove]` sets in their place, so `prove` can watch, or not, apart from the rest. `scope`
-  says which calls the table's own mode serves: `"prove"` only `prove`, `"all"` every call asked to run tests. A call
-  outside the scope, a call asked to run no test, and the mode `"off"` watch nothing and wait for nothing, as by
+  says which calls the table's own mode serves: `"prove"` only `prove`, `"all"` every call asked to run tests. Only
+  `prove` runs tests today, so both scopes serve it alike, and `[watch.prove]` still sets its `mode` and `settle_ms`.
+  A call outside the scope, a call asked to run no test, and the mode `"off"` watch nothing and wait for nothing, as by
   default. What a call is asked is fixed at its start, never by what it then launches: `prove --plan` is asked to run
   none, while a `prove` that lists a root and then finds no test to launch still watches, and settles its
   listings.
@@ -3037,7 +3038,10 @@ changed, as it has when Jin cannot look at it. A name added or removed beside it
 dates no folder for it.
 
 Jin keeps a listing as the digest of the names git shows in that folder when the call starts, less those the walk
-passes over, not as the names themselves. A folder the run listed whose names as now listed give that digest has not
+passes over, not as the names themselves. A folder that is not there, and a folder below the repository's top with no
+names left once the walk passes over the others, are kept alike, as no listing: one becoming the other is no change,
+since no name the walk keeps came or went. The top folder with no names left is kept as the digest of no names, since
+it is always there. A folder the run listed whose names as now listed give that digest has not
 changed, whatever its change time and whatever the trace shows: the names the run read are the names there. A folder
 the run listed whose names as now listed do not give it has changed, as a reported name would show, unless the run's
 trace explains the difference. The trace gives only the run's own evidence (rule 15.2): the names the run made or
