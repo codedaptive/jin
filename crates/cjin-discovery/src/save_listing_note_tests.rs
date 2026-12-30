@@ -98,9 +98,9 @@ fn a_draft_without_an_inventory_keeps_the_note_roles() {
 
 #[test]
 fn a_draft_with_unreadable_state_stages_only_the_note() {
-    for (label, hash, fields, expected, asks) in [
-        ("unreadable code", "unreadable:1", Ok(supplied()), Ok(()), false),
-        ("fields error", "hash", Err("4:fields".to_owned()), Err("4:fields".to_owned()), true),
+    for (label, hash, fields, expected, asks, message) in [
+        ("unreadable success", "unreadable:1", Ok(supplied()), Ok(()), true, "py:a\tunreadable:none\t\troles\tfree"),
+        ("fields error", "hash", Err("4:fields".to_owned()), Err("4:fields".to_owned()), true, "py:a\tunreadable:none\t"),
     ] {
         let memory = Memory::default();
         start_call(&memory);
@@ -120,14 +120,14 @@ fn a_draft_with_unreadable_state_stages_only_the_note() {
             fields
         });
         assert_eq!(result, expected, "{label}");
-        assert_eq!(asked, asks, "{label}");
         assert!(memory.findings().unwrap().is_empty(), "{label}");
         memory.settle_call().unwrap();
         assert!(memory.inventories_of("py:a").unwrap().is_empty(), "{label}");
         assert_eq!(memory.build_reads("unit", "artifact").unwrap(), None, "{label}");
         assert_eq!(memory.build_writes("unit").unwrap(), None, "{label}");
-        let note = (LISTING_NOTE_KIND.to_owned(), "py:a\tunreadable:none\t".to_owned());
+        let note = (LISTING_NOTE_KIND.to_owned(), message.to_owned());
         assert_eq!(memory.findings().unwrap(), vec![note], "{label}");
+        assert_eq!(asked, asks, "{label}");
     }
 }
 

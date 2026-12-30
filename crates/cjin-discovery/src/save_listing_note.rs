@@ -14,10 +14,9 @@ pub fn save_listing_note<E: From<String>>(
     let hash = code_hash(root);
     let code = hash.as_deref().filter(|hash| !never_equal(hash)).unwrap_or(NO_READS);
     let why = why.unwrap_or_default().replace(['\t', '\n'], " ");
-    let unread = draft.is_some() && code == NO_READS;
-    let draft = draft.map(|draft| ListingAttempt { inventory: draft.inventory.filter(|_| !unread), ..draft });
+    let draft = draft.map(|draft| ListingAttempt { inventory: draft.inventory.filter(|_| code != NO_READS), ..draft });
     let kept = draft.as_ref().is_none_or(|draft| draft.inventory.is_some());
-    let roles = if why.is_empty() && !unread { fields((code != NO_READS).then_some(root)) } else { Ok(None) };
+    let roles = if why.is_empty() { fields((code != NO_READS).then_some(root)) } else { Ok(None) };
     let roles = match roles {
         Ok(roles) => roles,
         Err(error) => {
