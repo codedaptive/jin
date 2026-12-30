@@ -38,7 +38,9 @@ pub(crate) fn list_fresh(
     let mut found = match listed {
         Ok(found) => found,
         Err(error) => {
-            tests.extend(refused.refuse_listing(*error, runner, root, tool, db, look.current, look.picked)?);
+            tests.extend(refused.refuse_listing(
+                *error, runner, look.configured, root, tool, db, look.current, look.picked,
+            )?);
             return Ok(Some(Default::default()));
         }
     };

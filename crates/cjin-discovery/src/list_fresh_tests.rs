@@ -53,7 +53,8 @@ fn a_cut_link_scan_discards_only_the_current_listing_and_drains_its_builds() {
         let tool = Listing { failed: false, empty_reads: false, listed: Cell::new(0), taken: Cell::new(0) };
         let runner = RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
         let look = UncollectedLook {
-            root: "a", runner: &runner, source: "py:a", db: &store, current: &|_| "v1".into(), picked: &|_| false,
+            root: "a", runner: &runner, configured: &runner, source: "py:a", db: &store,
+            current: &|_| "v1".into(), picked: &|_| false,
         };
         list_fresh(&look, None, &tool, &mut Refused::default(), &mut vec![], &mut vec![], &|| None).unwrap();
         crate::save_listing_note::<String>(&store, |_| Some("first".into()), "py:a", None, None, |_| Ok(None)).unwrap();
@@ -79,7 +80,8 @@ fn listing_drafts_the_root_and_only_walked_folders_below_it_with_trace_and_build
     let tool = Listing { failed: false, empty_reads: false, listed: Cell::new(0), taken: Cell::new(0) };
     let runner = RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
     let look = UncollectedLook {
-        root: "a", runner: &runner, source: "py:a", db: &store, current: &|_| "v1".into(), picked: &|_| false,
+        root: "a", runner: &runner, configured: &runner, source: "py:a", db: &store,
+        current: &|_| "v1".into(), picked: &|_| false,
     };
     list_fresh(&look, None, &tool, &mut Refused::default(), &mut vec![], &mut vec![], &|| None).unwrap();
     assert_eq!(store.take_listing_draft("py:a").unwrap().reads, [
@@ -95,7 +97,8 @@ fn a_root_that_already_failed_drafts_a_timed_attempt_without_asking_the_tool() {
     let tool = Listing { failed: false, empty_reads: false, listed: Cell::new(0), taken: Cell::new(0) };
     let runner = RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
     let look = UncollectedLook {
-        root: "a", runner: &runner, source: "py:a", db: &store, current: &|_| "v1".into(), picked: &|_| false,
+        root: "a", runner: &runner, configured: &runner, source: "py:a", db: &store,
+        current: &|_| "v1".into(), picked: &|_| false,
     };
     let (mut refused, mut tests, mut relisted) = (Refused::default(), Vec::new(), Vec::new());
     let before = Instant::now();
@@ -136,7 +139,8 @@ fn listing_evidence_row(evidence: RunEvidence, uncollected: bool) {
     let tool = EvidenceListing { evidence: evidence.clone(), uncollected };
     let runner = RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
     let look = UncollectedLook {
-        root: "a", runner: &runner, source: "py:a", db: &store, current: &|_| "v1".into(), picked: &|_| false,
+        root: "a", runner: &runner, configured: &runner, source: "py:a", db: &store,
+        current: &|_| "v1".into(), picked: &|_| false,
     };
     let mut relisted = vec![];
     list_fresh(&look, None, &tool, &mut Refused::default(), &mut vec![], &mut relisted, &|| None).unwrap();

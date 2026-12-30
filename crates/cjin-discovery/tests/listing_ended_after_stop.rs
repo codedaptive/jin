@@ -34,7 +34,7 @@ fn listing_ended_after_told_records_the_stop() {
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Stop(AtomicUsize::new(0));
     let (tests, relisted, _, refused) = discover_picked(
-        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false,
+        &configs, &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false,
     ).unwrap();
     assert_eq!(refused.stopped, Some(("s:a".into(), "s:a listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into(), StopKind::Ended)));
     assert!(relisted.is_empty());

@@ -32,7 +32,7 @@ fn listing_first_stop_is_kept_in_root_order() {
         ([cargo, swift], "1:b does not compile\nerror[E0425]: cannot find value `x`", ["r:b", "s:a"], [cargo_message, swift_message]),
     ] {
         let (_, _, _, refused) = discover_picked(
-            &configs, &|_| &Fake, &|_| {}, &|_| "fixed".into(), &MissingStore::new(&Memory::default()), &|_| false,
+            &configs, &configs, &|_| &Fake, &|_| {}, &|_| "fixed".into(), &MissingStore::new(&Memory::default()), &|_| false,
         ).unwrap();
         assert_eq!(refused.fatal.as_deref(), Some(fatal));
         assert!(refused.faulted.is_empty());

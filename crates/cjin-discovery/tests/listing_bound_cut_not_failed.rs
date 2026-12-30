@@ -18,7 +18,7 @@ macro_rules! listing_cases {
                 unkept: None,
             }), ..Default::default() };
             let (tests, listed, _, refused) = discover_picked(
-                &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| true,
+                &configs, &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| true,
             ).unwrap();
             assert!(tests.is_empty());
             assert!(listed.is_empty());

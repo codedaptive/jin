@@ -51,7 +51,7 @@ fn staging_row(failed: bool, stored: bool) {
     let runner = Listing { failed, empty_reads: false, listed: Cell::new(0), taken: Cell::new(0) };
     let configs = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None }];
     let (tests, _, _, refused) = crate::discover_picked(
-        &configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false,
+        &configs, &configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false,
     ).unwrap();
     assert_eq!(runner.listed.get(), usize::from(!stored));
     assert_eq!(runner.taken.get(), usize::from(!stored));
@@ -153,7 +153,7 @@ fn discover_picked_drafts_its_own_listing_timeout_and_no_cut_listing() {
             save_note("earlier");
         }
         let (_, _, _, refused) = crate::discover_picked(
-            &configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false,
+            &configs, &configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false,
         ).unwrap();
         assert_eq!(runner.taken.get(), usize::from(drafted), "{stop:?}");
         assert_eq!(store.has_listing_draft("py:a"), drafted, "{stop:?}");

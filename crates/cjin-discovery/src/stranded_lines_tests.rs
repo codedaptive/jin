@@ -19,13 +19,15 @@ fn stranded_lines_rows() {
         ("intermediate folder", vec!["a"], vec!["py:a/sub"], "a/sub/t.py", once.clone()),
         ("file listing", vec!["a"], vec!["py:a/sub/t.py"], "a/sub/t.py", once.clone()),
         ("nested root", vec!["a", "a/sub"], vec!["py:a"], "a/sub/t.py", vec![]),
+        ("configured nested root", vec!["a", "a/sub"], vec!["py:a/sub"], "a/sub/t.py", once.clone()),
         ("other root", vec!["a", "b"], vec!["py:b"], "a/sub/t.py", vec![]),
         ("overlapping listings", vec!["a"], vec!["py:a", "py:a/sub/t.py"], "a/sub/t.py", once.clone()),
         ("old top key", vec![""], vec!["py:"], "a/sub/t.py", vec![]),
         ("written top key", vec![""], vec!["py:."], "a/sub/t.py", once.clone()),
+        ("no configured root holds path", vec!["b"], vec!["py:a/sub/t.py"], "a/sub/t.py", once.clone()),
         ("another file", vec!["a"], vec!["py:a"], "a/sub/other.py", once),
     ] {
-        let runner = RunnerConfig {
+        let configured = RunnerConfig {
             name: "py".into(), kind: "pytest".into(), roots: roots.into_iter().map(Into::into).collect(), program: None,
         };
         let db = Memory::default();
@@ -38,7 +40,7 @@ fn stranded_lines_rows() {
             test, key: "stored", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "pass",
             output: "", caller: "test", group: None, reason: None,
         }, &[]).unwrap();
-        let actual = stranded_lines(&|_| ABSENT.into(), &MissingStore::new(&db), &runner, path);
+        let actual = stranded_lines(&|_| ABSENT.into(), &MissingStore::new(&db), &configured, path);
         if actual != expected {
             failed_rows.push(format!("{name}: expected {expected:?}, got {actual:?}"));
         }

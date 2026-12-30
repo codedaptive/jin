@@ -8,7 +8,7 @@ use cjin_runner::Runner;
 use cjin_store::History;
 
 pub fn discover_picked<'a>(
-    configs: &[RunnerConfig], select: &dyn Fn(&str) -> &'a dyn Runner,
+    configs: &[RunnerConfig], runners: &[RunnerConfig], select: &dyn Fn(&str) -> &'a dyn Runner,
     prebuild: &dyn Fn(&[String]), current: &dyn Fn(&Row) -> String,
     db: &MissingStore<'_>, picked: &dyn Fn(&str) -> bool,
 ) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
@@ -19,6 +19,8 @@ pub fn discover_picked<'a>(
     let (mut found_stored, to_build) = stored_listings(configs, current, db)?;
     prebuild(&to_build);
     'walk: for runner in configs {
+        let configured = runners.iter().find(|full| full.name == runner.name)
+            .ok_or_else(|| format!("runner {} is not in the configuration", runner.name))?;
         for root in &runner.roots {
             let source = cjin_cases::source_key(&runner.name, &root.path);
             refused.visited.push(source.clone());
@@ -29,14 +31,16 @@ pub fn discover_picked<'a>(
                     if let Some(message) = inventory.failure {
                         tests.extend(refused.refuse_listing(
                             cjin_runner::ListingError::Failed { message, reads: vec![] },
-                            runner, &root.path, select(&runner.kind), db, current, picked,
+                            runner, configured, &root.path, select(&runner.kind), db, current, picked,
                         )?);
                         continue;
                     }
                     (inventory.tests, inventory.ignored)
                 }
                 None => {
-                    let look = UncollectedLook { root: &root.path, runner, source: &source, db, current, picked };
+                    let look = UncollectedLook {
+                        root: &root.path, runner, configured, source: &source, db, current, picked,
+                    };
                     let tool = select(&runner.kind);
                     let listed = list_fresh(
                         &look, root.failed.as_deref(), tool, &mut refused, &mut tests, &mut relisted, &cjin_runner::launch_refused,

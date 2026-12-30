@@ -23,6 +23,7 @@ fn refuse_fatal_rows() {
         ("per-file root chain", "1:build failed".into()),
         ("per-folder root chain", "1:build failed".into()),
         ("nested root reads only its own", "1:build failed".into()),
+        ("configured nested root", "1:build failed".into()),
         ("other file's test named", "1:build failed".into()),
         ("fault", format!("4:{diagnosis}\n{fault}")),
     ];
@@ -34,6 +35,7 @@ fn refuse_fatal_rows() {
             "per-file root chain" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/x.py::test_x", "a/x.py"))),
             "per-folder root chain" => ("py", "a/sub", Some(("py:a", "a/src.py", "py:a/sub/t.py::test_x", "a/sub/t.py"))),
             "nested root reads only its own" => ("py", "a/sub/x.py", Some(("py:a", "a/src.py", "py:a/sub/x.py::test_x", "a/sub/x.py"))),
+            "configured nested root" => ("py", "a/sub/x.py", Some(("py:a/sub", "a/src.py", "py:a/sub/x.py::test_x", "a/sub/x.py"))),
             "other file's test named" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/y.py::test_y", "a/y.py"))),
             _ => ("py", "a", None),
         };
@@ -49,12 +51,17 @@ fn refuse_fatal_rows() {
         let config = cjin_cases::RunnerConfig {
             name: runner.into(), kind: "pytest".into(), program: None,
             roots: match name {
-                "nested root reads only its own" => vec!["a".into(), "a/sub".into()],
+                "nested root reads only its own" | "configured nested root" => vec!["a".into(), "a/sub".into()],
                 "build_gone" => vec!["p".into()],
                 _ => vec!["a".into()],
             },
         };
-        if let Err(error) = refused.refuse_fatal(&config, root, error, &MissingStore::new(&db), &|_| ABSENT.into()) {
+        let walk = if name == "configured nested root" {
+            cjin_cases::RunnerConfig { roots: vec![root.into()], ..config.clone() }
+        } else {
+            config.clone()
+        };
+        if let Err(error) = refused.refuse_fatal(&walk, &config, root, error, &MissingStore::new(&db), &|_| ABSENT.into()) {
             failures.push(format!("{name}: returned error {error}"));
             continue;
         }
@@ -85,6 +92,9 @@ fn refuse_fatal_rows() {
             "nested root reads only its own" => vec![
                 ("fatal", refused.fatal.as_deref() == Some("1:build failed")),
             ],
+            "configured nested root" => vec![("fatal", refused.fatal.as_deref() == Some(
+                "1:py:a/sub/x.py::test_x tests a/src.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed"
+            ))],
             "other file's test named" => vec![("fatal", refused.fatal.as_deref() == Some(
                 "1:py:a/y.py::test_y tests a/src.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed"
             ))],

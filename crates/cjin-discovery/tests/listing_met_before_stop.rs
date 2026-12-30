@@ -42,7 +42,7 @@ fn check_discover_picked(after: bool, expected: bool) {
     let runner = Fake { fault: fault.clone() };
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None }];
     let (_, _, _, refused) = discover_picked(
-        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&Memory::default()), &|_| false,
+        &configs, &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&Memory::default()), &|_| false,
     ).unwrap();
     assert_eq!(refused.stopped.as_ref().map(|(_, _, kind)| *kind), Some(StopKind::Bound));
     assert_eq!(refused.stopped_at, Some(deadline));

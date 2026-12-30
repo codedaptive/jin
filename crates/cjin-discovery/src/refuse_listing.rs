@@ -18,8 +18,8 @@ fn extend_from_stored(
 
 impl Refused {
     pub(crate) fn refuse_listing(
-        &mut self, mut error: ListingError, runner: &RunnerConfig, root: &str, tool: &dyn Runner,
-        db: &MissingStore, current: &dyn Fn(&Row) -> String, picked: &dyn Fn(&str) -> bool,
+        &mut self, mut error: ListingError, runner: &RunnerConfig, configured: &RunnerConfig, root: &str,
+        tool: &dyn Runner, db: &MissingStore, current: &dyn Fn(&Row) -> String, picked: &dyn Fn(&str) -> bool,
     ) -> Result<Vec<TestCase>, String> {
         let source = cjin_cases::source_key(&runner.name, root);
         if let ListingError::Pending { faults, tracer_reason, unkept, .. } = &mut error {
@@ -49,7 +49,7 @@ impl Refused {
                 self.unkept.push((source, line, unique_cases(&tests, runner).collect()));
                 return Ok(Vec::new());
             }
-            ListingError::Fatal(error) => self.refuse_fatal(runner, root, error, db, current)?,
+            ListingError::Fatal(error) => self.refuse_fatal(runner, configured, root, error, db, current)?,
             ListingError::Failed { message, reads } => {
                 if !reads.is_empty() && runner.kind != "swift" && cjin_cases::ToolFault::from_text(&message).is_none() {
                     let key = cjin_rows::registration_key(&reads);
@@ -64,7 +64,7 @@ impl Refused {
                     });
                 }
                 self.seen.push(source);
-                self.refuse_fatal(runner, root, message, db, current)?
+                self.refuse_fatal(runner, configured, root, message, db, current)?
             }
             ListingError::Pending { message, tests, tracer_reason: Some(_), .. } => {
                 self.messages.push(format!("{source}: {}", bounded_listing(&message)));
@@ -75,7 +75,7 @@ impl Refused {
             ListingError::Pending { message, mut tests, tracer_reason: None, .. } => {
                 self.failed.push(source.clone());
                 let stored = db.inventories_of(&source)?;
-                let reason = self.pending_reason(&source, message, stranded_lines(current, db, runner, root), picked);
+                let reason = self.pending_reason(&source, message, stranded_lines(current, db, configured, root), picked);
                 extend_from_stored(&mut tests, stored, tool, runner, current)?;
                 self.pending.extend(unique_cases(&tests, runner).map(|case| (case, vec![reason.clone()])));
             }

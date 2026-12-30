@@ -40,7 +40,7 @@ fn discover_picked_row(second: Result<String, RunFault>) {
         name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None,
     }];
     let (tests, relisted, _, refused) = discover_picked(
-        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| true,
+        &configs, &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| true,
     ).unwrap();
     let inventories = db.inventories_of("py:a").unwrap();
     match second {
@@ -94,3 +94,44 @@ row!(discover_picked_failed_file, Err(RunFault::Failed("lookup broke".into())));
 row!(discover_picked_stopped_file, Err(RunFault::Stopped(StopKind::Ended, "stop marker".into())));
 row!(discover_picked_passed_over_file, Err(RunFault::Stopped(StopKind::PassedOver, "passed marker".into())));
 row!(discover_picked_runner_files, Ok("a/resolved.py".into()));
+
+#[test]
+fn discover_picked_refuses_a_walk_runner_that_is_not_configured() {
+    let db = Memory::default();
+    let runner = runner_fake::Fake::default();
+    let walk = [RunnerConfig { name: "walked".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None }];
+    let configured = [RunnerConfig { name: "other".into(), ..walk[0].clone() }];
+    let error = discover_picked(
+        &walk, &configured, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| true,
+    ).unwrap_err();
+    assert!(error.contains("walked"), "{error}");
+}
+
+#[test]
+fn discover_picked_cached_failure_uses_configured_root() {
+    use cjin_rows::{Row, ABSENT, WT};
+    use cjin_store::{Observations, SavedRun};
+
+    let test = "py:a/sub/test_x.py::test_x";
+    let rows = [Row::new(WT, "a/src.py", "old")];
+    let db = Memory::default();
+    db.save_inventory_needing("py:a/sub", "listed", &rows, &[test.into()], &[], None,
+        &[(test.into(), "a/sub/test_x.py".into())]).unwrap();
+    db.save_run(&SavedRun {
+        test, key: "run", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "pass",
+        output: "", caller: "test", group: None, reason: None,
+    }, &[]).unwrap();
+    db.save_failed_inventory("py:a/sub/test_x.py", "failed", &[Row::new(WT, "cache", "same")], "1:build failed").unwrap();
+    let walk = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a/sub/test_x.py".into()], program: None }];
+    let configured = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into(), "a/sub".into()], program: None }];
+    let runner = runner_fake::Fake::default();
+    let (_, relisted, _, refused) = discover_picked(
+        &walk, &configured, &|_| &runner, &|_| {}, &|row| if row.name == "cache" { "same".into() } else { ABSENT.into() },
+        &MissingStore::new(&db), &|_| true,
+    ).unwrap();
+    assert!(relisted.is_empty());
+    assert_eq!(refused.failed, ["py:a/sub/test_x.py"]);
+    assert_eq!(refused.fatal.as_deref(), Some(
+        "1:py:a/sub/test_x.py::test_x tests a/src.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed"
+    ));
+}

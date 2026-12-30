@@ -21,7 +21,7 @@ impl Run<'_> {
                 .is_some_and(|case| self.picks_uncollected(selections, &case.file()))
         };
         Ok(cjin_discovery::discover_picked(
-            configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, self.missing, &picked,
+            configs, &world.config.runners, &|kind| runners.runner(kind),&|roots| runners.prebuild(roots), &current, self.missing, &picked,
         ).inspect_err(|reason| {
             let _ = self.note_listing_drafts(configs, Err(reason));
         })?)

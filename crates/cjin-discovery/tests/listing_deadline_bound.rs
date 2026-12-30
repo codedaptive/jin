@@ -40,7 +40,7 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
     let swift = Swift(AtomicUsize::new(0));
     let cargo = Cargo;
     let discover = || discover_picked(
-        &configs, &|kind| if kind == "swift" { &swift } else { &cargo },
+        &configs, &configs, &|kind| if kind == "swift" { &swift } else { &cargo },
         &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false,
     );
     let (tests, listed, _, refused) = discover().unwrap();

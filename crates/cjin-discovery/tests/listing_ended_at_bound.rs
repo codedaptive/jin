@@ -52,7 +52,7 @@ fn prefixed_listing_ended_at_bound_keeps_the_bound_message_alone() {
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = PrefixedBound(AtomicUsize::new(0));
     let (_, _, _, refused) = discover_picked(
-        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&Memory::default()), &|_| false,
+        &configs, &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&Memory::default()), &|_| false,
     ).unwrap();
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     assert_eq!(refused.stopped, Some(("s:a".to_string(), STOP.to_string(), StopKind::Bound)));
@@ -64,7 +64,7 @@ fn last_listing_ended_at_bound_is_a_stop() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0), false, None);
-    let result = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false);
+    let result = discover_picked(&configs, &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false);
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 2);
     let (_, _, _, refused) = result.unwrap();
@@ -82,7 +82,7 @@ fn last_listing_ended_at_bound_carries_met_fault() {
     let runner = Fake(AtomicUsize::new(0), false, Some(fault.clone()));
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let (_, _, _, refused) = discover_picked(
-        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&Memory::default()), &|_| false,
+        &configs, &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&Memory::default()), &|_| false,
     ).unwrap();
     assert!(refused.stopped.is_some());
     assert_eq!(refused.met_faults, vec![fault]);
@@ -93,7 +93,7 @@ fn rework3_first_listing_ended_at_bound_keeps_the_bound_message_alone() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0), true, None);
-    let result = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false);
+    let result = discover_picked(&configs, &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false);
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();

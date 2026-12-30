@@ -82,7 +82,7 @@ fn unreadable_uncollected_file_is_carried() {
             };
             let current = |row: &Row| (if row.name == "p/test_a.py" { "h" } else { call.bad_hash }).to_string();
             let (tests, relisted, _, refused) = cjin_discovery::discover_picked(
-                &configs, &|_| &runner, &|_| {}, &current, &MissingStore::new(&db), &|_| false,
+                &configs, &configs, &|_| &runner, &|_| {}, &current, &MissingStore::new(&db), &|_| false,
             ).unwrap();
             let ids: Vec<_> = tests.iter().map(|test| test.id.as_str()).collect();
             let expected_uncollected = if call.readable {

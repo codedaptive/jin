@@ -26,7 +26,7 @@ fn refuse_listing_keeps_a_failed_listing() {
             let mut refused = Refused::default();
             refused.refuse_listing(
                 ListingError::Failed { message: message.into(), reads: rows.clone() },
-                &config, "a", &Fake::default(), &MissingStore::new(&db), &|_| "1".into(), &|_| false,
+                &config, &config, "a", &Fake::default(), &MissingStore::new(&db), &|_| "1".into(), &|_| false,
             ).unwrap();
             let source = format!("{name}:a");
             assert!(refused.failed.contains(&source));
@@ -95,6 +95,7 @@ fn refuse_listing_rows() {
         ("picked gone", ListingError::Pending { faults: vec![], stop: None, message: diagnosis.clone(), tracer_reason: None, tests: vec![], unkept: None }),
         ("per-file pending names root chain", ListingError::Pending { faults: vec![], stop: None, message: diagnosis.clone(), tracer_reason: None, tests: vec![], unkept: None }),
         ("per-file pending names other file's test", ListingError::Pending { faults: vec![], stop: None, message: diagnosis.clone(), tracer_reason: None, tests: vec![], unkept: None }),
+        ("configured nested root", ListingError::Pending { faults: vec![], stop: None, message: "collection failed".into(), tracer_reason: None, tests: vec![], unkept: None }),
         ("not kept late", ListingError::Pending { faults: vec![], stop: None, unkept: Some(Unkept::LateReports),
             message: "listing reports arrived late; tests left: py:a/test_one.py::test_one (1).\na second line".into(),
             tracer_reason: None, tests: vec!["py:a/test_one.py::test_one".into()] }),
@@ -114,24 +115,36 @@ fn refuse_listing_rows() {
     let mut failures = Vec::new();
     for (name, error) in rows {
         let db = Memory::default();
-        let gone = matches!(name, "picked gone" | "per-file pending names root chain" | "per-file pending names other file's test");
+        let gone = matches!(name, "picked gone" | "per-file pending names root chain" | "per-file pending names other file's test" | "configured nested root");
         let (root, test, file) = match name {
+            "configured nested root" => ("a/sub/x.py", "py:a/sub/x.py::test_x", "a/sub/x.py"),
             "per-file pending names root chain" => ("a/x.py", "py:a/x.py::test_x", "a/x.py"),
             "per-file pending names other file's test" => ("a/x.py", "py:a/y.py::test_y", "a/y.py"),
             _ => ("a", "py:a/t.py::t", "a/t.py"),
         };
         if gone {
             let rows = [Row::new(WT, "a/a.py", "old")];
-            db.save_inventory_needing("py:a", "k", &rows, &[test.into()], &[], None, &[(test.into(), file.into())]).unwrap();
+            let source = if name == "configured nested root" { "py:a/sub" } else { "py:a" };
+            db.save_inventory_needing(source, "k", &rows, &[test.into()], &[], None, &[(test.into(), file.into())]).unwrap();
             db.save_run(&SavedRun {
                 test, key: "k", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "pass",
                 output: "", caller: "test", group: None, reason: None,
             }, &[]).unwrap();
         }
+        let configured = if name == "configured nested root" {
+            RunnerConfig { roots: vec!["a".into(), "a/sub".into()], ..config.clone() }
+        } else {
+            config.clone()
+        };
+        let walk = if name == "configured nested root" {
+            RunnerConfig { roots: vec![root.into()], ..configured.clone() }
+        } else {
+            configured.clone()
+        };
         let runner = Fake { listing_error: None, ..Default::default() };
         let mut refused = Refused::default();
         let result = refused.refuse_listing(
-            error, &config, root, &runner, &MissingStore::new(&db),
+            error, &walk, &configured, root, &runner, &MissingStore::new(&db),
             &|_| if gone { ABSENT.into() } else { "1".into() }, &|id| gone && id == test,
         );
         match result {
@@ -232,6 +245,10 @@ fn refuse_listing_rows() {
             "per-file pending names other file's test" => vec![("whole", refused.whole == [format!(
                 "py:a/x.py: py:a/y.py::test_y tests a/a.py, which no longer exists. Delete the test or point it at the new file.\n{diagnosis}"
             )])],
+            "configured nested root" => vec![
+                ("fatal", refused.fatal.as_deref() == Some("1:py:a/sub/x.py::test_x tests a/a.py, which no longer exists. Delete the test or point it at the new file.\ncollection failed")),
+                ("whole", refused.whole == ["py:a/sub/x.py: py:a/sub/x.py::test_x tests a/a.py, which no longer exists. Delete the test or point it at the new file.\ncollection failed"]),
+            ],
             _ => unreachable!(),
         };
         for (field, passed) in checks {
@@ -260,7 +277,7 @@ fn refuse_listing_unkept_beside_met_fault() {
             message: "collect failed".into(), tracer_reason: None, tests: vec!["py:b/test_two.py::test_two".into()] }),
     ];
     for (root, error) in calls {
-        refused.refuse_listing(error, &config, root, &runner, &MissingStore::new(&db), &|_| "1".into(), &|_| false).unwrap();
+        refused.refuse_listing(error, &config, &config, root, &runner, &MissingStore::new(&db), &|_| "1".into(), &|_| false).unwrap();
     }
     assert_eq!(refused.met_faults, [other], "{refused:?}");
     assert_eq!(refused.went_around, [unkept], "{refused:?}");

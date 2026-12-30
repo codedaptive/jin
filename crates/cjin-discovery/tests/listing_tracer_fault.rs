@@ -16,7 +16,7 @@ fn listing_tracer_fault_keeps_the_diagnosis_separate() {
         ..Default::default()
     };
     let (_, _, _, refused) = cjin_discovery::discover_picked(
-        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&Memory::default()), &|_| false,
+        &configs, &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&Memory::default()), &|_| false,
     ).unwrap();
     assert_eq!(refused.tracer_faulted, ["py:a"]);
     assert!(refused.messages.contains(&"py:a: trace failed\nno events\nlisting incomplete".into()));

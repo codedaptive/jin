@@ -31,7 +31,7 @@ fn listing_past_the_bound_lists_nothing_and_stops_at_the_first_root() {
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into(), "c".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0));
     cjin_runner::bound_invocation(std::time::Instant::now());
-    let result = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false);
+    let result = discover_picked(&configs, &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false);
     assert_eq!(runner.0.load(Ordering::SeqCst), 0);
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     let (_, _, _, refused) = result.unwrap();

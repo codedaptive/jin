@@ -125,7 +125,7 @@ fn discover_picked_note_row(failed: bool, empty_reads: bool, withdraw: bool) {
     }];
     let before = Instant::now();
     let (tests, _, _, refused) = crate::discover_picked(
-        &configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false,
+        &configs, &configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false,
     ).unwrap();
     let after = Instant::now();
     assert_eq!(runner.listed.get(), 1);

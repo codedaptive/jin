@@ -4,7 +4,8 @@ use cjin_rows::Row;
 
 impl Refused {
     pub(crate) fn refuse_fatal(
-        &mut self, runner: &RunnerConfig, root: &str, error: String, db: &MissingStore, current: &dyn Fn(&Row) -> String,
+        &mut self, runner: &RunnerConfig, configured: &RunnerConfig, root: &str, error: String, db: &MissingStore,
+        current: &dyn Fn(&Row) -> String,
     ) -> Result<(), String> {
         let source = cjin_cases::source_key(&runner.name, root);
         self.failed.push(source.clone());
@@ -21,7 +22,7 @@ impl Refused {
         let message = format!("{source}: {}", listing_text(&shown));
         let whole = format!("{source}: {}", listing_text(error.strip_prefix("1:").unwrap_or(&error)));
         let cause = match error.strip_prefix("1:") {
-            Some(build) => bounded_listing(&match diagnosis(stranded_lines(current, db, runner, root), build.to_owned()) {
+            Some(build) => bounded_listing(&match diagnosis(stranded_lines(current, db, configured, root), build.to_owned()) {
                 cause if cause.starts_with("1:") => cause,
                 cause => format!("1:{cause}"),
             }),

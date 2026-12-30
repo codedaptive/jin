@@ -33,7 +33,7 @@ fn listing_row(failed: bool) {
     let runner = Returning { failed, returned: Cell::new(None) };
     let configs = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None }];
     assert_eq!(store.latest_listing_end(), None);
-    crate::discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false).unwrap();
+    crate::discover_picked(&configs, &configs, &|_| &runner, &|_| {}, &|_| "v1".into(), &store, &|_| false).unwrap();
     let after = Instant::now();
     let end = store.latest_listing_end().unwrap();
     assert!(runner.returned.get().unwrap() <= end);
