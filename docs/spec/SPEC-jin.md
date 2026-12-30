@@ -2258,7 +2258,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | One write to the store | 60 seconds | The same (rule 12.3). |
 | Checking stored results, receipts and listings against the folder before the first launch, a listing's walk of the folders under its root included (rule 11.6) | 60 seconds of checking altogether in a call | Every result, receipt and listing already confirmed stands, and is used as if the check had finished: the check is never thrown away. Only what is not yet checked is missing, for the rest of the call: its tests run fresh where they are picked, a test whose unchecked newest result is or may be a failure, error or dispute is picked (rule 6.7), no receipt answers from it (rule 12.3), and a listing not checked is made afresh. Nothing checks it later in the call; the next call checks it afresh. The run goes on. The output says once how many stored results the call had to check, how many were checked, the seconds of checking this deadline counted, and which node and level the check had reached. Each time this deadline is reached it is written to the fault log as `check-deadline` (rule 13.5), and the exit code does not change. The acceptance suite holds a case with a store of 100,000 results whose check ends without reaching this deadline. Two readings are not part of this check and are never cut short by it: the declared `outside` files read as they are now (rule 8.2), since every check and every new result is compared against them, and the look for gone files and gone tests a listing makes when it failed (rule 11.6) or was not kept because a file changed while it ran (rules 11.1 and 12.2), since it runs only after such a listing and what it finds can decide the exit or which tests are named as left. Neither reading is a wait (rule 15.10), so neither has a deadline of its own; `--within` bounds them as it bounds the call. |
 | Writing the answer to standard output | 60 seconds altogether in a call, whatever `--within` says, since the work it bounds is done | The tool fault `output-blocked`, unless a stop outranks it (rule 9.1). Jin stops writing, and says so once on standard error and in the fault log (rule 13.5). Results are saved as each run ends, or under a `[watch]` mode when the call settles them, before it writes its answer (rule 12.2), so the same command answers from them without running the tests again. A reader that closes its end is not this: Jin stops writing and exits as the call would have, with no fault, as when the answer is cut short by `head`. A stop signal while writing is rule 10.10's stop. |
-| The whole call | Only `--within` (rules 10.1 to 10.3) | Exit 5, or the tool fault `no-progress` (rule 10.5). |
+| The whole call | Only `--within` (rules 10.1 to 10.3). Under a `[watch]` mode other than `"off"`, a call the bound ended goes on for up to `settle_ms` after the cut, to settle what finished (rule 12.2) | Exit 5, or the tool fault `no-progress` (rule 10.5). |
 
 [Bob]
 
@@ -2961,15 +2961,24 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
   11.8). The results of a call that ends before its deadline, killed or told to stop (rule 10.10), never settle, so
   they are never saved and answer no later call.
 - **What settling is.** Until its call settles them, a run's results are the call's own and touch nothing else. A
-  root's listing the call made is kept and settled the same way, as is everything below said of results.
+  root's listing the call made is kept and settled the same way, as is everything below said of results. So is each
+  build record (rule 12.5) a run or listing of the call made: a later call answers from it in place of a traced
+  build, so it settles with the run or listing that made it, and goes when that one is not kept.
   - They replace no stored result, register no test, let no receipt be written and end no hold. Every earlier result,
     answer and hold stands.
   - They are no record the stored history gives (rule 15.6).
   - Each keeps the time its run ended.
 
   Settling is the one moment they are saved, as rules 12.3, 12.5 and 15.6 mean a save, and it is what a call does
-  before it ends (rule 10.5). Results a dead call left unsettled are removed as rule 10.14 removes what a dead process
-  left.
+  before it ends (rule 10.5). Results that settle together are saved in the order their runs ended, by the time as
+  measured, not as stored, so what replaces what is as if each had been saved at its run's end; rules 4.1 and 4.23
+  still judge two results by their times as stored. Results a dead call left unsettled are removed as rule 10.14
+  removes what a dead process left.
+
+  The call's findings, a finding still pending, and that a test starts a new program on every run are saved as they
+  are made, in every mode. They record what the call found, and none of them lets a later call answer from a result
+  that a report withdrew: a test known to start a new program only makes its later results cover every file the
+  repository tracks (rule 11.5).
 - **What the system loses.** A quiet window proves nothing: a report may never come. When the system says it lost or
   dropped reports, as on an overflow, every run those reports covered is not kept, as one during which a file changed.
   Its line says the system lost reports of changes during the run, names every test left to run, and names no file.
