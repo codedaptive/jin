@@ -102,6 +102,9 @@ place it is.
   `init` writes it (rule 9.9), and only by adding what is missing. Moving it to the Code Chi place is the
   repository's own explicit step, such as `git mv jin.toml .code-chi/jin.toml`. Jin never does it, and never
   overwrites a settings file that is there.
+- **Found and read through ccutillib.** Jin finds the file in the two places above, and reads its bytes, only through
+  ccutillib's config-file interface. It has no locator or reader of its own beside it. Jin never asks that interface
+  to move, write or merge the file.
 - **Its defaults and checks are Jin's own,** in either place: this table, `bad-config` and `old-config` (rule 2.9).
   The line naming what to fix names the file by its path under the top folder, such as
   `.code-chi/jin.toml: [limits] test: "5 min" is not a time such as "5m"`. A path in either place that Jin cannot read
