@@ -1,6 +1,6 @@
 // codechi:test zut
 use cjin_cases::listing_settings;
-use cjin_config::config_from_text;
+use cjin_config::{settings_from_named, PlaceRead};
 
 const BASE: &str = "levels=['zut','zit']
 outside=['vendor']
@@ -32,10 +32,10 @@ macro_rules! listing_settings_rows {
         $(
             #[test]
             fn $test() {
-                let base = config_from_text(BASE, "jin.toml".as_ref()).unwrap();
+                let base = settings_from_named(PlaceRead::Text(BASE.into()), "jin.toml".as_ref()).unwrap();
                 let variant = BASE.replacen($from, $to, 1);
                 assert_ne!(BASE, variant);
-                let changed = config_from_text(&variant, "jin.toml".as_ref()).unwrap();
+                let changed = settings_from_named(PlaceRead::Text(variant), "jin.toml".as_ref()).unwrap();
                 assert_eq!(listing_settings(&base) == listing_settings(&changed), $same);
             }
         )+

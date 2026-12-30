@@ -1,6 +1,6 @@
 // codechi:test zut
-use super::config_from_text;
-use cjin_cases::{WatchCall, WatchMode};
+use super::{settings_from_named, PlaceRead};
+use cjin_cases::{ToolFault, WatchCall, WatchMode};
 use std::path::Path;
 
 macro_rules! watch_rows {
@@ -8,7 +8,7 @@ macro_rules! watch_rows {
         $(
             #[test]
             fn $name() {
-                let config = config_from_text($text, Path::new("contract/jin.toml")).unwrap();
+                let config = settings_from_named(PlaceRead::Text($text.into()), Path::new("contract/jin.toml")).unwrap();
                 let resolved = config.watch.resolve(WatchCall::$call);
                 assert_eq!(resolved.mode, WatchMode::$mode);
                 assert_eq!(resolved.settle_ms, $ms);
@@ -56,9 +56,11 @@ macro_rules! bad_watch_rows {
         $(
             #[test]
             fn $name() {
-                let error = config_from_text($text, Path::new("contract/jin.toml")).unwrap_err();
-                assert!(error.contains("contract/jin.toml"), "{error}");
-                assert!(error.contains($key), "{error}");
+                let error = settings_from_named(PlaceRead::Text($text.into()), Path::new("contract/jin.toml")).unwrap_err();
+                assert_eq!(ToolFault::from_text(&error).unwrap().reason, "bad-config");
+                let cause = ToolFault::cause(&error).unwrap();
+                assert!(cause.starts_with("contract/jin.toml: "), "{cause}");
+                assert!(cause.contains($key), "{cause}");
             }
         )+
     };
