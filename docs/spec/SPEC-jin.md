@@ -2954,6 +2954,15 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
   before a run's start, with the margin above, is no change to that run, and neither is the run's own work (rule
   11.8). The results of a call that ends before its deadline, killed or stopped, never settle, so they answer no later
   call.
+- **What settling is.** Until its call settles them, a run's results are the call's own and touch nothing else.
+  - They replace no stored result, register no test, let no receipt be written and end no hold. Every earlier result,
+    answer and hold stands.
+  - They are no record the stored history gives (rule 15.6).
+  - Each keeps the time its run ended.
+
+  Settling is the one moment they are saved, as rules 12.3, 12.5 and 15.6 mean a save, and it is what a call does
+  before it ends (rule 10.5). Results a dead call left unsettled are removed as rule 10.14 removes what a dead process
+  left.
 - **What the system loses.** A quiet window proves nothing: a report may never come. When the system says it lost or
   dropped reports, as on an overflow, every run those reports covered is not kept, as one during which a file changed.
   Its line says the system lost reports of changes during the run, names every test left to run, and names no file.
