@@ -116,7 +116,10 @@ place it is.
 - **`CJIN_CONFIG`,** when set and not empty, names the one settings file Jin reads in place of both places, for
   tests and tools. A relative value is taken from the folder the call runs in. Jin then looks at neither place and
   makes no check for both. Every other rule here holds for that file: paths in it stay relative to the repository's
-  top folder, and reading it never changes it. `init` adds to it, or creates it, where it names.
+  top folder, and reading it never changes it. `init` adds to it, or creates it, where it names, in a folder that is
+  there: it makes no folder for it. Any other verb whose named file is missing ends as `bad-config`, naming the
+  file as missing, since the caller asked for that file and no default stands in for it. Every line that names the
+  file names it as the variable gave it.
 - **Its defaults and checks are Jin's own,** in either place: this table, `bad-config` and `old-config` (rule 2.9).
   The line naming what to fix names the file by its path under the top folder, such as
   `.code-chi/jin.toml: [limits] test: "5 min" is not a time such as "5m"`. A path in either place that Jin cannot read
