@@ -1,7 +1,7 @@
 use super::PendingBatch;
 use crate::{FileTime, SavedRun, UnsettledBuildReads, UnsettledBuildWrites, UnsettledRun};
 use cjin_rows::{Row, WT};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 fn run(test: &str) -> SavedRun<'_> {
     SavedRun {
@@ -25,8 +25,8 @@ fn keeps_the_batch_with_its_run_end_metadata_and_builds() {
     ] {
         let batch = PendingBatch::of(
             UnsettledRun {
-                runs: &runs, ended_at, runner: "cargo", root: "crates/x", tools: &tools, files: &files,
-                replaced: &replaced, kept: &kept,
+                runs: &runs, ended_at, ended_monotonic: Instant::now(), runner: "cargo", root: "crates/x",
+                tools: &tools, files: &files, replaced: &replaced, kept: &kept,
                 build_reads: &[UnsettledBuildReads { unit: "cargo:x", artifact: "lib", rows: &rows }],
                 build_writes: &[UnsettledBuildWrites { unit: "cargo:x", files: &outputs }],
             },

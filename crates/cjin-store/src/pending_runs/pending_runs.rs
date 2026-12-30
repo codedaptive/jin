@@ -1,6 +1,6 @@
 use crate::{PendingBatch, PendingListing, StagedRun, UnsettledListing, UnsettledRun};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 const STAGED_RUN: &str = "staged-run-";
 const STAGED_RESULT: &str = "staged-result-";
@@ -22,19 +22,19 @@ impl PendingRuns {
     pub fn stage_run(&mut self, batch: UnsettledRun<'_>, build: Option<&str>) -> StagedRun {
         let id = new_id(STAGED_RUN);
         let result_ids: Vec<String> = batch.runs.iter().map(|_| new_id(STAGED_RESULT)).collect();
-        let order = self.stage_order(batch.ended_at);
+        let order = self.stage_order(batch.ended_monotonic);
         self.batches.insert(order, PendingBatch::of(batch, id.clone(), result_ids.clone(), build));
         StagedRun { id, result_ids }
     }
 
     pub fn stage_listing(&mut self, listing: UnsettledListing<'_>) -> String {
         let id = new_id(STAGED_LISTING);
-        let order = self.stage_order(listing.ended_at);
+        let order = self.stage_order(listing.ended_monotonic);
         self.listings.insert(order, PendingListing::of(listing, id.clone()));
         id
     }
 
-    fn stage_order(&mut self, end: SystemTime) -> (SystemTime, u64) {
+    fn stage_order(&mut self, end: Instant) -> (Instant, u64) {
         self.active = true;
         self.staged += 1;
         (end, self.staged)
@@ -62,7 +62,7 @@ impl PendingRuns {
 }
 
 pub(super) struct InEndOrder<T> {
-    pub(super) orders: Vec<(SystemTime, u64)>,
+    pub(super) orders: Vec<(Instant, u64)>,
     items: Vec<T>,
 }
 
@@ -73,7 +73,7 @@ impl<T> Default for InEndOrder<T> {
 }
 
 impl<T> InEndOrder<T> {
-    fn insert(&mut self, order: (SystemTime, u64), item: T) {
+    fn insert(&mut self, order: (Instant, u64), item: T) {
         let at = self.orders.partition_point(|earlier| *earlier <= order);
         self.orders.insert(at, order);
         self.items.insert(at, item);

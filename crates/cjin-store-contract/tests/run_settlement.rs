@@ -10,7 +10,7 @@ use cjin_store::{
 };
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use store_memory::Memory;
 use support::{read, run, start};
 
@@ -19,9 +19,9 @@ fn receipt(test: &str, id: &str) -> Receipt {
         vec![HeldTest { test: test.into(), result: id.into(), outcome: "pass".into() }], vec![]).unwrap()
 }
 
-fn batch<'a>(runs: &'a [SavedRun<'a>], seconds: u64, files: &'a [FileTime<'a>],
+fn batch<'a>(runs: &'a [SavedRun<'a>], seconds: u64, ended_monotonic: Instant, files: &'a [FileTime<'a>],
     replaced: &'a [(String, Vec<String>)], kept: &'a [String], tools: &'a [(String, String)]) -> UnsettledRun<'a> {
-    UnsettledRun { runs, ended_at: UNIX_EPOCH + Duration::from_secs(seconds), runner: "cargo", root: "crates/example",
+    UnsettledRun { runs, ended_at: UNIX_EPOCH + Duration::from_secs(seconds), ended_monotonic, runner: "cargo", root: "crates/example",
         tools, files, replaced, kept, build_reads: &[], build_writes: &[] }
 }
 
@@ -36,17 +36,18 @@ fn results<S: Store + RunSettlement>(open: impl Fn() -> S) {
     let replaced = [("a".into(), vec!["key".into()])];
     let tools = [("rustc".into(), "1.82".into())];
     let kept = [old.clone()];
+    let anchor = Instant::now();
     let first = writer.save_runs_unsettled(batch(&[
         SavedRun { rows: &rows, output: "new output", ..run("key", "pass", &[]) },
         SavedRun { test: "b", ..run("b-key", "pass", &[]) },
-    ], 1_800_000_001, &files, &replaced, &kept, &tools)).unwrap().result_ids;
+    ], 1_800_000_001, anchor + Duration::from_secs(1), &files, &replaced, &kept, &tools)).unwrap().result_ids;
     let withdrawn = writer.save_runs_unsettled(batch(&[
         SavedRun { test: "c", ..run("c-key", "pass", &[]) },
         SavedRun { test: "d", ..run("d-key", "pass", &[]) },
-    ], 1_800_000_002, &[], &[], &[], &tools)).unwrap();
+    ], 1_800_000_002, anchor + Duration::from_secs(2), &[], &[], &[], &tools)).unwrap();
     let last = writer.save_runs_unsettled(batch(&[
         SavedRun { test: "e", ..run("e-key", "pass", &[]) },
-    ], 1_800_000_003, &[], &[], &[], &tools)).unwrap().result_ids;
+    ], 1_800_000_003, anchor + Duration::from_secs(3), &[], &[], &[], &tools)).unwrap().result_ids;
     assert_eq!((first.len(), withdrawn.result_ids.len(), last.len()), (2, 2, 1));
     let names: Vec<String> = ["a", "b", "c", "d", "e"].into_iter().map(str::to_string).collect();
     let observed = reader.observations_of(&names).unwrap();
@@ -95,10 +96,11 @@ fn early_end<S: Store + RunSettlement>(open: impl Fn() -> S, close: bool) {
     let writer = open();
     writer.start_call(&start(123, 1000, "/repo")).unwrap();
     let replaced = [("a".into(), vec!["old".into()])];
-    let ids = writer.save_runs_unsettled(batch(&[run("old", "fail", &[])], 1_800_000_001, &[], &replaced, &[], &[])).unwrap().result_ids;
+    let anchor = Instant::now();
+    let ids = writer.save_runs_unsettled(batch(&[run("old", "fail", &[])], 1_800_000_001, anchor, &[], &replaced, &[], &[])).unwrap().result_ids;
     assert_eq!(reader.receipt(&old_receipt_id).unwrap(), Some(old_receipt.clone()));
     writer.save_listing_unsettled(UnsettledListing { source: "cargo:root", key: "key", rows: &[],
-        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001),
+        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001), ended_monotonic: anchor,
         outcome: Some(UnsettledListingOutcome::Failed { failure: "new failure" }), note: None, build_reads: &[], build_writes: &[] }).unwrap();
     if close { writer.close_call(None).unwrap(); }
     drop(writer);
@@ -126,14 +128,15 @@ fn listings<S: Store + RunSettlement>(open: impl Fn() -> S) {
     let ignored = ["ignored".into()];
     let files = [("new".into(), "new.rs".into())];
     let features = [("new".into(), "feature".into())].into();
+    let anchor = Instant::now();
     let kept = writer.save_listing_unsettled(UnsettledListing { source: "cargo:root", key: "key", rows: &rows,
-        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001),
+        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001), ended_monotonic: anchor + Duration::from_secs(1),
         outcome: Some(UnsettledListingOutcome::Listed { tests: &tests, ignored: &ignored, needs_features: Some(&features), test_files: &files }), note: None, build_reads: &[], build_writes: &[] }).unwrap();
     let removed = writer.save_listing_unsettled(UnsettledListing { source: "cargo:other", key: "other", rows: &[],
-        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_002),
+        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_002), ended_monotonic: anchor + Duration::from_secs(2),
         outcome: Some(UnsettledListingOutcome::Failed { failure: "listing failed" }), note: None, build_reads: &[], build_writes: &[] }).unwrap();
     let failed = writer.save_listing_unsettled(UnsettledListing { source: "cargo:failed", key: "failed", rows: &rows,
-        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_003),
+        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_003), ended_monotonic: anchor + Duration::from_secs(3),
         outcome: Some(UnsettledListingOutcome::Failed { failure: "compiler failed" }), note: None, build_reads: &[], build_writes: &[] }).unwrap();
     assert_ne!(kept, removed);
     assert_ne!(failed, removed);
@@ -178,12 +181,13 @@ macro_rules! damaged_listing {
             writer.start_call(&start(123, 1000, "/repo")).unwrap();
             let rows = [Row::new(WT, "Cargo.toml", "new")];
             let tests = ["new".into()];
+            let anchor = Instant::now();
             writer.save_listing_unsettled(UnsettledListing { source: "cargo:root", key: "key", rows: &rows,
-                ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001),
+                ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001), ended_monotonic: anchor + Duration::from_secs(1),
                 outcome: Some(UnsettledListingOutcome::Listed { tests: &tests, ignored: &[], needs_features: None, test_files: &[] }),
                 note: None, build_reads: &[], build_writes: &[],
             }).unwrap();
-            let ids = writer.save_runs_unsettled(batch(&[run("unrelated", "pass", &[])], 1_800_000_002, &[], &[], &[], &[])).unwrap().result_ids;
+            let ids = writer.save_runs_unsettled(batch(&[run("unrelated", "pass", &[])], 1_800_000_002, anchor + Duration::from_secs(2), &[], &[], &[], &[])).unwrap().result_ids;
             writer.settle_call().unwrap();
             let reader = open_store(dir.path(), "proof", "proof", Write).unwrap();
             let listings = reader.inventories_of("cargo:root").unwrap();
@@ -245,13 +249,14 @@ fn build_settlement<S: Store + RunSettlement>(open: impl Fn() -> S, settlement: 
         UnsettledBuildWrites { unit: "listing-new", files: &listing_files },
     ];
     let runs = [run("build-key", "pass", &[])];
-    let mut pending_run = batch(&runs, 2_000_000_000, &[], &[], &[], &[]);
+    let anchor = Instant::now();
+    let mut pending_run = batch(&runs, 2_000_000_000, anchor, &[], &[], &[], &[]);
     pending_run.build_reads = &run_reads;
     pending_run.build_writes = &run_writes;
     let run_id = writer.save_runs_unsettled(pending_run).unwrap().id;
     let listing_id = writer.save_listing_unsettled(UnsettledListing {
         source: "cargo:build-listing", key: "key", rows: &[],
-        ended_at: UNIX_EPOCH + Duration::from_secs(2_000_000_001),
+        ended_at: UNIX_EPOCH + Duration::from_secs(2_000_000_001), ended_monotonic: anchor + Duration::from_secs(1),
         outcome: Some(UnsettledListingOutcome::Failed { failure: "listing failed" }), note: None,
         build_reads: &listing_reads, build_writes: &listing_writes,
     }).unwrap();
@@ -292,6 +297,32 @@ fn build_settlement<S: Store + RunSettlement>(open: impl Fn() -> S, settlement: 
     }
 }
 
+fn measured_run_order<S: Store + RunSettlement>(open: impl Fn() -> S) {
+    let writer = open();
+    writer.start_call(&start(123, 1000, "/repo")).unwrap();
+    let anchor = Instant::now();
+    let later_files = ["target/later".to_string()];
+    let earlier_files = ["target/earlier".to_string()];
+    let mut ids = Vec::new();
+    for (key, wall, offset, files) in [
+        ("later", 1_800_000_001, 2, &later_files),
+        ("earlier", 1_800_000_002, 1, &earlier_files),
+    ] {
+        let runs = [run(key, "pass", &[])];
+        let writes = [UnsettledBuildWrites { unit: "shared", files }];
+        let mut pending = batch(&runs, wall, anchor + Duration::from_secs(offset), &[], &[], &[], &[]);
+        pending.build_writes = &writes;
+        ids.push(writer.save_runs_unsettled(pending).unwrap().result_ids[0].clone());
+    }
+    assert_ne!(ids[0], ids[1]);
+    writer.settle_call().unwrap();
+    let reader = open();
+    assert_eq!(reader.build_writes("shared").unwrap(), Some(vec!["target/later".to_string()]));
+    for (id, wall) in [(&ids[0], 1_800_000_001_000), (&ids[1], 1_800_000_002_000)] {
+        assert_eq!(reader.observation_of(id).unwrap().unwrap().time, RecordTime::At(wall));
+    }
+}
+
 #[derive(Clone, Copy)]
 enum NoteEnd { Settle, Withdraw, Drop }
 
@@ -306,7 +337,7 @@ fn listing_note_with_inventory<S: Store + RunSettlement>(open: impl Fn() -> S, e
     let tests = ["new".to_string()];
     let id = writer.save_listing_unsettled(UnsettledListing {
         source: "cargo:root", key: "key", rows: &rows,
-        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001),
+        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001), ended_monotonic: Instant::now(),
         outcome: Some(UnsettledListingOutcome::Listed { tests: &tests, ignored: &[], needs_features: None, test_files: &[] }),
         note: Some(UnsettledListingNote { identity: &identity, message: "new note" }),
         build_reads: &[], build_writes: &[],
@@ -339,15 +370,16 @@ fn listing_note_only<S: Store + RunSettlement>(open: impl Fn() -> S, end: NoteEn
     reader.save_inventory_needing("cargo:root", "key", &old_rows, &["old".into()], &[], None, &[]).unwrap();
     let writer = open();
     writer.start_call(&start(123, 1000, "/repo")).unwrap();
+    let anchor = Instant::now();
     let id = writer.save_listing_unsettled(UnsettledListing {
         source: "cargo:root", key: "key", rows: &[],
-        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001), outcome: None,
+        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001), ended_monotonic: anchor + Duration::from_secs(1), outcome: None,
         note: Some(UnsettledListingNote { identity: &identity, message: "new note" }),
         build_reads: &[], build_writes: &[],
     }).unwrap();
     writer.save_listing_unsettled(UnsettledListing {
         source: "cargo:absent", key: "absent", rows: &[],
-        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_002), outcome: None,
+        ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_002), ended_monotonic: anchor + Duration::from_secs(2), outcome: None,
         note: Some(UnsettledListingNote { identity: &["cargo:absent".into()], message: "absent note" }),
         build_reads: &[], build_writes: &[],
     }).unwrap();
@@ -380,10 +412,11 @@ fn listing_note_end_order<S: Store + RunSettlement>(open: impl Fn() -> S) {
     let writer = open();
     writer.start_call(&start(123, 1000, "/repo")).unwrap();
     let identity = ["cargo:root".to_string()];
-    for (seconds, message) in [(1_800_000_002, "later end"), (1_800_000_001, "earlier end")] {
+    let anchor = Instant::now();
+    for (seconds, offset, message) in [(1_800_000_002, 2, "later end"), (1_800_000_001, 1, "earlier end")] {
         writer.save_listing_unsettled(UnsettledListing {
             source: "cargo:root", key: "key", rows: &[],
-            ended_at: UNIX_EPOCH + Duration::from_secs(seconds), outcome: None,
+            ended_at: UNIX_EPOCH + Duration::from_secs(seconds), ended_monotonic: anchor + Duration::from_secs(offset), outcome: None,
             note: Some(UnsettledListingNote { identity: &identity, message }),
             build_reads: &[], build_writes: &[],
         }).unwrap();
@@ -396,10 +429,12 @@ fn listing_note_end_order<S: Store + RunSettlement>(open: impl Fn() -> S) {
 fn listing_note_has_no_inventory_hold<S: Store + RunSettlement>(open: impl Fn() -> S) {
     let seed = open();
     seed.start_call(&start(1, 1, "/seed")).unwrap();
-    for (key, seconds) in [("old", 1), ("new1", 1_800_000_001), ("new2", 1_800_000_002),
-        ("new3", 1_800_000_003), ("new4", 1_800_000_004)] {
+    let anchor = Instant::now();
+    for (key, seconds, offset) in [("old", 1, 1), ("new1", 1_800_000_001, 2), ("new2", 1_800_000_002, 3),
+        ("new3", 1_800_000_003, 4), ("new4", 1_800_000_004, 5)] {
         seed.save_listing_unsettled(UnsettledListing {
             source: "cargo:root", key, rows: &[], ended_at: UNIX_EPOCH + Duration::from_secs(seconds),
+            ended_monotonic: anchor + Duration::from_secs(offset),
             outcome: Some(UnsettledListingOutcome::Failed { failure: "failure" }), note: None,
             build_reads: &[], build_writes: &[],
         }).unwrap();
@@ -410,6 +445,7 @@ fn listing_note_has_no_inventory_hold<S: Store + RunSettlement>(open: impl Fn() 
     writer.start_call(&start(2, 2, "/note")).unwrap();
     writer.save_listing_unsettled(UnsettledListing {
         source: "cargo:root", key: "old", rows: &[], ended_at: UNIX_EPOCH + Duration::from_secs(1_900_000_000),
+        ended_monotonic: anchor + Duration::from_secs(6),
         outcome: None, note: Some(UnsettledListingNote { identity: &["cargo:root".into()], message: "note" }),
         build_reads: &[], build_writes: &[],
     }).unwrap();
@@ -445,6 +481,7 @@ backends!(listing_note_only_drop_memory, listing_note_only_drop_database, |open|
 backends!(listing_note_end_order_memory, listing_note_end_order_database, listing_note_end_order);
 backends!(listing_note_no_inventory_hold_memory, listing_note_no_inventory_hold_database, listing_note_has_no_inventory_hold);
 
+backends!(measured_run_order_memory, measured_run_order_database, measured_run_order);
 backends!(build_both_memory, build_both_database, |open| build_settlement(open, BuildSettlement::Both));
 backends!(build_withdraw_run_memory, build_withdraw_run_database, |open| build_settlement(open, BuildSettlement::WithdrawRun));
 backends!(build_withdraw_listing_memory, build_withdraw_listing_database, |open| build_settlement(open, BuildSettlement::WithdrawListing));

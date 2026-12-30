@@ -2,7 +2,7 @@ use super::PendingListing;
 use crate::{Finding, StoredInventory, UnsettledBuildReads, UnsettledBuildWrites, UnsettledListing};
 use crate::{UnsettledListingNote, UnsettledListingOutcome};
 use cjin_rows::{Row, WT};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 #[test]
 fn keeps_a_listed_or_failed_listing_with_its_reads_and_run_end() {
@@ -32,7 +32,8 @@ fn keeps_a_listed_or_failed_listing_with_its_reads_and_run_end() {
         let ended_at = UNIX_EPOCH + Duration::from_secs(1_800_000_002);
         let outputs = ["out.rs".to_string()];
         let listing = UnsettledListing {
-            source: "cargo:root", key: "key", rows: &rows, ended_at, outcome: Some(outcome), note: None,
+            source: "cargo:root", key: "key", rows: &rows, ended_at, ended_monotonic: Instant::now(),
+            outcome: Some(outcome), note: None,
             build_reads: &[UnsettledBuildReads { unit: "cargo:root", artifact: "lib", rows: &rows }],
             build_writes: &[UnsettledBuildWrites { unit: "cargo:root", files: &outputs }],
         };
@@ -55,8 +56,8 @@ fn keeps_a_note_only_listing_as_owned_feedback_without_an_inventory() {
     let mut message = "new note".to_string();
     let kept = PendingListing::of(
         UnsettledListing {
-            source: "cargo:root", key: "key", rows: &[], ended_at: UNIX_EPOCH, outcome: None,
-            note: Some(UnsettledListingNote { identity: &identity, message: &message }),
+            source: "cargo:root", key: "key", rows: &[], ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(),
+            outcome: None, note: Some(UnsettledListingNote { identity: &identity, message: &message }),
             build_reads: &[], build_writes: &[],
         },
         "one".into(),
