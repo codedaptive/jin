@@ -20,7 +20,8 @@ pub(super) fn stage(pending: &mut PendingRuns, root: &str, elapsed: Duration, co
 pub(super) fn list(pending: &mut PendingRuns, source: &str, elapsed: Duration) -> String {
     pending.stage_listing(UnsettledListing {
         source, key: "k", rows: &[], ended_at: UNIX_EPOCH + elapsed,
-        outcome: UnsettledListingOutcome::Failed { failure: "no" }, build_reads: &[], build_writes: &[],
+        outcome: Some(UnsettledListingOutcome::Failed { failure: "no" }), note: None,
+        build_reads: &[], build_writes: &[],
     })
 }
 

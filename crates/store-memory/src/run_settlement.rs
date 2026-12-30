@@ -1,4 +1,4 @@
-use super::{apply_builds::apply_builds, insert_inventory::insert_inventory, Memory};
+use super::{apply_builds::apply_builds, insert_inventory::insert_inventory, push_findings, Memory};
 use cjin_store::{CallState, Held, PendingPublication, PendingRuns, RunSettlement, StagedRun, UnsettledListing, UnsettledRun};
 use std::sync::MutexGuard;
 
@@ -58,9 +58,15 @@ impl RunSettlement for Memory {
                         }
                         PendingPublication::Listing(index) => {
                             let listing = &pending.listings()[index];
-                            held.listings.push(insert_inventory(
-                                state, &listing.source, listing.inventory.clone(), Some(listing.ended_ms),
-                            ));
+                            if let Some(inventory) = &listing.inventory {
+                                held.listings.push(insert_inventory(
+                                    state, &listing.source, inventory.clone(), Some(listing.ended_ms),
+                                ));
+                            }
+                            if let Some(finding) = listing.note_finding() {
+                                push_findings(state, &[finding]);
+                                changed = true;
+                            }
                             &listing.builds
                         }
                     };

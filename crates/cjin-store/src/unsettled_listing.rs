@@ -1,4 +1,4 @@
-use crate::{UnsettledBuildReads, UnsettledBuildWrites, UnsettledListingOutcome};
+use crate::{UnsettledBuildReads, UnsettledBuildWrites, UnsettledListingNote, UnsettledListingOutcome};
 use cjin_rows::Row;
 use std::time::SystemTime;
 
@@ -8,7 +8,8 @@ pub struct UnsettledListing<'a> {
     pub key: &'a str,
     pub rows: &'a [Row],
     pub ended_at: SystemTime,
-    pub outcome: UnsettledListingOutcome<'a>,
+    pub outcome: Option<UnsettledListingOutcome<'a>>,
+    pub note: Option<UnsettledListingNote<'a>>,
     pub build_reads: &'a [UnsettledBuildReads<'a>],
     pub build_writes: &'a [UnsettledBuildWrites<'a>],
 }
