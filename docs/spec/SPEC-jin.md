@@ -2946,8 +2946,12 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
   modes they are unsettled until the call's deadline has passed and its reports are judged. An unsettled result
   answers no other call. A taken report that is a change to a run's inputs leaves that run not kept, as one during
   which a file changed: its results are withdrawn before they settle, its tests are left to run, and the call exits 5
-  on the line that names the file. The results of a call that ends before its deadline, killed or stopped, never
-  settle, so they answer no later call.
+  on the line that names the file. When a report is taken does not say when its change was made, so a report counts
+  against every run of the call that started before Jin took it and whose inputs it touches, whether that run had
+  ended or not, and however runs overlapped. The rules for a report hold unchanged: a write the change time dates
+  before a run's start, with the margin above, is no change to that run, and neither is the run's own work (rule
+  11.8). The results of a call that ends before its deadline, killed or stopped, never settle, so they answer no later
+  call.
 - **What the system loses.** A quiet window proves nothing: a report may never come. When the system says it lost or
   dropped reports, as on an overflow, every run those reports covered is not kept, as one during which a file changed.
   Its line says the system lost reports of changes during the run, names every test left to run, and names no file.
