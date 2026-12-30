@@ -18,7 +18,7 @@ fn loss_covers_the_watch_from_start_for_errors_and_relevant_rescans() {
         (Ok(rescan.clone().add_path("/elsewhere".into()).add_path(roots[1].clone())), lost),
         (Ok(rescan.add_path("/elsewhere".into())), vec![]),
     ] {
-        assert_eq!(signals(event, since, &roots, None), expected);
+        assert_eq!(signals(event, since, &roots, &Default::default()), expected);
     }
 }
 
@@ -38,7 +38,7 @@ fn paths_keep_their_order_repetitions_and_original_spelling() {
     ] {
         let event = Event::new(kind).add_path(first.into()).add_path("/unwatched".into())
             .add_path(second.into()).add_path(first.into());
-        assert_eq!(signals(Ok(event), since, &["/repo".into(), "/outside".into()], None), expected);
+        assert_eq!(signals(Ok(event), since, &["/repo".into(), "/outside".into()], &Default::default()), expected);
     }
 }
 
@@ -49,6 +49,6 @@ fn a_transient_tracked_name_survives_both_sides_without_a_mark() {
     let tracked = ["target/input".to_owned()].into();
     for kind in [EventKind::Create(CreateKind::Any), EventKind::Remove(RemoveKind::Any)] {
         let event = Event::new(kind).add_path("/repo/target/input".into()).add_path("/repo/target/build".into());
-        assert_eq!(signals(Ok(event), since, &roots, Some(&tracked)), vec![WatchSignal::Named("/repo/target/input".into())]);
+        assert_eq!(signals(Ok(event), since, &roots, &tracked), vec![WatchSignal::Named("/repo/target/input".into())]);
     }
 }

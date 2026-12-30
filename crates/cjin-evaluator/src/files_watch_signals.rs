@@ -1,5 +1,5 @@
-use super::watch_handle_event::NativeEvent;
-use super::watch_record::WatchPaths;
+use super::native_event::NativeEvent;
+use super::watch_paths::WatchPaths;
 use cjin_rows::WatchSignal;
 use notify::Event;
 use std::collections::BTreeSet;
@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 pub(super) fn signals(
-    event: notify::Result<Event>, since: Instant, roots: &[PathBuf], tracked: Option<&BTreeSet<String>>,
+    event: notify::Result<Event>, since: Instant, roots: &[PathBuf], tracked: &BTreeSet<String>,
 ) -> Vec<WatchSignal> {
-    let watch = WatchPaths { roots, tracked };
+    let watch = WatchPaths { roots, tracked: Some(tracked) };
     match watch.handle_event(event) {
         NativeEvent::Lost => vec![WatchSignal::Lost { since }],
         NativeEvent::Ignored => Vec::new(),

@@ -14,16 +14,13 @@ use std::time::Instant;
 
 #[path = "files_watch_source_new.rs"]
 mod files_watch_source_new;
-#[path = "files_watch_source_tracking.rs"]
-mod files_watch_source_tracking;
 #[cfg(test)]
 #[path = "files_watch_source_tests.rs"]
 mod files_watch_source_tests;
 
-#[derive(Default)]
 pub struct FilesWatchSource {
     active: Mutex<Option<(NativeWatcher, Arc<FilesWatchQueue>)>>,
-    tracked: Option<Arc<BTreeSet<String>>>,
+    tracked: Arc<BTreeSet<String>>,
 }
 
 fn queue(source: &FilesWatchSource) -> Option<Arc<FilesWatchQueue>> {
@@ -53,10 +50,10 @@ impl WatchEventSource for FilesWatchSource {
         let queue = Arc::new(FilesWatchQueue::default());
         let output = Arc::clone(&queue);
         let watched = folders.clone();
-        let tracked = self.tracked.clone();
+        let tracked = Arc::clone(&self.tracked);
         let since = SystemWatchClock.now();
         let mut watcher = NativeWatcher::new(move |event| {
-            output.publish(signals(event, since, &watched, tracked.as_deref()));
+            output.publish(signals(event, since, &watched, &tracked));
         }, Config::default()).map_err(|error| CannotWatch { folder: first.clone(), cause: error.to_string() })?;
         for (folder, root) in folders.iter().zip(roots) {
             watcher.watch(folder, RecursiveMode::Recursive)
@@ -67,11 +64,11 @@ impl WatchEventSource for FilesWatchSource {
         Ok(())
     }
 
-    fn try_next(&self) -> Option<WatchEvent> {
-        queue(self)?.next(None)
+    fn try_next(&self, deadline: Instant) -> Option<WatchEvent> {
+        queue(self)?.next(deadline, false)
     }
 
     fn next_until(&self, deadline: Instant) -> Option<WatchEvent> {
-        queue(self)?.next(Some(deadline))
+        queue(self)?.next(deadline, true)
     }
 }

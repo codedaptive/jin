@@ -1,5 +1,8 @@
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex};
+
 impl super::FilesWatchSource {
-    pub fn new() -> Self {
-        Self::default()
+    pub fn new(tracked: &BTreeSet<String>) -> Self {
+        Self { active: Mutex::new(None), tracked: Arc::new(tracked.clone()) }
     }
 }

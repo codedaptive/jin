@@ -1,5 +1,8 @@
 use super::TableWatcher;
-use cjin_rows::{CannotWatch, WatchClock, WatchEvent, WatchEventSource, WatchMode, WatchReport, WatchSignal, Watcher};
+use cjin_rows::{
+    CannotWatch, RunWatchReports, WatchClock, WatchEvent, WatchEventSource, WatchMode, WatchReport, WatchSignal,
+    Watcher,
+};
 use std::collections::{BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -15,7 +18,9 @@ struct Source<'a> {
     clock: &'a Clock,
     events: Mutex<VecDeque<WatchEvent>>,
     deadlines: Mutex<Vec<Instant>>,
-    starts: Mutex<Vec<(WatchMode, Vec<PathBuf>)>>,
+    takes: Mutex<Vec<Instant>>,
+    arrives_at_timeout: Mutex<Vec<WatchEvent>>,
+    starts:Mutex<Vec<(WatchMode, Vec<PathBuf>)>>,
     refusal: Option<CannotWatch>,
 }
 
@@ -25,9 +30,11 @@ impl WatchEventSource for Source<'_> {
         self.refusal.clone().map_or(Ok(()), Err)
     }
 
-    fn try_next(&self) -> Option<WatchEvent> {
+    fn try_next(&self, deadline: Instant) -> Option<WatchEvent> {
+        self.takes.lock().unwrap().push(deadline);
+        let cutoff = deadline.min(self.clock.now());
         let mut events = self.events.lock().unwrap();
-        if events.front().is_some_and(|event| event.received <= self.clock.now()) {
+        if events.front().is_some_and(|event| event.received <= cutoff) {
             events.pop_front()
         } else {
             None
@@ -44,6 +51,7 @@ impl WatchEventSource for Source<'_> {
             Some(event)
         } else {
             *now = (*now).max(deadline);
+            events.extend(self.arrives_at_timeout.lock().unwrap().drain(..));
             None
         }
     }
@@ -54,7 +62,9 @@ fn source(clock: &Clock, events: Vec<WatchEvent>) -> Source<'_> {
         clock,
         events: Mutex::new(events.into()),
         deadlines: Mutex::new(Vec::new()),
-        starts: Mutex::new(Vec::new()),
+        takes: Mutex::new(Vec::new()),
+        arrives_at_timeout: Mutex::new(Vec::new()),
+        starts:Mutex::new(Vec::new()),
         refusal: None,
     }
 }
@@ -76,7 +86,7 @@ fn drain_until_takes_one_window_for_all_runs() {
     let watcher = TableWatcher::new(WatchMode::Files, &events, &clock);
     watcher.start(&[PathBuf::from("/repo")]).unwrap();
     for run in [at(base, 1), at(base, 8)] {
-        let _ = watcher.reports_for_run(SystemTime::UNIX_EPOCH, run);
+        assert_eq!(watcher.reports_for_run(SystemTime::UNIX_EPOCH, run), RunWatchReports::Table(Vec::new()));
     }
     assert_eq!(events.events.lock().unwrap().len(), 3);
     assert!(events.deadlines.lock().unwrap().is_empty());
@@ -87,12 +97,13 @@ fn drain_until_takes_one_window_for_all_runs() {
     assert_eq!(events.events.lock().unwrap().len(), 1);
     assert_eq!(clock.now(), at(base, 20));
     assert!(events.deadlines.lock().unwrap().iter().all(|deadline| *deadline == at(base, 20)));
+    assert_eq!(*events.takes.lock().unwrap(), vec![at(base, 20)]);
 }
 
 #[test]
 fn drain_until_zero_takes_only_queued_events() {
     let base = Instant::now();
-    let clock = Clock(Mutex::new(base));
+    let clock = Clock(Mutex::new(at(base, 1)));
     let path = PathBuf::from("/repo/queued");
     let events = source(&clock, vec![
         WatchEvent { received: base, signal: WatchSignal::Written(path.clone()) },
@@ -102,6 +113,22 @@ fn drain_until_zero_takes_only_queued_events() {
     assert_eq!(watcher.drain_until(base), vec![WatchReport::Written { received: base, path }]);
     assert_eq!(events.events.lock().unwrap().len(), 1);
     assert!(events.deadlines.lock().unwrap().is_empty());
+    assert_eq!(*events.takes.lock().unwrap(), vec![base, base]);
+}
+
+#[test]
+fn drain_until_takes_an_event_queued_as_the_wait_times_out() {
+    let base = Instant::now();
+    let clock = Clock(Mutex::new(base));
+    let path = PathBuf::from("/repo/last");
+    let events = source(&clock, vec![]);
+    events.arrives_at_timeout.lock().unwrap().push(
+        WatchEvent { received: at(base, 10), signal: WatchSignal::Written(path.clone()) },
+    );
+    let watcher = TableWatcher::new(WatchMode::Files, &events, &clock);
+    assert_eq!(watcher.drain_until(at(base, 10)), vec![WatchReport::Written { received: at(base, 10), path }]);
+    assert_eq!(*events.deadlines.lock().unwrap(), vec![at(base, 10)]);
+    assert_eq!(*events.takes.lock().unwrap(), vec![at(base, 10), at(base, 10)]);
 }
 
 #[test]

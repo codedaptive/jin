@@ -33,7 +33,7 @@ impl Watcher for TableWatcher<'_> {
     fn drain_until(&self, deadline: Instant) -> Vec<WatchReport> {
         std::iter::from_fn(|| {
             let waited = (self.clock.now() < deadline).then(|| self.source.next_until(deadline)).flatten();
-            waited.or_else(|| self.source.try_next())
+            waited.or_else(|| self.source.try_next(deadline))
         })
         .take_while(|event| event.received <= deadline)
         .map(report)

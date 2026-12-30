@@ -14,6 +14,16 @@ pub use system_watch_clock::SystemWatchClock;
 #[path = "table_watcher.rs"]
 mod table_watcher;
 pub use table_watcher::TableWatcher;
+#[path = "native_event.rs"]
+mod native_event;
+#[path = "watch_paths.rs"]
+mod watch_paths;
+#[path = "watch_paths_handle_event.rs"]
+mod watch_paths_handle_event;
+#[path = "watch_paths_record.rs"]
+mod watch_paths_record;
+#[path = "watch_paths_relative.rs"]
+mod watch_paths_relative;
 #[path = "watch_handle_event.rs"]
 mod watch_handle_event;
 #[path = "watch_mark.rs"]
