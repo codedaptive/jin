@@ -2987,7 +2987,9 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
 - **What settling is.** Until its call settles them, a run's results are the call's own and touch nothing else. A
   root's listing the call made is kept and settled the same way, as is everything below said of results. So is each
   build record (rule 12.5) a run or listing of the call made: a later call answers from it in place of a traced
-  build, so it settles with the run or listing that made it, and goes when that one is not kept. So does a listing's
+  build, so it settles with the run or listing that made it, and goes when that one is not kept. A build that served
+  the listings of several roots at once, as one Cargo workspace answer does (rule 10.6), was made by each of them: its
+  records settle with each such listing that is kept, and go only when none of them is. So does a listing's
   note (rule 15.15), since a later call reads its roles and takes the newest note as deciding: it settles with its
   listing, and when that listing is not kept the note goes with it and the note before stays the newest.
   - They replace no stored result, register no test, let no receipt be written and end no hold. Every earlier result,
