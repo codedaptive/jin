@@ -69,7 +69,7 @@ Ting, and keeps to it. A line on standard error says each stage and, at least ev
                       <path>, a tab, and the line it needs; change nothing. Each line goes on the first lines of its
                       file, before any code (an attribute such as #![cfg(unix)] is code): a declaration written
                       after code is not read.",
-        "show" => "cjin show [<result id>]: with no id, the stored findings of this repository, oldest first; with a result id a report printed, the output Jin stored with that result.",
+        "show" => "cjin show [<result id>]: with no id, the stored findings of this repository, oldest first, and calls with no recorded end; with a result id a report printed, the output Jin stored with that result.",
         "prune" => "cjin prune [--json]: removes what the store no longer needs to keep, for the whole store at once,
 with no time limit, and runs no test; then compacts the store's file so it shrinks on disk.
 While it runs, a call that only reads the store goes on;

@@ -2,7 +2,7 @@
 use super::shown;
 use cjin_cases::RunnerConfig;
 use cjin_procedure::ListingWhy;
-use cjin_store::{History, Observations, SavedRun};
+use cjin_store::{CallKind, CallStart, History, Observations, SavedRun};
 use store_memory::Memory;
 
 #[test]
@@ -30,6 +30,27 @@ fn shown_selects_findings_or_one_result() {
     ] {
         assert_eq!(shown(&db, result, &[], &|_| panic!("no configured roots")), expected, "{result:?}");
     }
+}
+
+#[test]
+fn shown_reports_an_open_call_without_changing_result_output() {
+    let db = Memory::default();
+    db.start_call(&CallStart {
+        pid: 7319, started_ms: 1700123456789, folder: "/work".into(), commit: None, kind: CallKind::Prove,
+    }).unwrap();
+    let id = db.save_run(&SavedRun {
+        test: "p:t", key: "k", rows: &[], duration_ms: Some(1), platform: "p", outcome: "fail", reason: None,
+        output: "boom\n", caller: "test", group: None,
+    }, &[]).unwrap();
+    let reader = db.reopen();
+    assert_eq!(shown(&reader, Some(&id), &[], &|_| panic!("no configured roots")), Ok("boom\n".into()));
+    let text = shown(&reader, None, &[], &|_| panic!("no configured roots")).unwrap();
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.len(), 1, "{text:?}");
+    assert!(lines[0].contains("no recorded end"), "{text:?}");
+    let tokens: Vec<_> = lines[0].split(|c: char| !c.is_ascii_alphanumeric()).filter(|s| !s.is_empty()).collect();
+    assert!(tokens.windows(2).any(|pair| pair == ["PID", "7319"]), "{text:?}");
+    assert!(tokens.windows(2).any(|pair| pair == ["1700123456789", "ms"]), "{text:?}");
 }
 
 #[test]

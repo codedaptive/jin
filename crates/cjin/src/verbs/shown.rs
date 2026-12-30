@@ -10,7 +10,13 @@ pub(super) fn shown(
 ) -> Result<String, String> {
     match result {
         Some(id) => shown_id(id, db.observation_of(id), &|| db.output_for(id)),
-        None => findings_shown(db.findings()?, runners, listing_why),
+        None => {
+            let mut text = findings_shown(db.findings()?, runners, listing_why)?;
+            for call in db.unclosed_calls()? {
+                text.push_str(&format!("call with no recorded end: PID {}, started at {} ms since the Unix epoch\n", call.pid, call.started_ms));
+            }
+            Ok(text)
+        }
     }
 }
 
