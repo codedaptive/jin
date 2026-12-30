@@ -117,7 +117,7 @@ fn prove_with(
             include_ignored: args.include_ignored, default_base,
         };
         let prune = |report: &mut Report| with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, report));
-        let (attempted, ended) = cjin_procedure::prove_within(&world, settlement, &ask, report, bounded);
+        let (attempted, ended) = cjin_procedure::prove_within(&world, settlement, None, &ask, report, bounded);
         let stored = ended.as_ref().err().and_then(|error| {
             super::store_failed::store_failed(
                 error, report.ran.len(), proved.stopped + attempted.stopped, proved.listings_saved + attempted.listings_saved,

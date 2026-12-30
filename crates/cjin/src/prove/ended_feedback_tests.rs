@@ -87,7 +87,7 @@ fn slow_run() -> Ran {
         case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
         outcome: "pass".into(), reason: None, why_error: String::new(), seconds: Some(6.0), result_id: String::new(),
         output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(6000), file_duration_ms: None,
-        started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH,
+        started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH, ended_monotonic: Instant::now(),
         evidence: Default::default(), tests_left: vec![], staged_run: None,
     }
 }

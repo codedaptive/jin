@@ -233,7 +233,7 @@ fn errors_respect_findings_stops_and_failed_runs() {
                 outcome: "fail".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: String::new(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
                 why: vec![], duration_ms: Some(0), file_duration_ms: None,
-                started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH,
+                started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH, ended_monotonic: Instant::now(),
                 evidence: Default::default(), tests_left: vec![], staged_run: None,
             });
         }
@@ -401,7 +401,7 @@ fn an_exit_1_text_names_each_fault_once() {
                 outcome: "fail".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: String::new(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
                 why: vec![], duration_ms: Some(0), file_duration_ms: None,
-                started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH,
+                started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH, ended_monotonic: Instant::now(),
                 evidence: Default::default(), tests_left: vec![], staged_run: None,
             }],
             ..Report::default()
@@ -475,7 +475,7 @@ fn a_store_fault_core_handed_back_makes_the_told_line_not_kept() {
                 outcome: "fail".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: String::new(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
                 why: vec![], duration_ms: Some(0), file_duration_ms: None,
-                started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH,
+                started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH, ended_monotonic: Instant::now(),
                 evidence: Default::default(), tests_left: vec![], staged_run: None,
             });
         }
@@ -853,7 +853,7 @@ fn exit_one_with_a_told_stop_ends_on_the_stop_without_a_repeat_suffix() {
                 outcome: "fail".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: "result".into(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
                 why: vec![], duration_ms: Some(0), file_duration_ms: None,
-                started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH,
+                started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: std::time::UNIX_EPOCH, ended_monotonic: Instant::now(),
                 evidence: Default::default(), tests_left: vec![], staged_run: None,
             });
         }
