@@ -114,7 +114,8 @@ fn rejects_old_unknown_and_malformed_config() {
         assert!(cause.starts_with("local.toml"), "{text}: {cause}");
         assert!(cause.contains("git mv local.toml local1.toml"), "{text}: {cause}");
         assert!(fault.slower_path.starts_with("git mv local.toml local1.toml,"), "{text}: {error}");
-        assert!(fault.slower_path.ends_with("cjin init"), "{text}: {error}");
+        let after_init = fault.slower_path.split_once("cjin init").expect(&error).1;
+        assert!(after_init.contains("zones"), "{text}: {error}");
     }
 }
 

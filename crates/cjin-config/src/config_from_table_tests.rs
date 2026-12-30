@@ -4,7 +4,7 @@ use cjin_cases::ToolFault;
 use std::path::Path;
 
 macro_rules! old_config_rows {
-    ($($name:ident: $path:expr),+ $(,)?) => {
+    ($($name:ident: $path:expr => $move:expr),+ $(,)?) => {
         $(
             #[test]
             fn $name() {
@@ -12,16 +12,23 @@ macro_rules! old_config_rows {
                 let error = config_from_table(table, Path::new($path)).err().unwrap();
                 assert_eq!(ToolFault::from_text(&error).unwrap().reason, "old-config");
                 let cause = ToolFault::cause(&error).unwrap();
-                assert!(cause.contains($path), "{cause}");
-                assert!(cause.contains(&format!("git mv {}", $path)), "{cause}");
+                let after_move = cause.split_once($move).expect(&cause).1;
+                let after_init = after_move.split_once("cjin init").expect(&cause).1;
+                let before_zones = after_init.split_once("zones").expect(&cause);
+                assert!(before_zones.0.contains("runner"), "{cause}");
+                assert!(before_zones.0.contains("carry") || before_zones.0.contains("copy"), "{cause}");
+                assert!(before_zones.1.contains("cjin init --undeclared"), "{cause}");
+                for token in ["levels = [\"zut\", \"zit\", \"rit\"]", "[[runner]]", "name = \"rs\"", "kind = \"cargo\"", "roots = [\"catalog\", \"loans\"]"] {
+                    assert!(cause.contains(token), "{cause}");
+                }
             }
         )+
     };
 }
 
 old_config_rows! {
-    legacy_old_config_names_file_in_migration: "jin.toml",
-    code_chi_old_config_names_file_in_migration: ".code-chi/jin.toml",
+    legacy_old_config_names_file_in_migration: "jin.toml" => "git mv jin.toml jin1.toml",
+    code_chi_old_config_names_file_in_migration: ".code-chi/jin.toml" => "git mv .code-chi/jin.toml .code-chi/jin1.toml",
 }
 
 macro_rules! bad_check_rows {
