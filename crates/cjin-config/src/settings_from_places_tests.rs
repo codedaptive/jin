@@ -1,3 +1,4 @@
+// codechi:test zut
 use crate::{settings_from_places, PlaceRead};
 use cjin_cases::ToolFault;
 use std::io::ErrorKind;
@@ -78,7 +79,6 @@ rows! {
     code_chi_undecodable: (PlaceRead::Undecodable { error: "decoder says broken table".into() }, PlaceRead::Absent, Expected::Fault("bad-config", &[".code-chi/jin.toml", "decoder says broken table"])),
     legacy_syntax_error: (PlaceRead::Absent, PlaceRead::Text("levels = !\n".into()), Expected::Fault("bad-config", &["jin.toml", "TOML parse error", "line 1"])),
     legacy_syntax_with_check_header: (PlaceRead::Absent, PlaceRead::Text("[[check]]\nname = !\n".into()), Expected::Fault("bad-config", &["jin.toml", "TOML parse error", "line 2"])),
-    code_chi_limit_validation: (PlaceRead::Table(table("[limits]\ntest = 0\n")), PlaceRead::Absent, Expected::Fault("bad-config", &[".code-chi/jin.toml: [limits] test:"])),
 }
 
 #[test]

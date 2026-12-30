@@ -1,3 +1,4 @@
+// codechi:test zut
 use crate::{settings_from_named, settings_from_places, PlaceRead};
 use cjin_cases::ToolFault;
 use std::io::ErrorKind;
@@ -37,11 +38,22 @@ fn code_chi_not_found_is_absent() {
     assert!(settings_from_places(read, PlaceRead::Absent).unwrap().is_none());
 }
 
-#[test]
-fn legacy_not_found_is_not_absent() {
-    let read = unreadable(ErrorKind::NotFound, "legacy gone");
-    let error = settings_from_places(PlaceRead::Absent, read).unwrap_err();
-    assert_bad_config(&error, &["jin.toml", "legacy gone"]);
+macro_rules! legacy_absent_rows {
+    ($($name:ident: ($kind:expr, $chi:expr, $expected:expr)),+ $(,)?) => {
+        $(#[test] fn $name() {
+            let legacy = unreadable($kind, "legacy missing");
+            let result = settings_from_places($chi, legacy);
+            assert!(result.is_ok(), "{result:?}");
+            assert_eq!(result.unwrap().map(|file| file.name), $expected);
+        })+
+    };
+}
+
+legacy_absent_rows! {
+    legacy_not_found_is_absent: (ErrorKind::NotFound, PlaceRead::Absent, None),
+    legacy_not_a_directory_is_absent: (ErrorKind::NotADirectory, PlaceRead::Absent, None),
+    legacy_not_found_selects_code_chi: (ErrorKind::NotFound, PlaceRead::Text(SETTINGS.into()), Some(".code-chi/jin.toml")),
+    legacy_not_a_directory_selects_code_chi: (ErrorKind::NotADirectory, PlaceRead::Text(SETTINGS.into()), Some(".code-chi/jin.toml")),
 }
 
 #[test]

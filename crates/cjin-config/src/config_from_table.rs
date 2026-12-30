@@ -3,7 +3,10 @@ use cjin_cases::{JinConfig, ToolFault};
 use std::path::Path;
 
 pub fn config_from_table(table: toml::Table, name: &Path) -> Result<JinConfig, String> {
-    if table.contains_key("check") {
+    if matches!(
+        table.get("check"),
+        Some(toml::Value::Array(checks)) if !checks.is_empty() && checks.iter().all(toml::Value::is_table)
+    ) {
         return Err(old_config(name));
     }
     validated(table, name).map_err(|cause| bad_config(&cause))

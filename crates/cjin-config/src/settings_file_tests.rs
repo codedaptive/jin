@@ -1,3 +1,4 @@
+// codechi:test zut
 use crate::{settings_from_places, PlaceRead, SettingsFile};
 use cjin_cases::listing_settings;
 
