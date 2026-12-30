@@ -18,7 +18,7 @@ fn kept_listing_distinguishes_content_writes_from_name_changes() {
             fs::create_dir(top.join("a")).unwrap();
             fs::write(top.join("a/x"), "before").unwrap();
             let evaluator = Evaluator::new(top).set_up().unwrap();
-            let discovery = Discovery { rows: vec![evaluator.now(LIST, "a")], tests: vec![], ignored: vec![], uncollected: vec![], roles: Default::default() };
+            let discovery = Discovery { rows: vec![evaluator.now(LIST, "a")], tests: vec![], ignored: vec![], uncollected: vec![], roles: Default::default(), evidence: Default::default() };
             tracer_fake::settle(top, None);
             let since = Instant::now();
             let started = SystemTime::now();

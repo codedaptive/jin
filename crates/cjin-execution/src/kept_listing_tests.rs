@@ -51,7 +51,7 @@ fn check(label: &str, changed: Option<&str>, events: Option<&str>, lost: bool, h
     let tests = vec!["r:sample::test".to_string()];
     let ignored = vec!["r:ignored".to_string()];
     let roles = cjin_cases::FileRoles([("src/a.rs".to_string(), cjin_cases::FileRole::ProductWithTests)].into());
-    let discovery = Discovery { rows: rows.clone(), tests: tests.clone(), ignored: ignored.clone(), uncollected: vec![], roles: roles.clone() };
+    let discovery = Discovery { rows: rows.clone(), tests: tests.clone(), ignored: ignored.clone(), uncollected: vec![], roles: roles.clone(), evidence: Default::default() };
     let source = Source { changed: changed.map(str::to_owned), seen: Mutex::new(Vec::new()),
         evidence: Mutex::new(Vec::new()), top: top.to_path_buf() };
     let evidence = cjin_rows::RunEvidence {

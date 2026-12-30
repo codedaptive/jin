@@ -51,7 +51,7 @@ fn a_refused_listing_that_ended_whole_is_listed_and_its_reads_held() {
         };
         batch.stage(cargo, store, (&["r".into()], true), None);
         assert_eq!(cargo.store.build_reads(store, "other", "a"), None);
-        let listed = Discovery { rows: vec![], tests: vec!["r:sample::test".into()], ignored: vec![], uncollected: vec![], roles: Default::default() };
+        let listed = Discovery { tests: vec!["r:sample::test".into()], ..Default::default() };
         cargo.settle_listing("r", &Ok(listed));
         assert_eq!(cargo.store.build_reads(store, "u", "a"), Some(rows));
     });

@@ -5,7 +5,12 @@ use cjin_runner::ListingError;
 
 fn listing_with_build_evidence(changed: Option<&str>) {
     let source = RecordingRows { changed: changed.map(str::to_owned), ..Default::default() };
-    let expected = evidence("/repo/target/generated");
+    let expected = cjin_rows::RunEvidence {
+        created: ["/repo/target/generated".into()].into(),
+        removed: ["/repo/target/removed".into()].into(),
+        renamed: [("/repo/target/renamed-to".into(), "/repo/target/renamed-from".into())].into(),
+        unresolved: ["/repo/target/unresolved".into()].into(),
+    };
     with_cargo(&source, |cargo| {
         cargo.builds.lock().unwrap().insert("r".into(), Ok(crate::CargoBuild::default()));
         let mut held = cargo.build_evidence.lock().unwrap();
@@ -15,7 +20,7 @@ fn listing_with_build_evidence(changed: Option<&str>) {
         let runner = cjin_cases::RunnerConfig { name: "cargo".into(), kind: "cargo".into(), roots: vec![], program: None };
         let result = cargo.collected_listing(&runner, "r");
         match changed {
-            None => assert!(result.is_ok(), "{:?}", result.err()),
+            None => assert_eq!(result.unwrap().evidence, expected),
             Some(name) => assert!(matches!(result, Err(ListingError::Pending {
                 unkept: Some(cjin_runner::Unkept::Changed(ref actual)), ..
             }) if actual == name)),

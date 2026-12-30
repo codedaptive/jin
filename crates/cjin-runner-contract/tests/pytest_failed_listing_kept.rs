@@ -11,6 +11,22 @@ use cjin_tracer::{StartFault, Traced};
 use std::{collections::BTreeSet, time::Instant};
 use tracer_fake::{settle, Fake};
 
+#[test]
+fn successful_pytest_listing_keeps_trace_evidence() {
+    fixture::fixture("pytest", &[], |ctx| {
+        let created = ctx.evaluator.top().join("sample/collection.log");
+        let tracer = Fake::new([Traced {
+            code: Some(0),
+            output: "CJIN_NODE sample/test_ok.py::test_ok\nCJIN_COUNT 1\n".into(),
+            created: [created.clone()].into(),
+            ..Default::default()
+        }]);
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        let listing = runner.list(&ctx.config.runners[0], "sample").unwrap();
+        assert_eq!(listing.evidence.created, BTreeSet::from([created]));
+    });
+}
+
 #[derive(Debug)]
 enum Expected {
     Kept(&'static str),

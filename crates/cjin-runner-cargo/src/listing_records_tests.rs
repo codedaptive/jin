@@ -18,7 +18,7 @@ fn first_listing_owns_its_harness_placement_and_the_whole_shared_batch() {
         shared.stage(&cargo, &store, (&["a".into(), "b".into()], true), None);
         cargo.keep_built_from("a", "unit/lib", &rows);
         cargo.keep_places("a", &[], &rows).unwrap();
-        let listed = Ok(Discovery { rows: vec![], tests: vec![], ignored: vec![], uncollected: vec![], roles: Default::default() });
+        let listed = Ok(Discovery::default());
         cargo.settle_listing("a", &listed);
         assert_eq!(cargo.take_listing_build_records("b"), BuildRecords::default());
         assert_eq!(cargo.store.take_prebuilt("a", &Default::default()), BuildRecords::default());

@@ -23,7 +23,7 @@ impl Runner for Fake {
         if let Some(error) = &self.listing_error {
             return Err(error.clone());
         }
-        Ok(Discovery { ignored: self.ignored.clone(), rows: self.rows.clone(), tests: self.results.keys().cloned().collect(), uncollected: Vec::new(), roles: Default::default() })
+        Ok(Discovery { ignored: self.ignored.clone(), rows: self.rows.clone(), tests: self.results.keys().cloned().collect(), uncollected: Vec::new(), roles: Default::default(), evidence: Default::default() })
     }
     fn stored_file_of(&self, _case: &TestCase) -> Result<Option<String>, String> {
         Ok(None)

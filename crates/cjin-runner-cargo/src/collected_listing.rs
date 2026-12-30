@@ -102,7 +102,8 @@ impl Cargo<'_> {
         rows.extend(ctx.evaluator.list_rows(root));
         let keep = listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator);
         let mut discovery = ctx.kept_listing(started, since, root, Discovery {
-            rows, tests: listed.tests, ignored: listed.ignored, uncollected: listed.uncollected, roles: Default::default(),
+            rows, tests: listed.tests, ignored: listed.ignored, uncollected: listed.uncollected,
+            roles: Default::default(), evidence: Default::default(),
         }, evidence.as_deref())?;
         self.place(runner, &discovery.tests, &compiled)
             .map_err(|e| changed_first(&discovery.rows, &discovery.tests, faulted(e, Vec::new())))?;
@@ -115,6 +116,7 @@ impl Cargo<'_> {
                 .map_err(|e| changed_first(&discovery.rows, &discovery.tests, pending(e, Vec::new())))?;
         }
         discovery.roles = self.kept_roles(runner, &discovery.tests);
+        discovery.evidence = evidence.map(std::sync::Arc::unwrap_or_clone).unwrap_or_default();
         Ok(discovery)
     }
 }

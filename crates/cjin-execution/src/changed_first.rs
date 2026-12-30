@@ -19,6 +19,7 @@ impl Execution<'_> {
             ignored: vec![],
             uncollected: vec![],
             roles: Default::default(),
+            evidence: Default::default(),
         }, evidence) else { return error };
         rank_change(since, error, unkept)
     }
