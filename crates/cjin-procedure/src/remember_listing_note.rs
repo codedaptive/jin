@@ -10,5 +10,7 @@ pub fn remember_listing_note(
     store: &(dyn Store + Sync), repo: &dyn Repository, top: &Path, states: &FileStates,
     source: &str, why: Option<&str>, roles: Option<&FileRoles>,
 ) -> Result<(), RunFault> {
-    keyed_listing_note(&MissingStore::new(store), repo, top, states, source, why, (roles, None))
+    let missing = MissingStore::new(store);
+    keyed_listing_note(&missing, repo, top, states, source, why, (roles, None))?;
+    missing.said().map_or(Ok(()), |error| Err(error.into()))
 }

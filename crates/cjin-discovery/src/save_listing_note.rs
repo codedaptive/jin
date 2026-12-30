@@ -32,7 +32,7 @@ pub fn save_listing_note<E: From<String>>(
         Some(draft) => stage_note(missing, source, &draft, (identity, message))?,
         None => missing.save_feedback(LISTING_NOTE_KIND, &identity, &message)?,
     }
-    missing.said().map_or(Ok(()), |error| Err(error.into()))
+    Ok(())
 }
 
 fn stage_note(

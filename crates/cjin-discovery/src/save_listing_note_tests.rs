@@ -15,13 +15,13 @@ fn supplied() -> Fields {
 }
 
 #[test]
-fn returns_the_callers_latched_store_error() {
+fn leaves_the_callers_latched_store_error_to_the_caller() {
     let store = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
     let missing = MissingStore::new(&store);
     missing.findings().unwrap();
     let error = missing.said().unwrap();
     let result = save_listing_note::<String>(&missing, |_| None, "py:a", Some("failed"), None, |_| Ok(None));
-    assert_eq!(result, Err(error));
+    assert_eq!((result, missing.said()), (Ok(()), Some(error)));
 }
 
 #[test]

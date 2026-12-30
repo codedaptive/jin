@@ -3,9 +3,22 @@ use crate::declaration_free_code_tests::{Blobs, FREE, ORIGINAL, ZIT};
 use crate::{remember_listing, remember_listing_note, remember_listing_roles};
 use cjin_cases::{FileRole, FileRoles};
 use cjin_repo::FileStates;
-use cjin_store::{History, LISTING_NOTE_KIND};
+use cjin_runner::RunFault;
+use cjin_store::{Deadline, History, LISTING_NOTE_KIND};
 use std::path::Path;
+use std::time::Duration;
 use store_memory::Memory;
+
+#[test]
+fn listing_note_wrappers_return_the_latched_store_error() {
+    let top = Path::new("/missing-worktree");
+    let states = FileStates(Default::default());
+    let store = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+    let error = store.findings().unwrap_err();
+    assert_eq!(remember_listing(&store, &states, "py:a", Some("failed")), Err(error.clone()));
+    let noted = remember_listing_note(&store, &Blobs::default(), top, &states, "py:a", Some("failed"), None);
+    assert_eq!(noted, Err(RunFault::Failed(error)));
+}
 
 #[test]
 fn listing_notes_keep_the_roles_and_declaration_free_code_together() {
