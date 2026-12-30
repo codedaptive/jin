@@ -1,5 +1,6 @@
 use super::Evaluator;
-use cjin_rows::{Row, DIRECTORY, LIST, STAT, UNREADABLE, WT};
+use cjin_rows::{Row, DIRECTORY, LIST, STAT, WT};
+use std::collections::BTreeSet;
 
 impl Evaluator {
     pub(super) fn hashed_now(&self, row: &Row) -> String {
@@ -16,12 +17,12 @@ impl Evaluator {
                 _ => "f".into(),
             },
             (LIST, Some(tree)) => tree.list(&row.name, |rel, folder| self.passes_over(rel, folder)),
-            (LIST, None) => match &self.visible {
-                Some(_) if super::denied_now::denied_now(LIST, &self.top.join(&row.name)) => UNREADABLE.to_owned(),
-                Some(tree) => tree.list(&row.name, |rel, folder| self.passes_over(rel, folder)),
-                None => self.machine(row),
-            },
+            (LIST, None) if self.visible.is_some() => self.listing_digest(&row.name, &BTreeSet::new()),
             _ => self.machine(row),
         }
     }
 }
+
+#[cfg(test)]
+#[path = "hashed_now_tests.rs"]
+mod hashed_now_tests;

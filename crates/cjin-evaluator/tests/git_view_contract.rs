@@ -1,4 +1,4 @@
-use cjin_rows::GitView;
+use cjin_rows::{GitListing, GitView};
 
 mod contract {
     include!("../../cjin-rows/src/git_view_tests.rs");

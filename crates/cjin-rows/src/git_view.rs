@@ -1,6 +1,6 @@
-use std::collections::BTreeSet;
+use crate::GitListing;
 use std::path::Path;
 
 pub trait GitView: Sync {
-    fn names(&self, folder: &Path) -> Result<BTreeSet<String>, String>;
+    fn names(&self, folder: &Path) -> Result<GitListing, String>;
 }

@@ -36,6 +36,7 @@ impl DirectoriesWatchState {
         -> Vec<WatchSignal> {
         match hint {
             DirectoryHint::Lost(folder) => vec![WatchSignal::Lost { since, folder }],
+            #[cfg(not(target_os = "macos"))]
             DirectoryHint::Refused(fault) => vec![refusal(fault)],
             DirectoryHint::Folders(mut folders) => {
                 folders.retain(|folder| self.folders.contains_key(folder));

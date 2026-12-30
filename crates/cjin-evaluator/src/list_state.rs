@@ -21,6 +21,17 @@ pub(super) fn list_state(dir: &Path, passes_over: impl Fn(&str, bool) -> bool) -
     }
 }
 
+pub(super) fn stored_list_digest<'a>(
+    key: &str, git: bool, names: Option<impl Iterator<Item = &'a str>>,
+) -> String {
+    let Some(names) = names else { return ABSENT.to_owned() };
+    let mut kept = names.peekable();
+    if git && key != "." && kept.peek().is_none() {
+        return ABSENT.to_owned();
+    }
+    cjin_tree::names_hash(kept.map(|name| (name, None)))
+}
+
 impl Evaluator {
     pub(super) fn exclude_outputs(&self, rows: &mut [Row], outputs: &BTreeSet<String>) {
         if outputs.is_empty() {
@@ -38,9 +49,21 @@ impl Evaluator {
     }
 
     pub(super) fn filtered_listing(&self, dir: &str, excluded: &str) -> String {
+        let omit = excluded.split('/').filter(|name| {
+            self.commit.is_none() && !has_tracked(&child_rel(dir, name), &self.tracked)
+        }).collect();
+        let digest = self.listing_digest(dir, &omit);
+        if digest == UNREADABLE {
+            return digest;
+        }
+        format!("{digest}/{excluded}")
+    }
+
+    pub(super) fn listing_digest(&self, dir: &str, omit: &BTreeSet<&str>) -> String {
         let key = dir.trim_end_matches('/');
+        let tree = self.commit.as_ref().or(self.visible.as_ref());
         let disk;
-        let names = if let Some(tree) = self.commit.as_ref().or(self.visible.as_ref()) {
+        let names = if let Some(tree) = tree {
             if self.commit.is_none() && super::denied_now::denied_now(LIST, &self.top.join(dir)) {
                 return UNREADABLE.to_owned();
             }
@@ -52,27 +75,15 @@ impl Evaluator {
             };
             disk.as_ref()
         };
-        let digest = names.map_or_else(|| ABSENT.to_owned(), |names| self.filtered_digest(key, names, excluded));
-        format!("{digest}/{excluded}")
-    }
-
-    fn filtered_digest(&self, key: &str, names: &BTreeSet<String>, excluded: &str) -> String {
-        let omit: BTreeSet<_> = excluded.split('/').filter(|name| {
-            self.commit.is_none() && !has_tracked(&child_rel(key, name), &self.tracked)
-        }).collect();
-        let mut kept = names.iter().filter(|name| {
+        let kept = names.map(|names| names.iter().filter_map(|name| {
             let child = child_rel(key, name);
-            let folder = match self.commit.as_ref().or(self.visible.as_ref()) {
+            let folder = match tree {
                 Some(tree) => tree.is_folder(&child),
                 None => read_regular::shape(&self.top.join(&child)) == PathShape::Directory,
             };
-            !self.passes_over(&child, folder) && !omit.contains(name.as_str())
-        }).peekable();
-        if kept.peek().is_none() && key != "." && self.visible.is_some() {
-            ABSENT.to_owned()
-        } else {
-            cjin_tree::names_hash(kept.map(|name| (name.as_str(), None)))
-        }
+            (!self.passes_over(&child, folder) && !omit.contains(name.as_str())).then_some(name.as_str())
+        }));
+        stored_list_digest(key, self.visible.is_some(), kept)
     }
 }
 

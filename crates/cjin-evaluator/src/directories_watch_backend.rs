@@ -10,5 +10,6 @@ pub(super) use native::NativeDirectories;
 pub(super) enum DirectoryHint {
     Folders(Vec<PathBuf>),
     Lost(Option<PathBuf>),
+    #[cfg(not(target_os = "macos"))]
     Refused(cjin_rows::CannotWatch),
 }

@@ -1,11 +1,12 @@
 use super::{denied_now::denied_now, git_view::RepositoryGitView, Evaluator};
-use cjin_rows::{written_name, GitView, LIST, UNREADABLE};
+use cjin_rows::{written_name, GitListing, GitView, LIST, UNREADABLE};
+use read_regular::PathShape;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::path::{Path, MAIN_SEPARATOR};
 
 impl GitView for RepositoryGitView<'_> {
-    fn names(&self, folder: &Path) -> Result<BTreeSet<String>, String> {
+    fn names(&self, folder: &Path) -> Result<GitListing, String> {
         let evaluator = self
             .evaluator
             .get_or_init(|| {
@@ -38,6 +39,9 @@ impl GitView for RepositoryGitView<'_> {
         if denied_now(LIST, &folder) {
             return Err(UNREADABLE.to_owned());
         }
+        if read_regular::shape(&folder) == PathShape::Absent {
+            return Ok(GitListing::Absent);
+        }
         let kept = RefCell::new(BTreeSet::new());
         if let Some(tree) = &evaluator.visible {
             tree.list(written_name(&rel), |child, is_folder| {
@@ -49,6 +53,6 @@ impl GitView for RepositoryGitView<'_> {
                 passed_over
             });
         }
-        Ok(kept.into_inner())
+        Ok(GitListing::Names(kept.into_inner()))
     }
 }

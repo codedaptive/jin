@@ -1,7 +1,7 @@
 use super::TableWatcher;
 use cjin_rows::{
-    CannotWatch, GitView, Row, RunEvidence, WatchClock, WatchEvent, WatchEventSource, WatchJudge,
-    WatchJudgment, WatchMode, WatchReport, WT,
+    CannotWatch, GitListing, GitView, Row, RunEvidence, WatchClock, WatchEvent, WatchEventSource,
+    WatchJudge, WatchJudgment, WatchMode, WatchReport, WT,
 };
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -24,12 +24,12 @@ impl WatchEventSource for Source {
 struct Git(&'static [&'static str]);
 
 impl GitView for Git {
-    fn names(&self, folder: &Path) -> Result<BTreeSet<String>, String> {
+    fn names(&self, folder: &Path) -> Result<GitListing, String> {
         let folder = folder.strip_prefix("/repo").unwrap_or(folder);
-        Ok(self.0.iter().filter_map(|path| {
+        Ok(GitListing::Names(self.0.iter().filter_map(|path| {
             Path::new(path).strip_prefix(folder).ok()?.components().next()
                 .map(|part| part.as_os_str().to_string_lossy().into_owned())
-        }).collect())
+        }).collect()))
     }
 }
 
@@ -122,4 +122,66 @@ cases! {
         read: "src/a.rs", report: "/repo/src/a.rs", made: None,
         visible: &["src/a.rs"], tracked: &["src/a.rs"], changed: true,
     },
+}
+
+enum ListingAtSettle {
+    Absent,
+    Names(&'static [&'static str]),
+}
+
+impl GitView for ListingAtSettle {
+    fn names(&self, folder: &Path) -> Result<GitListing, String> {
+        match self {
+            Self::Absent => Ok(GitListing::Absent),
+            Self::Names(paths) => Git(paths).names(folder),
+        }
+    }
+}
+
+fn judge_listing_transition(before: &str, listing: ListingAtSettle, snapshot: &[&str], expected: WatchJudgment) {
+    let start = Instant::now();
+    let clock = Clock(start);
+    let tracked = BTreeSet::new();
+    let watcher = TableWatcher::new(WatchMode::Directories, &Source, &clock)
+        .judging(Path::new("/repo"), &listing, &tracked, None);
+    let report = WatchReport::Folder {
+        received: start + Duration::from_millis(1),
+        folder: "/repo/transient".into(),
+        names: Ok(snapshot.iter().map(|name| (*name).to_owned()).collect()),
+    };
+    assert_eq!(watcher.judge(
+        (SystemTime::UNIX_EPOCH, start),
+        &[Row::new(cjin_rows::LIST, "transient", before)],
+        &RunEvidence::default(),
+        &[report],
+    ), expected);
+}
+
+macro_rules! listing_transition {
+    ($name:ident, $before:expr, $listing:expr, $snapshot:expr, $expected:expr) => {
+        #[test]
+        fn $name() { judge_listing_transition($before, $listing, $snapshot, $expected); }
+    };
+}
+
+listing_transition!(judge_listing_transition_external_folder_came_and_went,
+    cjin_rows::ABSENT, ListingAtSettle::Absent, &[], WatchJudgment::Kept);
+listing_transition!(judge_listing_transition_names_to_absent,
+    &cjin_tree::names_hash([("x", None)]), ListingAtSettle::Absent, &[],
+    WatchJudgment::Changed("/repo/transient".into()));
+listing_transition!(judge_listing_transition_absent_to_names,
+    cjin_rows::ABSENT, ListingAtSettle::Names(&["transient/x"]), &["x"],
+    WatchJudgment::Changed("/repo/transient".into()));
+listing_transition!(judge_listing_transition_absent_to_empty_nonroot,
+    cjin_rows::ABSENT, ListingAtSettle::Names(&[]), &[], WatchJudgment::Kept);
+
+#[test]
+fn judge_listing_transition_passed_over_children_store_absent_and_keep() {
+    let paths = ["transient/__pycache__/entry.pyc".to_owned()];
+    let tree = cjin_tree::CommitTree::from_paths(paths.iter());
+    let evaluator = crate::Evaluator::with_visible(Path::new("/repo"), tree, &BTreeSet::new());
+    let row = cjin_rows::RowSource::now(&evaluator, cjin_rows::LIST, "transient");
+
+    judge_listing_transition(&row.hash, ListingAtSettle::Names(&[]), &[], WatchJudgment::Kept);
+    assert_eq!(row.hash, "-");
 }

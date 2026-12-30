@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::GitView;
+use crate::{GitListing, GitView};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
@@ -17,18 +17,18 @@ struct LiveGitView {
 }
 
 impl GitView for LiveGitView {
-    fn names(&self, folder: &Path) -> Result<BTreeSet<String>, String> {
+    fn names(&self, folder: &Path) -> Result<GitListing, String> {
         let data = self.data.read().unwrap();
         if data.unreadable.contains(folder) {
             return Err(format!("cannot read {}", folder.display()));
         }
         if !data.folders.contains(folder) {
-            return Ok(BTreeSet::new());
+            return Ok(GitListing::Absent);
         }
-        Ok(data.files.iter().filter_map(|path| {
+        Ok(GitListing::Names(data.files.iter().filter_map(|path| {
             path.strip_prefix(folder).ok()?.components().next()
                 .map(|name| name.as_os_str().to_string_lossy().into_owned())
-        }).collect())
+        }).collect()))
     }
 }
 
@@ -51,16 +51,16 @@ impl LiveGitView {
     }
 }
 
-fn names(values: &[&str]) -> BTreeSet<String> {
-    values.iter().map(|value| (*value).to_owned()).collect()
+fn names(values: &[&str]) -> GitListing {
+    GitListing::Names(values.iter().map(|value| (*value).to_owned()).collect())
 }
 
 fn git_view_contract(
     root: &Path,
     change: impl Fn(Change),
-    judgment: impl Fn(&[PathBuf]) -> Vec<Result<BTreeSet<String>, String>>,
+    judgment: impl Fn(&[PathBuf]) -> Vec<Result<GitListing, String>>,
 ) {
-    let check = |rows: Vec<(&str, Option<BTreeSet<String>>)>| {
+    let check = |rows: Vec<(&str, Option<GitListing>)>| {
         let folders: Vec<_> = rows.iter().map(|(folder, _)| root.join(folder)).collect();
         let results = judgment(&folders);
         assert_eq!(results.len(), rows.len());
@@ -85,7 +85,7 @@ fn git_view_contract(
         ("nested/deep", Some(names(&["leaf.txt"]))),
         ("other", Some(names(&["neighbor.txt"]))),
         ("empty", Some(names(&[]))),
-        ("absent", Some(names(&[]))),
+        ("absent", Some(GitListing::Absent)),
         ("blocked", None),
     ]);
 

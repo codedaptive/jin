@@ -2,7 +2,7 @@
 mod git_view_names {
     use cjin_evaluator::RepositoryGitView;
     use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
-    use cjin_rows::GitView;
+    use cjin_rows::{GitListing, GitView};
     use procio::{RunFault, StopKind};
     use std::collections::BTreeSet;
     use std::path::Path;
@@ -54,7 +54,7 @@ mod git_view_names {
             ("visible descendant", "nested", names(&["item"])),
             ("empty folder", "empty", names(&[])),
         ] {
-            assert_eq!(view.names(&root.join(folder)), Ok(expected), "{case}");
+            assert_eq!(view.names(&root.join(folder)), Ok(GitListing::Names(expected)), "{case}");
         }
     }
 
@@ -69,11 +69,14 @@ mod git_view_names {
     }
 
     #[test]
-    fn names_absent_folder_is_empty() {
+    fn names_tell_absent_from_empty() {
         let tmp = tempfile::tempdir().unwrap();
+        std::fs::create_dir(tmp.path().join("empty")).unwrap();
         let repo = fake(Files::default());
         let view = RepositoryGitView::new(tmp.path(), &repo, None);
-        assert_eq!(view.names(&tmp.path().join("absent")), Ok(names(&[])));
+        for (folder, expected) in [("absent", GitListing::Absent), ("empty", GitListing::Names(names(&[])))] {
+            assert_eq!(view.names(&tmp.path().join(folder)), Ok(expected), "{folder}");
+        }
     }
 
     #[test]
@@ -105,12 +108,12 @@ mod git_view_names {
         repo.state.lock().unwrap().0 = Ok(Files {
             tracked: names(&[".late/file"]), visible: names(&[".late/file"]), ..Files::default()
         });
-        assert_eq!(view.names(root), Ok(names(&[".late"])));
-        assert_eq!(view.names(&root.join("nested")), Ok(names(&[])));
+        assert_eq!(view.names(root), Ok(GitListing::Names(names(&[".late"]))));
+        assert_eq!(view.names(&root.join("nested")), Ok(GitListing::Names(names(&[]))));
         assert_eq!(repo.state.lock().unwrap().1, 1);
         repo.state.lock().unwrap().0 = Ok(Files::default());
         let fresh = RepositoryGitView::new(root, &repo, None);
-        assert_eq!(fresh.names(root), Ok(names(&[])));
+        assert_eq!(fresh.names(root), Ok(GitListing::Names(names(&[]))));
         assert_eq!(repo.state.lock().unwrap().1, 2);
     }
 }

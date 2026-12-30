@@ -1,3 +1,5 @@
+mod git_listing;
+pub use git_listing::GitListing;
 mod git_view;
 pub use git_view::GitView;
 #[cfg(test)]

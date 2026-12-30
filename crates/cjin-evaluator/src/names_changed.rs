@@ -73,10 +73,17 @@ fn listed_without(evaluator: &Evaluator, r: &Row, own: &BTreeSet<PathBuf>) -> St
         let digest = without.split('/').next().unwrap_or_default();
         return format!("{digest}/{excluded}");
     }
+    if evaluator.visible.is_some() && evaluator.commit.is_none() {
+        return evaluator.listing_digest(&r.name, &names);
+    }
     let omitted: BTreeSet<_> = names.iter().map(|name| child_rel(&r.name, name)).collect();
     let passes = |rel: &str, folder: bool| omitted.contains(rel) || evaluator.passes_over(rel, folder);
-    match evaluator.commit.as_ref().or(evaluator.visible.as_ref()) {
+    match &evaluator.commit {
         Some(tree) => tree.list(&r.name, passes),
         None => list_state(&evaluator.top.join(&r.name), |name, folder| passes(&child_rel(&r.name, name), folder)),
     }
 }
+
+#[cfg(test)]
+#[path = "names_changed_tests.rs"]
+mod names_changed_tests;

@@ -33,6 +33,13 @@ fn exclude_outputs_filters_only_the_output_in_the_listed_folder() {
 }
 
 #[test]
+fn empty_git_listing_keeps_only_the_root() {
+    for (key, expected) in [(".", "names:e3b0c44298fc1c149afbf4c8"), ("transient", ABSENT)] {
+        assert_eq!(super::stored_list_digest(key, true, Some(std::iter::empty())), expected, "{key}");
+    }
+}
+
+#[test]
 fn current_finds_a_filtered_top_listing_in_a_commit_tree() {
     let tree = cjin_tree::CommitTree {
         states: Default::default(),

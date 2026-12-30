@@ -1,9 +1,10 @@
 use super::{in_walk, JudgeInputs};
 use crate::{
-    changed_since::spellings, folder_hash::folder_hash, has_tracked::has_tracked, made_path::made_path,
-    outside_names::outside_names, watch::watch_names_changed, Evaluator,
+    changed_since::spellings, folder_hash::folder_hash, has_tracked::has_tracked,
+    list_state::stored_list_digest, made_path::made_path, outside_names::outside_names,
+    watch::watch_names_changed, Evaluator,
 };
-use cjin_rows::{Row, RunEvidence, ABSENT, LIST, OUT, UNREADABLE};
+use cjin_rows::{GitListing, Row, RunEvidence, ABSENT, LIST, OUT, UNREADABLE};
 use read_regular::{shape, PathShape};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -34,20 +35,24 @@ pub(super) fn table_folder_changed(
 fn listing_changed(
     inputs: &JudgeInputs<'_>, folder: &Path, observed: &BTreeSet<String>, row: &Row, run: &RunEvidence,
 ) -> bool {
-    let Ok(visible) = inputs.git.names(folder) else { return true };
     let (listed, excluded) = row.hash.split_once('/').unwrap_or((&row.hash, ""));
-    let names: Vec<_> = observed.iter().filter(|name| {
-        let path = folder.join(name);
-        if !visible.contains(*name) && shape(&path) != PathShape::Absent {
-            return false;
-        }
-        let rel = crate::child_rel::child_rel(&row.name, name);
-        in_walk(inputs, &path) && (!excluded.split('/').any(|output| output == name.as_str())
-            || has_tracked(&rel, inputs.tracked))
-    }).collect();
+    let names = match inputs.git.names(folder) {
+        Err(_) => return true,
+        Ok(GitListing::Absent) => None,
+        Ok(GitListing::Names(visible)) => Some(observed.iter().filter(|name| {
+            let path = folder.join(name);
+            if !visible.contains(*name) && shape(&path) != PathShape::Absent {
+                return false;
+            }
+            let rel = crate::child_rel::child_rel(&row.name, name);
+            in_walk(inputs, &path) && (!excluded.split('/').any(|output| output == name.as_str())
+                || has_tracked(&rel, inputs.tracked))
+        }).collect::<Vec<_>>()),
+    };
     let digest = |own: &BTreeSet<PathBuf>| {
-        cjin_tree::names_hash(names.iter().filter(|name| !own.contains(&folder.join(name)))
-            .map(|name| (name.as_str(), None)))
+        let kept = names.as_ref().map(|names| names.iter()
+            .filter(|name| !own.contains(&folder.join(name))).map(|name| name.as_str()));
+        stored_list_digest(&row.name, true, kept)
     };
     watch_names_changed(&spellings(folder.into()), run, listed, &digest(&BTreeSet::new()), digest)
 }
