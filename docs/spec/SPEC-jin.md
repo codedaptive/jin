@@ -3974,6 +3974,10 @@ judges paths in, and every zone that compares a path with the repository's takes
 - **The plain form.** A verbatim path (`\\?\` or `\??\`) followed by a drive (`X:\`) gives that drive path, and one
   followed by `UNC\` gives `\\server\share\...`. Any other path, a volume GUID path included, is given back unchanged.
   It reads nothing and gives the same answer on every system.
+- **Opening a path in its plain form.** A zone that keeps a path in its plain form may also open it in that form. On
+  Windows the system's file calls add the verbatim prefix themselves to an absolute path past the old length limit,
+  so the plain form opens the file the verbatim one names. A part ending in a dot or a space is the exception: Windows
+  trims it from a path with no prefix, so a path holding such a part is opened in the form it was given.
 - **The canonical form.** The path as the file system resolves it, given in its plain form. Where the file system
   cannot resolve the whole path because a part is missing, the named variant resolves the longest part that exists
   and keeps the missing parts as given.
