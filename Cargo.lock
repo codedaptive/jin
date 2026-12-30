@@ -151,6 +151,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "ccutillib"
+version = "0.1.0"
+source = "git+https://github.com/codedaptive/ccutillib.git?rev=27cd1a8a10fc2b04bf6e3a919710786956d88652#27cd1a8a10fc2b04bf6e3a919710786956d88652"
+dependencies = [
+ "ccutillib-interfaces",
+ "serde",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
+name = "ccutillib-interfaces"
+version = "0.1.0"
+source = "git+https://github.com/codedaptive/ccutillib.git?rev=27cd1a8a10fc2b04bf6e3a919710786956d88652#27cd1a8a10fc2b04bf6e3a919710786956d88652"
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -195,6 +211,7 @@ name = "cjin"
 version = "2.0.15"
 dependencies = [
  "ccsrv-db",
+ "ccutillib",
  "cjin-cases",
  "cjin-config",
  "cjin-diff",
@@ -231,6 +248,7 @@ dependencies = [
  "serde_json",
  "store-memory",
  "tempfile",
+ "toml",
  "windows-sys 0.61.2",
 ]
 
