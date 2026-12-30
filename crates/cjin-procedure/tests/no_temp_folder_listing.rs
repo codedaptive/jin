@@ -90,7 +90,7 @@ fn no_temp_folder_listing((other_root, pending, stop_before, stop_after, pending
         let world = World { runners: &runners, ..*world };
         let ask = Ask { level: "zut".into(), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(23));
+        let (_, result) = cjin_procedure::prove_on_clock(&world, &repo.store, &ask, &mut report, &|| Duration::from_secs(23));
         if build_stop {
             let text = report.text();
             let Err(RunFault::Failed(ending)) = result else { panic!("{result:?}: {text}") };
@@ -191,7 +191,7 @@ fn feedback_root_no_temp_folder((stop, changed): (Option<StopKind>, bool)) {
         let world = World { runners: &runners, ..*world };
         let ask = Ask { level: "zut".into(), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(23));
+        let (_, result) = cjin_procedure::prove_on_clock(&world, &repo.store, &ask, &mut report, &|| Duration::from_secs(23));
         let missing = report.findings.iter().find(|line| line.contains("could not be named"));
         assert!(report.unkept_line.is_none(), "{:?}", report.unkept_line);
         if stop.is_some() {

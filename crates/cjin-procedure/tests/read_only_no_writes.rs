@@ -170,7 +170,7 @@ fn a_refused_write_is_a_read_only_refusal_that_leaves_the_store_usable() {
         let world = World { store: &store, ..*world };
         let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
             because: "asked".into(), jobs: 1, ..Ask::default() };
-        cjin_procedure::prove(&world, &ask, &mut report).1
+        cjin_procedure::prove(&world, &repo.store, &ask, &mut report).1
     });
     let writes = store.into_writes();
     assert_eq!(writes, ["save_inventory_needing"], "{writes:?}");
@@ -206,7 +206,7 @@ macro_rules! refused_prove_rows {
                 let world = World { store: &store, ..*world };
                 let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
                     because: "asked".into(), jobs: 1, ..Ask::default() };
-                cjin_procedure::prove(&world, &ask, &mut report).1
+                cjin_procedure::prove(&world, &repo.store, &ask, &mut report).1
             });
             let writes = store.into_writes();
             assert_eq!(writes.last().map(String::as_str), Some($call), "{writes:?} {}", report.text());

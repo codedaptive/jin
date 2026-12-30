@@ -71,7 +71,7 @@ fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool, unl
         let ask = Ask { level: "zit".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
             full: false, jobs: 1, ..Default::default() };
         let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        let (_, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut report);
         let text = report.text();
         assert_eq!(report.exit, 5, "{name}: {result:?}; {text}");
         let line = if known {
@@ -95,7 +95,7 @@ fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool, unl
         if retry {
             assert_eq!(runners.calls.load(Ordering::SeqCst), 1, "{name}: {text}");
             let mut again = Report::default();
-            let (_, result) = cjin_procedure::prove(&world, &ask, &mut again);
+            let (_, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut again);
             assert!(runners.calls.load(Ordering::SeqCst) >= 2, "{name}: {result:?}; {}", again.text());
         }
     });
@@ -120,7 +120,7 @@ fn unkept_before_told_stop() {
         let world = World { runners: &runners, ..*world };
         let ask = Ask { level: "zut".into(), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        let (_, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut report);
         let text = report.text();
         let unkept = "py:a: a/x.py changed while a's listing was built; a is not listed, and how many tests are left is not yet known.";
         assert!(result.is_ok(), "{result:?}: {text}");

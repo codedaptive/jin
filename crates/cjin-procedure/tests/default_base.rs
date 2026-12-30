@@ -30,7 +30,7 @@ fn prove_reports_default_base() {
                 default_base: kind,
             };
             let mut report = Report::default();
-            let result = cjin_procedure::prove(&world, &ask, &mut report).1;
+            let result = cjin_procedure::prove(&world, &repo.store, &ask, &mut report).1;
             assert_eq!(result.is_err(), early, "{name}: {result:?}");
             assert_eq!(report.default_base.as_deref(), expected, "{name}");
             let text = report.text();

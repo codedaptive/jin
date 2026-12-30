@@ -24,6 +24,7 @@ pub(crate) struct Run<'a> {
     pub(crate) bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
+    pub settlement: &'a (dyn cjin_store::RunSettlement + Sync),
     pub ask: &'a Ask,
     pub scope: Scope,
     pub left_out_names: &'a mut BTreeSet<String>,
@@ -65,18 +66,18 @@ pub(crate) struct Run<'a> {
     pub ended_runners: BTreeSet<String>,
 }
 
-pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), RunFault>) {
+pub fn prove(world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), ask: &Ask, report: &mut Report) -> (Proved, Result<(), RunFault>) {
     let started = Instant::now();
-    prove_on_clock(world, ask, report, &move || started.elapsed())
+    prove_on_clock(world, settlement, ask, report, &move || started.elapsed())
 }
 
 pub fn prove_on_clock(
-    world: &World, ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
+    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
 ) -> (Proved, Result<(), RunFault>) {
-    prove_within(world, ask, report, &BoundedRows::new(world.rows, clock, CHECK_BUDGET))
+    prove_within(world, settlement, ask, report, &BoundedRows::new(world.rows, clock, CHECK_BUDGET))
 }
 
-pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> (Proved, Result<(), RunFault>) {
+pub fn prove_within(world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), ask: &Ask, report: &mut Report, bound: &BoundedRows) -> (Proved, Result<(), RunFault>) {
     let runs_from = cjin_runner::runs_ended();
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let now = || bound.now();
@@ -92,7 +93,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     let waited = read.map(|()| world.ting.await_ready(until, &paths.left_out));
     let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, runs_from, report, |report, proved, unlisted| {
         let mut state = crate::attempt_state::AttemptState {
-            proved, runs_from, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
+            proved, settlement, runs_from, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
             listed: BTreeSet::new(), refused: BTreeSet::new(), told: None, placement_causes: Vec::new(), unlisted, call_scope: crate::call_scope::call_scope(&world.config.zones, ask, None),
         };
         let first = crate::first_attempt::first_attempt(&waited, world, &missing, bound, ask, report, &mut state);

@@ -92,7 +92,7 @@ fn told_listing_then_cut_reach_names_bound_work_before_told_line() {
         let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
             plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        let (_, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut report);
         let text = report.text();
         assert_eq!(report.exit, 5, "{result:?}: {text}");
         let bound: Vec<_> = text.lines().filter(|line| line.starts_with("finding: the bound passed")).collect();
@@ -139,7 +139,7 @@ fn told_listing_then_cut_reach_with_kept_inventory_names_zero_runs_once() {
         let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
             plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
-        let (proved, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        let (proved, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut report);
         let text = report.text();
         assert!(!repo.listed.lock().unwrap().iter().any(|root| root == "py:a"), "{result:?}: {text}");
         assert_eq!(proved.listings_saved, 0, "{result:?}: {text}");
@@ -491,7 +491,7 @@ macro_rules! pend_after_listing_cut {
                     default_base: cjin_procedure::DefaultBase::None,
                 };
                 let mut report = cjin_report::Report::default();
-                let (_, result) = cjin_procedure::prove_on_clock(world, &ask, &mut report,
+                let (_, result) = cjin_procedure::prove_on_clock(world, &repo.store, &ask, &mut report,
                     &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
                 (report, result)
             });

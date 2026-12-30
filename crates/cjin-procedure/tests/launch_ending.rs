@@ -128,6 +128,8 @@ macro_rules! pending_kept_claim_rows {
                 leftovers: vec![], input_gap: 0, outcome: $outcome.into(), reason: None, fault: None,
                 why: $why.into(), output: String::new(), duration_ms: Some(5), file_duration_ms: None,
                 rows: vec![Row::new(WT, "a/src.py", "2")], group: None, untracked: vec![],
+                started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::UNIX_EPOCH,
+                evidence: Default::default(), build_records: Default::default(),
             };
             repo.errors.insert(test.clone(), RunError::from(Ending::Pending {
                 message: "runner reports arrived late".into(), fault: None, tracer_fault: false,

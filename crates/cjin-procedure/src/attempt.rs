@@ -34,6 +34,7 @@ pub(crate) fn attempt(
         bound,
         ignored,
         missing,
+        settlement: state.settlement,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: std::mem::take(state.proved), wants: BTreeMap::new(), failed: BTreeSet::new(), unsettled,
         uncovered: None, known_uncovered: BTreeSet::new(), deferred: BTreeMap::new(),

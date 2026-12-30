@@ -179,7 +179,7 @@ fn check_carried(source: Source) {
         let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
             plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        let (_, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut report);
         if matches!(source, Source::ListingEarly | Source::ListingLate | Source::ListingLateThenEarlyDrain | Source::ListingSameEarly | Source::ListingSameLate | Source::ListingDifferent | Source::Feedback | Source::TracerStopped) {
             assert!(runners.stopped.load(Ordering::SeqCst), "faulting listing was not reached: {}", report.text());
         }

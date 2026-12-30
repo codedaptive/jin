@@ -113,7 +113,7 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
         let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
             plan: false, full: case != Case::CutPickedId, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
-        let (proved, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        let (proved, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut report);
         let stop = result.err().into_iter().map(|fault| fault.message().to_owned()).chain(report.findings.iter().cloned()).collect::<Vec<_>>().join("\n");
         if told {
             let stopped = stop.lines().find(|line| line.contains("because Jin was told to stop")).unwrap();

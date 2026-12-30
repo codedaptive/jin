@@ -33,6 +33,7 @@ impl Run<'_> {
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
             left_out_folders: self.scope.left_out_folders.clone(),
             kinds: cjin_cases::runner_kinds(&world.config.runners),
+            watch: world.config.watch.resolve(cjin_cases::WatchCall::Prove).mode,
             ..Launch::default()
         };
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), ms?))).collect();
@@ -81,7 +82,7 @@ impl Run<'_> {
         let unstarted = std::sync::atomic::AtomicBool::new(false);
         let fatal_runners = Mutex::new(BTreeSet::<(String, String)>::new());
         bound.disarm();
-        let outcome = launch.run(world.store, world.platform, &to_run, report, self.ask.jobs.max(1), permit,
+        let outcome = launch.run(world.store, self.settlement, world.platform, &to_run, report, self.ask.jobs.max(1), permit,
             |case: &TestCase| crate::case_versions::case_versions(runners, config, case), |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;

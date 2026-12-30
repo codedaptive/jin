@@ -378,7 +378,7 @@ impl Repo {
 
     fn prove_with(&self, store: &(dyn cjin_store::Store + Sync), ask: &Ask, proved: &mut Proved) -> (Report, Result<(), RunFault>) {
         let mut report = Report::default();
-        let (carried, result) = self.with_store(store, None, |world| prove(world, ask, &mut report));
+        let (carried, result) = self.with_store(store, None, |world| prove(world, &self.store, ask, &mut report));
         *proved = carried;
         (report, result)
     }
@@ -397,7 +397,7 @@ impl Repo {
         self.with_world(|world| {
             let ask = self.ask("zut", Some("a"), false, full);
             let mut report = Report::default();
-            let (_, result) = cjin_procedure::prove_on_clock(world, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            let (_, result) = cjin_procedure::prove_on_clock(world, &self.store, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
             (report, result)
         })
     }
@@ -633,7 +633,9 @@ impl Repo {
             let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(),
                 why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
                 duration_ms: Some(self.run_ms.get(test).copied().unwrap_or(5)), file_duration_ms: None, rows, group, reason: None, fault: None,
-                untracked: self.untracked_reads.get(test).cloned().unwrap_or_default() };
+                untracked: self.untracked_reads.get(test).cloned().unwrap_or_default(),
+                started: SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: SystemTime::UNIX_EPOCH,
+                evidence: Default::default(), build_records: Default::default() };
             (test.clone(), Ok(run))
         }).collect();
         for test in &self.silent {
