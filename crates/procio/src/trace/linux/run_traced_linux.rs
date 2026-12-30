@@ -33,6 +33,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     use std::time::Instant;
 
     use crate::kept_env::kept_env;
+    use crate::limit_met::limit_met;
     use crate::make_scratch_home::make_scratch_home;
     use crate::other_load::other_load;
     use crate::outcome::Outcome;
@@ -69,6 +70,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
                     wall: start.elapsed(),
                     cpu: None,
                     seen: None,
+                    limit_met: None,
                     start_failed,
                     ended_by_jin: false,
                     tracer_fault: None,
@@ -122,10 +124,20 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     if let Some(home) = home {
         remove_entry(&home, true);
     }
-    let wall = start.elapsed();
+    let (wall, limit_met) = limit_met(&outcome, start, Instant::now(), spec.limit);
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    let report = RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault, no_temp_folder: None };
+    let report = RunReport {
+        limit_met,
+        outcome,
+        wall,
+        cpu,
+        seen,
+        start_failed,
+        ended_by_jin,
+        tracer_fault,
+        no_temp_folder: None,
+    };
     let removed = processes.values().flat_map(|p| p.removed.iter().cloned()).collect();
     let renamed = processes.values().flat_map(|p| p.renamed.iter()).map(|(to, from)| (to.clone(), from.clone())).collect();
     let unresolved_removed = processes.values().flat_map(|p| p.unresolved_removed.iter().cloned()).collect();

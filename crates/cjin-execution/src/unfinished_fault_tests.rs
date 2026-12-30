@@ -35,7 +35,7 @@ fn unfinished_fault_respects_the_first_reached_stop() {
                 assert!(fault.is_none());
             }
             assert_eq!(run.told, expected == "told");
-            assert_eq!(run.over_limit, expected == "limit");
+            assert_eq!(run.over_limit, if expected == "limit" { own.map(at) } else { None });
             assert_eq!(bound_hit, expected == "bound");
             assert_eq!(run.code, code);
             assert_eq!(run.unfinished, unfinished);

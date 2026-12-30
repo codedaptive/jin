@@ -56,7 +56,7 @@ impl Cargo<'_> {
             }
         };
         for (workspace, wanted) in packages {
-            let result = self.build_workspace(&workspace, &wanted, reason, for_listing);
+            let result = self.build_workspace(&workspace, &wanted, for_listing);
             complete(&workspace, wanted, false, result);
         }
         for ((root, workspace), owners) in programs {

@@ -67,7 +67,7 @@ impl Tracer for ProcioIn {
             }, run.report.wall);
         }
         let outcome = outcome_traced::outcome_traced(
-            &run.report.outcome, run.report.start_failed, program, limit,
+            &run.report.outcome, run.report.start_failed, run.report.limit_met, program, limit,
         );
         let mut traced = map_run(run, outcome);
         traced.output = output;

@@ -141,7 +141,9 @@ esac"#));
             ..Default::default()
         }, "4:"),
         ("no status", true, true, Traced { why: "wait failed".into(), ..Default::default() }, "4:"),
-        ("traced deadline", true, false, Traced { code: None, over_limit: true, why: "it passed its 360 s deadline".into(), ..Default::default() }, "4:"),
+        ("traced deadline", true, false, Traced {
+            code: None, over_limit: Some(std::time::Instant::now()), why: "it passed its 360 s deadline".into(), ..Default::default()
+        }, "4:"),
         ("traced hang at its deadline", true, false, Traced {
             wall: std::time::Duration::from_secs(360), why: "it stopped answering".into(), ..Default::default()
         }, "4:"),

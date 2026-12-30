@@ -10,10 +10,11 @@ use tracer_fake::Fake;
 
 #[test]
 fn list_reports_invocation_bound_when_listing_times_out() {
-    cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(60));
+    let bound = Instant::now() + Duration::from_secs(60);
+    cjin_runner::bound_invocation(bound);
     fixture::fixture("pytest", &[], |ctx| {
         let fake = Fake::new([cjin_tracer::Traced {
-            code: None, over_limit: true, why: "passed its deadline".into(), ..Default::default()
+            code: None, over_limit: Some(bound), why: "passed its deadline".into(), ..Default::default()
         }]);
         let config = &ctx.config.runners[0];
         let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(config, "sample").err().expect("listing should fail");

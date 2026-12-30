@@ -256,7 +256,9 @@ fn an_exited_group_keeps_nothing_and_a_stopped_one_keeps_its_failures(ctx: Execu
     let config = &ctx.config.runners[0];
     let printed = "\nrunning 2 tests\ntest two ... FAILED\n".to_string();
     let exited = cjin_tracer::Traced { code: Some(3), output: printed.clone(), ..Default::default() };
-    let stopped = cjin_tracer::Traced { code: None, over_limit: true, output: printed, why: "stopped".into(), ..Default::default() };
+    let stopped = cjin_tracer::Traced {
+        code: None, over_limit: Some(std::time::Instant::now()), output: printed, why: "stopped".into(), ..Default::default()
+    };
     let tracer = Fake::new([exited, stopped]);
     let runner = Cargo::new(Execution { tracer: &tracer, ..ctx });
     let one = TestCase::parse(ID, config).unwrap();

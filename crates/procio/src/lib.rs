@@ -59,6 +59,8 @@ mod kill_group_cmd;
 mod kill_requested;
 #[cfg(unix)]
 mod kill_timeout;
+#[cfg(any(unix, windows))]
+mod limit_met;
 mod limit_reached;
 #[cfg(any(target_os = "linux", test))]
 mod linux;

@@ -35,6 +35,7 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
                 wall: start.elapsed(),
                 cpu: None,
                 seen: None,
+                limit_met: None,
                 start_failed,
                 ended_by_jin: false,
                 tracer_fault: None,

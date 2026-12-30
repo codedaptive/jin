@@ -7,22 +7,24 @@ fn answers_and_faults() {
     use std::process::ExitStatus;
     use std::time::Duration;
 
-    let seen = std::time::Instant::now();
+    let limit_at = std::time::Instant::now();
+    let seen = limit_at + Duration::from_millis(20);
     let start = MetFault::new("cargo", "cargo -V", "not installed", "tool-missing", seen);
     let classified = MetFault::new("other", "other -V", "4:classified", "tool-failed", seen);
     let ended = |status, stop, stdout: &str, stderr: &str| Ok(crate::Ended {
         seen,
         status, stdout: stdout.into(), stderr: stderr.into(), limit: Duration::from_secs(5),
         bounded: false, cut: false, held: false, stop, fault: None,
+        limit_met: (status.is_none() && stop.is_none()).then_some(limit_at),
     });
     let met_after_the_bound = Ok(crate::Ended {
-        seen,
+        seen, limit_met: None,
         status: Some(ExitStatus::from_raw(256)), stdout: String::new(), stderr: "last".into(),
         limit: Duration::from_secs(5), bounded: false, cut: false, held: false, stop: None,
         fault: Some(crate::MetFault::new("cargo", "cargo -V", "exited with 1", "tool-failed", std::time::Instant::now())),
     });
     let at_bound = Ok(crate::Ended {
-        seen,
+        seen, limit_met: None,
         status: None, stdout: String::new(), stderr: String::new(), limit: Duration::from_secs(5),
         bounded: true, cut: false, held: false, stop: None, fault: None,
     });
@@ -37,7 +39,7 @@ fn answers_and_faults() {
         ("fault", Err(classified.clone()), "the Cargo build", "a", Err(Tool(classified))),
         ("deadline", ended(None, None, "", ""), "the Cargo build", "a",
             Err(Tool(MetFault {
-                cause: "the Cargo build was stopped at the 5 s deadline, with every process it started.".into(), met: seen,
+                cause: "the Cargo build was stopped at the 5 s deadline, with every process it started.".into(), met: limit_at,
                 fault: cjin_cases::ToolFault::new("build-timeout", "[limits] build = \"1m\" in jin.toml"),
             }))),
         ("stopped at the bound while it ran", at_bound, "the Cargo build", "a",

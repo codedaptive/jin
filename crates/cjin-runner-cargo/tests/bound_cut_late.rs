@@ -32,8 +32,9 @@ fn check_cut(late: bool, reported: &str, expected: Option<&str>) {
     let evaluator = Evaluator::new(&top).set_up().unwrap();
     let store = Memory::default();
     command_fixture::cached(&store, &build, &build, |_| vec![]);
+    let bound = Instant::now() + Duration::from_secs(30);
     let traced = Traced {
-        code: None, over_limit: true,
+        code: None, over_limit: Some(bound),
         output: format!("running 2 tests\ntest one ... {reported}\ntest two ... "),
         ..Default::default()
     };
@@ -51,7 +52,7 @@ fn check_cut(late: bool, reported: &str, expected: Option<&str>) {
     runner.prebuild_cargo(&["a".into()]);
     let cases = ["one", "two"].map(|name| TestCase::parse(&format!("r:a/test/suite::{name}"), &config.runners[0]).unwrap());
     mark.store(late, Ordering::SeqCst);
-    cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(30));
+    cjin_runner::bound_invocation(bound);
     let result = runner.run_file(&[&cases[0], &cases[1]]).unwrap_err();
     if late {
         assert!(matches!(result.ending, Ending::Pending { unkept: Some(Unkept::LateReports), .. }), "{result:?}");

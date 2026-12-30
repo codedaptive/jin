@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::map_run::map_run;
 
@@ -9,7 +9,9 @@ fn map_run_keeps_run_and_process_removes_and_renames() {
     let paths = |values: &[&str]| values.iter().map(PathBuf::from).collect::<BTreeSet<_>>();
     let moves = |values: &[(&str, &str)]| values.iter()
         .map(|(to, from)| (PathBuf::from(to), PathBuf::from(from))).collect::<BTreeMap<_, _>>();
-    for (label, removed, renamed, unresolved_removed, unresolved_from, unresolved_to) in [
+    let deadline = Instant::now();
+    let seen = deadline + Duration::from_secs(1);
+    for(label, removed, renamed, unresolved_removed, unresolved_from, unresolved_to) in [
         ("remove", paths(&["/w/gone"]), moves(&[]), paths(&["/w/gone"]), paths(&[]), paths(&[])),
         ("rename", paths(&[]), moves(&[("/w/after", "/w/before")]),
             paths(&[]), paths(&["/w/before"]), paths(&["/w/after"])),
@@ -17,7 +19,7 @@ fn map_run_keeps_run_and_process_removes_and_renames() {
         let mut run = procio::TracedRun {
             report: procio::RunReport {
                 outcome: procio::Outcome::Exited { code: 0 }, ended_by_jin: false,
-                wall: Duration::ZERO, cpu: None, seen: None, start_failed: None,
+                wall: Duration::ZERO, cpu: None, seen: Some(seen), limit_met: Some(deadline), start_failed: None,
                 tracer_fault: None, no_temp_folder: None,
             },
             processes: Default::default(),
@@ -42,7 +44,10 @@ fn map_run_keeps_run_and_process_removes_and_renames() {
         first.unresolved_rename_from = unresolved_from.clone();
         first.unresolved_rename_to = unresolved_to.clone();
         run.processes.entry(2).or_default();
-        let traced = map_run(run, Default::default());
+        let outcome = cjin_tracer::Traced { over_limit: Some(deadline), ..Default::default() };
+        let traced = map_run(run, outcome);
+        assert_eq!(traced.over_limit, Some(deadline), "{label}");
+        assert_eq!(traced.seen, Some(seen), "{label}");
         assert_eq!(traced.removed, removed, "{label}");
         assert_eq!(traced.renamed, renamed, "{label}");
         assert_eq!(traced.processes[&1].removed, removed, "{label}");

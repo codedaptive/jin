@@ -3,6 +3,7 @@ use std::time::Instant;
 
 use crate::clean_run::CleanRun;
 use crate::kept_env::kept_env;
+use crate::limit_met::limit_met;
 use crate::make_scratch_home::make_scratch_home;
 use crate::measured::Measured;
 use crate::remove_entry::remove_entry;
@@ -35,6 +36,7 @@ pub(crate) fn run_clean_watched(
                     wall: start.elapsed(),
                     cpu: None,
                     seen: None,
+                    limit_met: None,
                     start_failed,
                     ended_by_jin: false,
                     tracer_fault: None,
@@ -65,11 +67,21 @@ pub(crate) fn run_clean_watched(
     if let Some(home) = home {
         remove_entry(&home, true);
     }
-    let wall = start.elapsed();
+    let (wall, limit_met) = limit_met(&outcome, start, Instant::now(), spec.limit);
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
     Measured {
-        run: RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault: None, no_temp_folder: None },
+        run: RunReport {
+            limit_met,
+            outcome,
+            wall,
+            cpu,
+            seen,
+            start_failed,
+            ended_by_jin,
+            tracer_fault: None,
+            no_temp_folder: None,
+        },
         other_load,
     }
 }

@@ -18,7 +18,7 @@ pub struct Traced {
     pub fault: Option<StartFault>,
     pub no_temp_folder: Option<NoTempFolder>,
     pub unfinished: Option<Unfinished>,
-    pub over_limit: bool,
+    pub over_limit: Option<Instant>,
     pub output: String,
     pub wall: Duration,
     pub seen: Option<Instant>,

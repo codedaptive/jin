@@ -108,6 +108,13 @@ fn run_logged_records_when_its_root_exit_is_seen() {
         } else {
             assert_eq!(report.seen, None, "{name}");
         }
+        if outcome == Outcome::OverLimit {
+            let met = report.limit_met.expect(name);
+            assert!((before + Duration::from_secs(1)..=after - report.wall + Duration::from_secs(1)).contains(&met), "{name}");
+            assert!(report.wall >= Duration::from_secs(1));
+        } else {
+            assert_eq!(report.limit_met, None, "{name}");
+        }
     }
 }
 
@@ -119,7 +126,13 @@ fn an_exit_first_seen_after_the_own_limit_is_over_limit() {
     run_spec.limit = Some(Duration::from_secs(1));
     run_spec.tick = Duration::from_secs(3);
     run_spec.hang_window = Duration::from_secs(120);
-    assert_eq!(run_logged(&run_spec).outcome, Outcome::OverLimit);
+    let before = Instant::now();
+    let report = run_logged(&run_spec);
+    let after = Instant::now();
+    assert_eq!(report.outcome, Outcome::OverLimit);
+    let met = report.limit_met.unwrap();
+    assert!((before + Duration::from_secs(1)..=after - report.wall + Duration::from_secs(1)).contains(&met));
+    assert!(report.wall >= Duration::from_secs(1));
 }
 
 #[cfg(unix)]

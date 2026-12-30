@@ -19,7 +19,7 @@ impl Cargo<'_> {
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
         let manifest = manifest.to_string_lossy();
         let (args, wanted, listing) = self.program_targets(&manifest, owners, root, purpose);
-        let (out, _, _, records) = self.compile_args(workspace, &manifest, &meta, args, reason, ((&wanted, listing.is_some()), listing))?;
+        let (out, _, _, records) = self.compile_args(workspace, &manifest, &meta, args, ((&wanted, listing.is_some()), listing))?;
         let compiled = compiled_inputs(&out, workspace, target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, &wanted)?;

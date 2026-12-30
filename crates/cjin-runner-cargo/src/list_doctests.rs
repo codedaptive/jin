@@ -33,8 +33,8 @@ pub(super) fn list_doctests(
     command.cwd = Some(top.into());
     let mut ended = cjin_runner::run_bounded_merged(&command)?;
     runner.bound_faults.keep(&super::fault_key::fault_key(workspace), &mut ended);
-    if ended.stop.is_some() || (ended.status.is_none() && ended.bounded) {
-        return ended.output(&cjin_runner::command_line(&command), "listing-timeout").map(|_| (None, false));
+    if ended.stop.is_some() || ended.status.is_none() {
+        return ended.output(&cjin_runner::command_line(&command), "build-timeout").map(|_| (None, false));
     }
     if !ended.status.is_some_and(|status| status.success()) {
         if let Some(fault) = super::workspace_fault::workspace_fault(top, locked, &ended.stdout, ended.seen) {

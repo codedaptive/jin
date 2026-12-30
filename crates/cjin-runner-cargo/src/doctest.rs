@@ -17,7 +17,7 @@ impl CargoBuild {
         let mut all = no_wrappers();
         all.extend(environment(runner, self)?);
         let command = cjin_runner::cmd(&cargo(), &args, top, &all);
-        let out = cjin_runner::run_listing(&command, "listing-timeout", &runner.bound_faults, root)
+        let out = cjin_runner::run_listing(&command, "build-timeout", &runner.bound_faults, root)
             .map_err(|e| super::workspace_run_fault::workspace_run_fault(top, locked, e, std::time::Instant::now()))?;
         Ok(out.lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect())
     }

@@ -110,7 +110,9 @@ fn interrupted_pytest_leaves_the_test_unknown_and_names_the_stop() {
 fn a_test_stopped_by_its_limit_is_its_own_error_and_a_file_run_is_retried_test_by_test() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), "def test_one(): pass\ndef test_two(): pass\n").unwrap();
-        let stopped = || Traced { why: "it passed its 30 s deadline".into(), over_limit: true, ..Default::default() };
+        let stopped = || Traced {
+            why: "it passed its 30 s deadline".into(), over_limit: Some(std::time::Instant::now()), ..Default::default()
+        };
         let tracer = Fake::new([stopped(), stopped()]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         let config = &ctx.config.runners[0];

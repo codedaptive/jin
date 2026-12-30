@@ -14,7 +14,10 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
         fs::write(root.join("Cargo.toml"), "[package]\nname='sample'\nversion='0.1.0'\n[lib]\npath='lib.rs'\n").unwrap();
         fs::write(root.join("lib.rs"), "").unwrap();
         tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
-        let tracer = tracer_fake::Fake::new([cjin_tracer::Traced { over_limit: true, ..Default::default() }]);
+        let deadline = Instant::now() + Duration::from_secs(360);
+        let tracer = tracer_fake::Fake::new([cjin_tracer::Traced {
+            over_limit: Some(deadline), seen: Some(deadline + Duration::from_secs(45)), ..Default::default()
+        }]);
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(Execution { tracer: &tracer, ..ctx }).with_build_reads(&store);
         cargo.workspace_meta("sample").unwrap();
@@ -22,6 +25,7 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
         match cargo.run(&case) {
             Err(RunError { ending: Ending::Fatal(cause), faults, .. }) => {
                 let [met] = faults.as_slice() else { panic!("{faults:?}") };
+                assert_eq!(met.met, deadline);
                 assert_eq!(cause, "the Cargo build was stopped at the 360 s deadline, with every process it started.");
                 assert_eq!(met.cause, cause);
                 assert_eq!(met.fault.reason, "build-timeout");
@@ -30,12 +34,15 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
             other => panic!("a test's build past its deadline: {other:?}"),
         }
         for bounded in [false, true] {
-            let tracer = tracer_fake::Fake::new([cjin_tracer::Traced { over_limit: true, ..Default::default() }]);
+            let deadline = Instant::now() + Duration::from_secs(if bounded { 300 } else { 360 });
+            let tracer = tracer_fake::Fake::new([cjin_tracer::Traced {
+                over_limit: Some(deadline), seen: Some(deadline + Duration::from_secs(45)), ..Default::default()
+            }]);
             let store = store_memory::Memory::default();
             let cargo = Cargo::new(Execution { tracer: &tracer, ..ctx }).with_build_reads(&store);
             cargo.workspace_meta("sample").unwrap();
             if bounded {
-                cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(300));
+                cjin_runner::bound_invocation(deadline);
             }
             let error = cargo.list(&ctx.config.runners[0], "sample").err().unwrap();
             assert_eq!(tracer.calls.lock().unwrap()[0].args[0], "build");
@@ -48,8 +55,9 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
                 }
                 ListingError::Pending { message, faults, stop: None, unkept: None, tracer_reason: None, .. } if !bounded => {
                     let [met]: [_; 1] = faults.try_into().unwrap();
+                    assert_eq!(met.met, deadline);
                     assert_eq!(message, met.cause);
-                    assert_eq!(met.fault.reason, "listing-timeout");
+                    assert_eq!(met.fault.reason, "build-timeout");
                     assert_eq!(met.cause, "the Cargo build was stopped at the 360 s deadline, with every process it started.");
                 }
                 other => panic!("bounded={bounded}: {other:?}"),

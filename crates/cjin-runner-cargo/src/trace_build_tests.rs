@@ -41,7 +41,7 @@ fn trace_build_reports_no_temp_folder_instead_of_a_tracer_fault() {
     };
     let runner = Cargo::new(ctx);
     *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());
-    let result = runner.trace_build(Path::new("/repo"), (&["r".into()], true), &[], "build-timeout", |_, _| None);
+    let result = runner.trace_build(Path::new("/repo"), (&["r".into()], true), &[], |_, _| None);
     assert_eq!(result.err(), Some(cjin_runner::StepFault::Tool(cjin_runner::MetFault {
         fault: cjin_cases::ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write"),
         cause: "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory (os error 20)".into(),
@@ -54,11 +54,11 @@ fn trace_build_reports_no_temp_folder_instead_of_a_tracer_fault() {
 fn trace_build_names_the_tracer_fault_whatever_the_build_returns() {
     let mut failures = Vec::new();
     for (label, code, over_limit, told, refused, success) in [
-        ("over_limit", None, true, false, false, false),
-        ("told", None, false, true, false, false),
-        ("refused", None, false, false, true, false),
-        ("failed build", Some(101), false, false, false, false),
-        ("success", Some(0), false, false, false, true),
+        ("over_limit", None, Some(std::time::Instant::now()), false, false, false),
+        ("told", None, None, true, false, false),
+        ("refused", None, None, false, true, false),
+        ("failed build", Some(101), None, false, false, false),
+        ("success", Some(0), None, false, false, true),
     ] {
         let tracer = tracer_fake::Fake::new([Traced {
             code, over_limit, told, refused,
@@ -73,7 +73,7 @@ fn trace_build_names_the_tracer_fault_whatever_the_build_returns() {
         };
         let runner = Cargo::new(ctx);
         *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());
-        let result = runner.trace_build(Path::new("/repo"), (&["r".into()], true), &[], "build-timeout", |_, _| None);
+        let result = runner.trace_build(Path::new("/repo"), (&["r".into()], true), &[], |_, _| None);
         if result.is_ok() != success {
             failures.push(format!("{label}: expected success={success}, got success={}", result.is_ok()));
         }
@@ -108,7 +108,7 @@ fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool,
     let runner = Cargo::new(ctx);
     *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());
     let before = SystemTime::now();
-    let result = runner.trace_build(Path::new("/repo"), (&["r".into(), "s".into()], for_listing), &[], "listing-timeout", |_, seen| {
+    let result = runner.trace_build(Path::new("/repo"), (&["r".into(), "s".into()], for_listing), &[], |_, seen| {
         classify_tool.then(|| StepFault::Tool(MetFault {
             met: seen, fault: cjin_cases::ToolFault::internal(), cause: "classified".into(),
         }))

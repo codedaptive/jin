@@ -38,7 +38,7 @@ pub fn execute(
         &mut run, (!by_bound).then(|| begun + limit), cjin_runner::deadline(), cjin_runner::stop_requested_at(), &launched, &line,
     );
     let ended = super::ended_kind::ended_kind(&run, by_bound).or(bound_hit.then_some(StopKind::Bound));
-    let stopped = (run.over_limit || run.told || bound_hit) && run.code.is_none();
+    let stopped = (run.over_limit.is_some() || run.told || bound_hit) && run.code.is_none();
     let cut = ended.filter(|_| stopped && (by_bound || run.told || bound_hit));
     let late = super::late_start::late_start(not_started.as_ref(), cjin_runner::deadline(), &launched, &line);
     if let Some(start) = not_started.filter(|_| late.is_none() && !run.told) {

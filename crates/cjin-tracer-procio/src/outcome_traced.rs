@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 pub(super) fn outcome_traced(
     outcome: &Outcome,
     start_failed: Option<Instant>,
+    limit_met: Option<Instant>,
     program: &OsStr,
     limit: Duration,
 ) -> Traced {
@@ -31,7 +32,7 @@ pub(super) fn outcome_traced(
         not_installed: matches!(outcome, Outcome::NotInstalled),
         fault: start_failed.and_then(|met| start_fault::start_fault(outcome, met)),
         unfinished: unfinished::unfinished(outcome),
-        over_limit: matches!(outcome, Outcome::OverLimit),
+        over_limit: limit_met.filter(|_| matches!(outcome, Outcome::OverLimit)),
         ..Default::default()
     }
 }

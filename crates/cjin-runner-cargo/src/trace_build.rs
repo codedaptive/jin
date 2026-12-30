@@ -4,7 +4,7 @@ use cjin_tracer::Traced;
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn trace_build(&self, workspace: &Path, listing_roots: (&[String], bool), args: &[String], reason: &str,
+    pub(super) fn trace_build(&self, workspace: &Path, listing_roots: (&[String], bool), args: &[String],
         classify: impl FnOnce(&str, std::time::Instant) -> Option<StepFault>) -> Result<(Traced, bool), StepFault> {
         let (limit, bounded) = cjin_runner::build_limit();
         if let Some(kind) = cjin_runner::launch_refused() {
@@ -16,6 +16,7 @@ impl Cargo<'_> {
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
         let env = self.workspace_env(workspace)?;
         let started = std::time::SystemTime::now();
+        let begun = std::time::Instant::now();
         let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
         if let Some(met) = cjin_execution::no_temp_folder(&trace) {
             return Err(met.into());
@@ -30,9 +31,9 @@ impl Cargo<'_> {
                 "the tracer could not see {} while building {}.", trace.unseen.join(", "), workspace.display()
             ));
         }
-        let seen = trace.seen.unwrap_or_else(std::time::Instant::now);
-        self.check_build_stop(&trace, workspace, limit, bounded, reason, seen)?;
+        self.check_build_stop(&trace, workspace, limit, bounded, begun)?;
         if trace.code != Some(0) {
+            let seen = trace.seen.unwrap_or_else(std::time::Instant::now);
             let (roots, for_listing) = listing_roots;
             let observed = trace.code.filter(|_| for_listing && !missed && !forbidden);
             let fault = failed_build(&trace, seen, classify);

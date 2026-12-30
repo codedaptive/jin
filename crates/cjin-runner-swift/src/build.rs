@@ -31,7 +31,7 @@ impl Swift<'_> {
         self.builds.prune(&package.root, &now).map_err(|e| prune_fault(&scratch, &e))?;
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let command = cjin_runner::cmd(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &self.package_cache()], &cwd, &[]);
-        let result = cjin_runner::run_build(&command, reason, &self.bound_faults, &package.root);
+        let result = cjin_runner::run_build(&command, "build-timeout", &self.bound_faults, &package.root);
         let done: CachedBuild = result.map(|_| (before, untracked)).map_err(|fault| {
             let StepFault::Run(RunFault::Failed(message)) = &fault else { return fault };
             let Some((code, failed)) = message.split_once(':') else { return fault };

@@ -6,6 +6,7 @@ pub(crate) const NOT_LAUNCHED: RunReport = RunReport {
     wall: Duration::ZERO,
     cpu: None,
     seen: None,
+    limit_met: None,
     start_failed: None,
     tracer_fault: None,
     ended_by_jin: false,

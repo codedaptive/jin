@@ -24,6 +24,6 @@ fn silent_multi_case_run_finishes_within_its_summed_limit() {
         OsStr::new(program), &args, &dir, &[], &[], Duration::from_secs(15), None,
     );
     assert_eq!(run.code, Some(0), "{} {}", run.why, run.output);
-    assert!(!run.over_limit, "{} {}", run.why, run.output);
+    assert!(run.over_limit.is_none(), "{} {}", run.why, run.output);
     assert!(run.output.contains("test c ... ok"), "{} {}", run.why, run.output);
 }

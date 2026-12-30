@@ -29,6 +29,7 @@ fn output_reports_exit_or_stop() {
         let ended = crate::Ended {
             seen, status, stdout: stdout.into(), stderr: String::new(), limit, bounded,
             cut, held: false, stop: stopped.then_some(Ended), fault: None,
+            limit_met: (status.is_none() && !bounded && !stopped).then_some(seen),
         };
         assert_eq!(ended.output("x", "build-timeout"), expected, "{status:?} {bounded} {cut} {stopped}");
     }
@@ -48,6 +49,7 @@ fn output_distinguishes_a_refusal_from_a_stopped_wait() {
         crate::Drained { stdout: vec![], stderr: vec![], held: false, holders: vec![] },
         Duration::from_secs(5),
         false,
+        std::time::Instant::now() + Duration::from_secs(5),
     ).output("x", "build-timeout");
     assert_eq!(stopped, Err(Stopped(Ended, crate::told_to_stop("x")).into()));
 }
@@ -66,7 +68,7 @@ fn a_stopped_wait_is_named_by_the_end_that_came_first() {
         let (status, stop) = crate::Ended::status_and_stop(crate::WaitEnd::Stopped, ended_by);
         let ended = crate::Ended {
             seen: std::time::Instant::now(), status, stdout: String::new(), stderr: String::new(), limit: Duration::from_secs(5), bounded: true,
-            cut: false, held: false, stop, fault: None,
+            cut: false, held: false, stop, fault: None, limit_met: None,
         };
         assert_eq!(ended.output("x", "build-timeout"), Err(RunFault::Stopped(kind, message.into()).into()), "{label}");
     }
@@ -101,7 +103,7 @@ fn a_failing_child_that_prints_the_stop_phrase_is_a_failure() {
     use std::time::Duration;
 
     let ended = crate::Ended {
-        seen: std::time::Instant::now(), status: Some(ExitStatus::from_raw(256)),
+        seen: std::time::Instant::now(), limit_met: None, status: Some(ExitStatus::from_raw(256)),
         stdout: crate::told_to_stop("cargo"),
         stderr: String::new(),
         limit: Duration::from_secs(5),
@@ -127,7 +129,27 @@ fn from_drained_keeps_the_fault_it_is_given() {
             crate::Drained { stdout: vec![], stderr: vec![], held: false, holders: vec![] },
             Duration::from_secs(5),
             true,
+            met.met,
         );
         assert_eq!(ended.fault, fault, "{name}");
+    }
+}
+
+#[test]
+fn own_timeout_is_met_at_the_wait_deadline_not_when_seen() {
+    use std::time::{Duration, Instant};
+
+    let deadline = Instant::now();
+    let seen = deadline + Duration::from_secs(2);
+    for reason in ["build-timeout", "listing-timeout"] {
+        let ended = crate::Ended::from_drained(
+            "x", (crate::WaitEnd::Deadline, false, None, seen),
+            crate::Drained { stdout: vec![], stderr: vec![], held: false, holders: vec![] },
+            Duration::from_secs(5), false, deadline,
+        );
+        assert_eq!(ended.seen, seen);
+        let Err(crate::StepFault::Tool(fault)) = ended.output("x", reason) else { panic!("{reason}") };
+        assert_eq!(fault.fault.reason, reason);
+        assert_eq!(fault.met, deadline, "{reason}");
     }
 }

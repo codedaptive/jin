@@ -24,7 +24,7 @@ impl Cargo<'_> {
         if held_stale {
             self.builds.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
         } else {
-            self.rebuild_once(root, &format!("{root}'s harness"), reason)?;
+            self.rebuild_once(root, &format!("{root}'s harness"))?;
         }
         let mut build = build_cargo(self, root, reason, records)?;
         if let Some(why) = dep_info_gone(&build, Path::is_file) {

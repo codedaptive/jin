@@ -120,7 +120,7 @@ fn keep_moves_the_fault_out_of_the_ended_process() {
         let faults = BoundFaults::default();
         let mut ended = crate::Ended {
             seen: met, status: None, stdout: String::new(), stderr: String::new(), limit: Duration::from_secs(5),
-            bounded: true, cut: true, held: false, stop: None, fault: held.clone(),
+            bounded: true, cut: true, held: false, stop: None, fault: held.clone(), limit_met: None,
         };
         faults.keep("a", &mut ended);
         assert_eq!(ended.fault, None, "{name}");

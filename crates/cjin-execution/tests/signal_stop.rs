@@ -15,13 +15,14 @@ use tracer_fake::Fake;
 #[test]
 fn stopped_trace_is_returned_only_for_multiple_cases() {
     let top = Path::new(".");
-    cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(20));
+    let bound = Instant::now() + Duration::from_secs(20);
+    cjin_runner::bound_invocation(bound);
     let rows = [
-        (1, false, false, true, StopKind::Bound),
-        (2, false, false, true, StopKind::Bound),
-        (1, true, true, false, StopKind::Refused),
-        (2, true, true, false, StopKind::Refused),
-        (2, true, false, false, StopKind::Ended),
+        (1, false, false, Some(bound), StopKind::Bound),
+        (2, false, false, Some(bound), StopKind::Bound),
+        (1, true, true, None, StopKind::Refused),
+        (2, true, true, None, StopKind::Refused),
+        (2, true, false, None, StopKind::Ended),
     ];
     let tracer = ToldDuring { reports: Fake::new(rows.map(|(_, told, refused, over_limit, _)| Traced {
         code: None, told, refused, over_limit, ..Default::default()

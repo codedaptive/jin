@@ -13,7 +13,7 @@ pub fn spawn_failed(
     }
     Ok(Ended {
         status: None, stdout: String::new(), stderr: String::new(), limit, bounded: true, cut: true, held: false,
-        stop: None, fault: Some(fault), seen,
+        stop: None, fault: Some(fault), seen, limit_met: None,
     })
 }
 

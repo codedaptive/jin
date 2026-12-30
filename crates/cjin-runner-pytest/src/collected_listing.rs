@@ -51,12 +51,12 @@ impl Pytest<'_> {
             return Err(stopped_fault(kind, &format!("Listing {root}")).into());
         }
         let evidence = cjin_execution::evidence_from_trace(&run);
-        if run.over_limit {
+        if let Some(deadline) = run.over_limit {
             if bounded {
                 return Err(stopped_fault(StopKind::Bound, &format!("Listing {root}")).into());
             }
             return Err(judge(Some(&evidence), &[], cjin_runner::own_limit_fault(
-                &format!("Listing {root}"), limit, "listing-timeout", run.seen.unwrap_or_else(Instant::now),
+                &format!("Listing {root}"), limit, "listing-timeout", deadline,
             )));
         }
         if cjin_runner::ended_after_stop(run.seen, cjin_runner::stop_requested_at()) {

@@ -20,7 +20,7 @@ impl Cargo<'_> {
         self.prebuild_roots(roots.iter().cloned().collect(), "listing-timeout", crate::BuildFor::Prebuild);
     }
 
-    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str, for_listing: bool) -> Result<cjin_runner::BuildRecords, cjin_runner::StepFault> {
+    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], for_listing: bool) -> Result<cjin_runner::BuildRecords, cjin_runner::StepFault> {
         self.unpend_cache(workspace);
         if self.store.read_only {
             self.workspace_meta(&wanted[0])
@@ -51,7 +51,7 @@ impl Cargo<'_> {
         }
         let manifest = self.ctx.evaluator.top().join(&wanted[0]).join("Cargo.toml");
         let (out, untracked, evidence, records) = self.compile(workspace, &manifest.to_string_lossy(), &meta, &ids,
-            reason, (wanted, for_listing))?;
+            (wanted, for_listing))?;
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted)?;

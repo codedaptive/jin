@@ -1,7 +1,7 @@
 use super::{home::Home, package_of::package_of, Cargo};
 
 impl Cargo<'_> {
-    pub(super) fn rebuild_once(&self, root: &str, what: &str, reason: &str) -> Result<(), cjin_runner::StepFault> {
+    pub(super) fn rebuild_once(&self, root: &str, what: &str) -> Result<(), cjin_runner::StepFault> {
         if !self.rebuilt.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_owned()) {
             return Ok(());
         }
@@ -15,7 +15,7 @@ impl Cargo<'_> {
         let (name, _) = package_of(&meta, &manifest)
             .ok_or_else(|| format!("{root}: no package of the workspace has its manifest there"))?;
         self.unpend_cache(&workspace);
-        self.clean_packages(&workspace, &self.ctx.evaluator.top().join(listed).join("Cargo.toml").to_string_lossy(), &[name.to_owned()], reason)
+        self.clean_packages(&workspace, &self.ctx.evaluator.top().join(listed).join("Cargo.toml").to_string_lossy(), &[name.to_owned()])
             .inspect_err(|_| self.bound_faults.move_to(&super::fault_key::fault_key(&workspace), &[root.to_owned()]))?;
         self.builds.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
         self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(

@@ -32,6 +32,7 @@ fn build_output_classifies_the_process_outcome() {
         let ended = crate::Ended {
             seen, status, stdout: stdout.into(), stderr: stderr.into(), limit, bounded,
             cut: false, held: false, stop: stopped.then_some(Ended), fault: None,
+            limit_met: (status.is_none() && !bounded && !stopped).then_some(seen),
         };
         assert_eq!(ended.build_output("x", "build-timeout"), expected, "{status:?} {bounded} {stopped}");
     }

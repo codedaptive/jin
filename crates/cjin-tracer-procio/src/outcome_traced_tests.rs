@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 #[test]
 fn outcome_traced_maps_outcome_fields() {
     let met = Instant::now();
+    let deadline = met + Duration::from_secs(10);
     let mut failed = Vec::new();
     for (label, outcome, start, code, why, told, refused, signal, not_installed, fault, unfinished, over_limit) in [
         ("wait", Outcome::CouldNotFinish { reason: "wait failed".into(), met }, Some(met), None,
@@ -25,7 +26,7 @@ fn outcome_traced_maps_outcome_fields() {
             Some(StartFault { reason: "tool-failed".into(), cause: "denied".into(), met }), None, false),
     ] {
         let result = std::panic::catch_unwind(|| {
-            let traced = outcome_traced(&outcome, start, OsStr::new("x"), Duration::from_secs(10));
+            let traced = outcome_traced(&outcome, start, Some(deadline), OsStr::new("x"), Duration::from_secs(10));
             assert_eq!(traced.code, code, "{label}");
             assert_eq!(traced.why, why, "{label}");
             assert_eq!(traced.told, told, "{label}");
@@ -34,7 +35,7 @@ fn outcome_traced_maps_outcome_fields() {
             assert_eq!(traced.not_installed, not_installed, "{label}");
             assert_eq!(traced.fault, fault, "{label}");
             assert_eq!(traced.unfinished, unfinished, "{label}");
-            assert_eq!(traced.over_limit, over_limit, "{label}");
+            assert_eq!(traced.over_limit, over_limit.then_some(deadline), "{label}");
         });
         if result.is_err() { failed.push(label); }
     }

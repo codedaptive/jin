@@ -37,8 +37,23 @@ fn a_swift_build_stopped_at_the_bound_leaves_the_listing_pending() {
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
+    cjin_runner::set_limits(Duration::from_secs(30), Duration::from_secs(5));
+    let own_runner = Swift::new(ctx, Some(&ting));
+    let before = Instant::now();
+    match own_runner.list(&config, "app") {
+        Err(ListingError::Pending { faults, stop, .. }) => {
+            assert_eq!(stop, None);
+            assert_eq!(faults.len(), 1);
+            assert_eq!(faults[0].fault.reason, "build-timeout");
+            assert!((before + Duration::from_secs(5)..=Instant::now()).contains(&faults[0].met));
+        }
+        Err(other) => panic!("expected a pending listing with a build timeout, got {other:?}"),
+        Ok(_) => panic!("listing succeeded after the build timed out"),
+    }
+    let calls = fs::read_to_string(&log).unwrap();
+    assert_eq!(calls.matches("build --build-tests").count(), 1, "{calls}");
     let runner = Swift::new(ctx, Some(&ting));
-    cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(10));
+    cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(3));
     match runner.list(&config, "app") {
         Err(ListingError::Pending { message, stop, .. }) => {
             assert_eq!(stop, Some(StopKind::Bound), "{message}");
@@ -50,5 +65,5 @@ fn a_swift_build_stopped_at_the_bound_leaves_the_listing_pending() {
         Ok(_) => panic!("listing succeeded after the build timed out"),
     }
     let calls = fs::read_to_string(log).unwrap();
-    assert!(calls.contains("build --build-tests"), "{calls}");
+    assert_eq!(calls.matches("build --build-tests").count(), 2, "{calls}");
 }

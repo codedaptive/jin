@@ -6,6 +6,7 @@ mod tail;
 
 pub struct Ended {
     pub seen: Instant,
+    pub limit_met: Option<Instant>,
     pub status: Option<ExitStatus>,
     pub stdout: String,
     pub stderr: String,
@@ -20,9 +21,10 @@ pub struct Ended {
 impl Ended {
     pub(crate) fn from_drained(
         program: &str, (end, cut, fault, seen): (crate::WaitEnd, bool, Option<MetFault>, Instant),
-        drained: crate::Drained, limit: Duration, bounded: bool,
+        drained: crate::Drained, limit: Duration, bounded: bool, limit_at: Instant,
     ) -> Self {
         let bounded = bounded || cut;
+        let limit_met = (matches!(end, crate::WaitEnd::Deadline) && !bounded).then_some(limit_at);
         let (status, stop) = Self::status_and_stop(end, crate::run_ended_by(bounded));
         let held = drained.held && status.is_some();
         if held {
@@ -30,6 +32,7 @@ impl Ended {
         }
         Self {
             seen,
+            limit_met,
             status,
             stdout: String::from_utf8_lossy(&drained.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&drained.stderr).into_owned(),
@@ -56,15 +59,15 @@ impl Ended {
         if let Some(stop @ (StopKind::Refused | StopKind::Ended)) = self.stop {
             return Err(crate::stopped_fault(stop, what).into());
         }
-        match self.status {
-            Some(status) if status.success() => Ok(self.stdout),
-            Some(status) => {
+        match (self.status, self.limit_met) {
+            (Some(status), _) if status.success() => Ok(self.stdout),
+            (Some(status), _) => {
                 let cause = crate::exit_signal(&status).map_or_else(|| status.to_string(), |n| format!("signal {}", crate::signal_name(n)));
                 Err(format!("{what} exited with {cause}:\n{}", self.tail()).into())
             }
-            None if self.cut => Err(RunFault::Stopped(StopKind::Bound, crate::cut_text(what)).into()),
-            None if self.bounded => Err(crate::stopped_fault(StopKind::Bound, what).into()),
-            None => Err(crate::own_limit_fault(what, self.limit, reason, self.seen).into()),
+            (None, _) if self.cut => Err(RunFault::Stopped(StopKind::Bound, crate::cut_text(what)).into()),
+            (None, Some(met)) => Err(crate::own_limit_fault(what, self.limit, reason, met).into()),
+            (None, None) => Err(crate::stopped_fault(StopKind::Bound, what).into()),
         }
     }
 
@@ -73,7 +76,7 @@ impl Ended {
         let by_bound = kind == StopKind::Bound;
         Some(Ended {
             seen: Instant::now(), status: None, stdout: String::new(), stderr: String::new(), limit, bounded: bounded || by_bound,
-            cut: false, held: false, stop: (!by_bound).then_some(kind), fault: None,
+            cut: false, held: false, stop: (!by_bound).then_some(kind), fault: None, limit_met: None,
         })
     }
 }

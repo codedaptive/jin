@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 impl Cargo<'_> {
-    pub(crate) fn compile_args(&self, workspace: &Path, manifest: &str, meta: &Value, mut args: Vec<String>, reason: &str,
+    pub(crate) fn compile_args(&self, workspace: &Path, manifest: &str, meta: &Value, mut args: Vec<String>,
         (listing_roots, owner): ((&[String], bool), Option<&str>))
         -> Result<(String, crate::units_untracked::UnitsUntracked, Option<Arc<cjin_rows::RunEvidence>>, cjin_runner::BuildRecords), cjin_runner::StepFault> {
         let mut records = cjin_runner::BuildRecords::default();
@@ -19,14 +19,14 @@ impl Cargo<'_> {
         let Some(store) = self.reads else {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
             let env = self.workspace_env(workspace)?;
-            let output = crate::run_cargo::run_cargo(&args, top, &env, reason, &self.bound_faults, &crate::fault_key::fault_key(workspace))
+            let output = crate::run_cargo::run_cargo(&args, top, &env, "build-timeout", &self.bound_faults, &crate::fault_key::fault_key(workspace))
                 .map_err(|e| crate::workspace_run_fault::workspace_run_fault(top, locked, e, std::time::Instant::now()))?;
             return Ok((crate::library::archives(&output, None)?, Default::default(), None, records));
         };
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let (mut trace, explained) = self.trace_build(workspace, listing_roots, &args, reason,
+            let (mut trace, explained) = self.trace_build(workspace, listing_roots, &args,
                 |error, seen| crate::workspace_fault::workspace_fault(top, locked, error, seen))?;
             let ended = SystemTime::now();
             let written = cjin_execution::record_written(build_writes(&trace.processes));
@@ -50,7 +50,7 @@ impl Cargo<'_> {
                     return Err(format!("no matching traced build reads after rebuilding {package}").into());
                 }
             }
-            self.clean_packages(workspace, manifest, &missing, reason)?;
+            self.clean_packages(workspace, manifest, &missing)?;
         }
     }
 }

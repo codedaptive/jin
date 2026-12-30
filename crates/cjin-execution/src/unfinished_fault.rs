@@ -15,7 +15,7 @@ pub(crate) fn unfinished_fault(
     match reached {
         Some(StopCause::Bound) => (None, true),
         Some(_) => {
-            run.over_limit = true;
+            run.over_limit = own_end;
             (None, false)
         }
         None => (Some(MetFault::new(tool, command, &wait.cause, "internal", wait.met)), false),

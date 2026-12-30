@@ -13,7 +13,7 @@ fn a_build_after_the_bound_has_passed_launches_nothing() {
         fs::write(root.join("Cargo.toml"), "[package]\nname='sample'\nversion='0.1.0'\n[lib]\npath='lib.rs'\n").unwrap();
         fs::write(root.join("lib.rs"), "").unwrap();
         tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
-        let tracer = tracer_fake::Fake::new([cjin_tracer::Traced { over_limit: true, ..Default::default() }]);
+        let tracer = tracer_fake::Fake::new([]);
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(Execution { tracer: &tracer, ..ctx }).with_build_reads(&store);
         cargo.workspace_meta("sample").unwrap();

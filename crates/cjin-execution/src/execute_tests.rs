@@ -959,7 +959,8 @@ fn execute_keeps_results_without_a_trace() {
     ] {
         let row = std::panic::catch_unwind(|| {
             let tracer = Fake::new([Traced {
-                code, over_limit, output: "1 failed in 0.01s".into(), unseen: vec![unseen.into()], ..Default::default()
+                code, over_limit: over_limit.then(std::time::Instant::now), output: "1 failed in 0.01s".into(),
+                unseen: vec![unseen.into()], ..Default::default()
             }]);
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },

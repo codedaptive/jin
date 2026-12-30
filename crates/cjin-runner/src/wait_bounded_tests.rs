@@ -29,7 +29,8 @@ fn an_own_exit_seen_after_the_bound_is_the_bounds_stop() {
         let drained = crate::Drained {
             stdout: b"out".to_vec(), stderr: stderr.as_bytes().to_vec(), held: false, holders: vec![],
         };
-        let ended = crate::Ended::from_drained("x", (end, cut, None, seen), drained, Duration::from_secs(5), cut);
+        let limit = Duration::from_secs(5);
+        let ended = crate::Ended::from_drained("x", (end, cut, None, seen), drained, limit, cut, seen + limit);
         let result = ended.build_output("x", if listing { "listing-timeout" } else { "build-timeout" });
         match expected {
             Ok(text) => assert_eq!(result, Ok(text.to_owned()), "{name}"),

@@ -9,6 +9,7 @@ pub struct RunReport {
     pub wall: Duration,
     pub cpu: Option<Duration>,
     pub seen: Option<Instant>,
+    pub limit_met: Option<Instant>,
     pub start_failed: Option<Instant>,
     pub tracer_fault: Option<(Instant, String)>,
     pub no_temp_folder: Option<crate::NoTempFolder>,
