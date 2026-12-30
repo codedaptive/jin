@@ -1,4 +1,4 @@
-// codechi:test validation
+// codechi:test zit
 #![cfg(unix)]
 #[path = "swift/fake.rs"]
 mod fake;
@@ -30,7 +30,8 @@ fn a_requested_stop_interrupts_swift() {
     let (program, _) = driver(&top, &[Answer {
         root: "app", described: Some(described.into()), dumped: Some(dumped.into()),
     }], "", "");
-    fs::write(top.join("fake-swift/list.sh"), "sleep 5\n").unwrap();
+    let marker = top.join("marker");
+    fs::write(top.join("fake-swift/list.sh"), format!(": > '{}'\nsleep 5\n", marker.display())).unwrap();
     let (config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
@@ -39,13 +40,20 @@ fn a_requested_stop_interrupts_swift() {
     tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, Some(&ting));
     let start = Instant::now();
-    let stop = std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_millis(300));
+    let (cancel, cancelled) = std::sync::mpsc::channel::<()>();
+    let stop = std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_secs(60);
+        while !marker.exists() {
+            if cancelled.try_recv().is_ok() || Instant::now() >= until { return false; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
         cjin_runner::request_stop();
+        true
     });
     let result = runner.list(&config, "app");
     let elapsed = start.elapsed();
-    stop.join().unwrap();
+    let _ = cancel.send(());
+    assert!(stop.join().unwrap(), "listing did not reach its child: {:?}", result.as_ref().err());
     let error = result.err().expect("the stop did not interrupt the Swift listing");
     assert!(matches!(error, ListingError::Pending { stop: Some(StopKind::Ended), .. }), "{error:?}");
     assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");

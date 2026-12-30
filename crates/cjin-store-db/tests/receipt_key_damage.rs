@@ -19,7 +19,7 @@ fn raw_db(dir: &Path) -> Db {
         table("receipts", vec![C::text("id"), C::text("node"), C::text("level"), C::text("code"), C::text("outcome"), C::text("tests"), C::text("children"), C::int("sequence")]),
         table("receipt_states", vec![C::text("id"), C::text("node"), C::text("level"), C::text("files"), C::text("outside"), C::int("sequence"), C::int("complete")]),
     ];
-    Db::open(&store_path(dir, "proof"), &SchemaDeclaration::new("ccjin", 21, tables), OpenMode::Write).unwrap()
+    Db::open(&store_path(dir, "proof"), &SchemaDeclaration::new("ccjin", 22, tables), OpenMode::Write).unwrap()
 }
 
 fn by_id(table: &str, id: &str) -> StoragePredicate {
@@ -60,7 +60,7 @@ fn fractional_sequence_case(table: &str) {
         "receipt_states" => vec![C::text("id"), C::text("node"), C::text("level"), C::text("files"), C::text("outside"), C::int("sequence"), C::int("complete")],
         _ => unreachable!(),
     };
-    let schema = SchemaDeclaration::new("ccjin", 21, vec![TableDeclaration::new(table, columns, vec!["id".into()])]);
+    let schema = SchemaDeclaration::new("ccjin", 22, vec![TableDeclaration::new(table, columns, vec!["id".into()])]);
     let raw = Db::open(&store_path(dir.path(), "proof"), &schema, OpenMode::Write).unwrap();
     let which = StoragePredicate::Eq(Column::new(table, "id"), TypedValue::Text(id));
     let changed = raw.write(|rows| rows.update(table, [("sequence".into(), TypedValue::Float(0.5))].into(), &which).map_err(Db::kit)).unwrap();

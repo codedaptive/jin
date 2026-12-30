@@ -9,8 +9,8 @@ impl Inventories for MissingStore<'_> {
         Ok(self.read(|s| s.inventories_of(source)))
     }
 
-    fn save_inventory_needing(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&BTreeMap<String, String>>) -> Result<(), String> {
-        if self.write(false, |s| s.save_inventory_needing(source, key, rows, tests, ignored, needs_features).map(|()| true))? {
+    fn save_inventory_needing(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&BTreeMap<String, String>>, test_files: &[(String, String)]) -> Result<(), String> {
+        if self.write(false, |s| s.save_inventory_needing(source, key, rows, tests, ignored, needs_features, test_files).map(|()| true))? {
             self.saved.lock().unwrap_or_else(PoisonError::into_inner).push(source.to_string());
         }
         Ok(())

@@ -57,7 +57,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
             }
         }
         Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-            duration_ms: 1, leftovers: vec![], rows: vec![Row::new(WT, id, "h")], group: None,
+            duration_ms: Some(1), file_duration_ms: None, leftovers: vec![], rows: vec![Row::new(WT, id, "h")], group: None,
             untracked: vec![], fault: None }])
     });
     let requested = stopper.join().unwrap();

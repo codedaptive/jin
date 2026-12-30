@@ -56,8 +56,8 @@ esac
     for key in ["k1", "k2", "k3"] {
         let rows = [cjin_rows::Row::new(cjin_rows::WT, "z/test_pass.py", key)];
         ids.push(store.save_run(&SavedRun {
-            test, key, rows: &rows, duration_ms: 1, platform: "p", outcome: "pass", reason: None, output: "", caller: "test", group: None,
-        }).unwrap());
+            test, key, rows: &rows, duration_ms: Some(1), platform: "p", outcome: "pass", reason: None, output: "", caller: "test", group: None,
+        }, &[]).unwrap());
         std::thread::sleep(Duration::from_millis(5));
     }
     drop(store);

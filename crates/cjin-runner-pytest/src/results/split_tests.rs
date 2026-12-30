@@ -16,7 +16,7 @@ fn split_keeps_reported_results_after_a_failed_wait() {
         let row = std::panic::catch_unwind(|| {
             let run = TestRun {
                 leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: Some(Unclear), why: "wait failed".into(),
-                output: String::new(), duration_ms: 10, rows: vec![], group: None,
+                output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
                 untracked: vec![], fault: Some(fault.clone()),
             };
             let reports = nodes.iter().map(|node| ((*node).into(), ("pass".into(), String::new(), 1, BTreeSet::new()))).collect();
@@ -25,6 +25,7 @@ fn split_keeps_reported_results_after_a_failed_wait() {
             assert_eq!(faults.as_slice(), std::slice::from_ref(&fault));
             assert_eq!(kept.iter().map(|r| r.as_ref().map(|r| r.outcome.as_str())).collect::<Vec<_>>(), outcomes);
             assert!(kept.iter().flatten().all(|r| r.fault.is_none()));
+            assert!(kept.iter().flatten().all(|r| (r.duration_ms, r.file_duration_ms) == (Some(1), Some(9))));
         });
         if row.is_err() { failed.push(label); }
     }
@@ -50,7 +51,7 @@ fn faulted_stray_row(second: &str, expected: [Option<&str>; 2]) {
     let fault = cjin_runner::MetFault::new("pytest", "pytest", "wait failed", "internal", std::time::Instant::now());
     let run = TestRun {
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: Some(Unclear), why: "wait failed".into(),
-        output: String::new(), duration_ms: 10, rows: vec![], group: None,
+        output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
         untracked: vec![], fault: Some(fault.clone()),
     };
     let reports = [("a", "pass"), ("b", second), ("c", "pass")].into_iter()
@@ -63,9 +64,74 @@ fn faulted_stray_row(second: &str, expected: [Option<&str>; 2]) {
     if let Some(failure) = &kept[1] {
         assert_eq!(failure, &TestRun {
             leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: Some(Reported), why: String::new(),
-            output: "b output".into(), duration_ms: 1, rows: vec![], group: None, untracked: vec![], fault: None,
+            output: "b output".into(), duration_ms: Some(1), file_duration_ms: Some(8), rows: vec![], group: None, untracked: vec![], fault: None,
         });
     }
+}
+
+#[test]
+fn split_partial_subtracts_discarded_pass_time() {
+    let cases = ["a", "b", "c"].map(|node| TestCase {
+        id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
+    });
+    let run = TestRun {
+        leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: Some(Exit(1)), why: String::new(),
+        output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
+        untracked: vec![], fault: None,
+    };
+    let reports = [("a", "pass", 2), ("b", "fail", 3)].into_iter()
+        .map(|(node, outcome, ms)| (node.into(), (outcome.into(), String::new(), ms, BTreeSet::new())))
+        .collect();
+    let result = split(&cases.each_ref(), reports, Some(1), run, None, false);
+    let Err(RunError { ending: Ending::Partial, kept, .. }) = result else { panic!("{result:?}") };
+    assert_eq!(kept.iter().map(|r| r.as_ref().map(|r| (r.outcome.as_str(), r.duration_ms, r.file_duration_ms))).collect::<Vec<_>>(),
+        [None, Some(("fail", Some(3), Some(5))), None]);
+}
+
+macro_rules! split_own_time_rows {
+    ($($name:ident: $count:expr, $wall:expr, $first:expr, $expected:expr, $file:expr;)+) => {$ (
+        #[test]
+        fn $name() { split_own_time_row($count, $wall, $first, $expected, $file); }
+    )+};
+}
+
+split_own_time_rows! {
+    split_grouped_own_time_with_overhead: 2, Some(13), 0, &[Some(0), Some(4)], Some(9);
+    split_grouped_own_time_beyond_wall: 2, Some(2), 0, &[Some(0), Some(4)], Some(0);
+    split_grouped_own_time_without_wall: 2, None, 0, &[Some(0), Some(4)], None;
+    split_single_own_time_with_overhead: 1, Some(13), 0, &[Some(0)], Some(13);
+    split_single_measured_own_time_with_overhead: 1, Some(13), 4, &[Some(4)], Some(9);
+    split_single_own_time_without_wall: 1, None, 0, &[Some(0)], None;
+}
+
+fn split_own_time_row(count: usize, duration_ms: Option<i64>, first_ms: i64, expected: &[Option<i64>], file_ms: Option<i64>) {
+    let cases = ["one", "two"].map(|node| TestCase {
+        id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
+    });
+    let run = TestRun {
+        reason: Some(Reported), outcome: "pass".into(), output: String::new(), why: String::new(),
+        duration_ms, file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
+    };
+    let reports = [("one", first_ms), ("two", 4)].into_iter().take(count)
+        .map(|(node, ms)| (node.into(), ("pass".into(), String::new(), ms, BTreeSet::new()))).collect();
+    let runs = split(&cases.each_ref()[..count], reports, Some(0), run, None, false).unwrap();
+    assert_eq!(runs.iter().map(|r| r.duration_ms).collect::<Vec<_>>(), expected);
+    assert!(runs.iter().all(|r| r.file_duration_ms == file_ms));
+}
+
+#[test]
+fn split_single_limit_without_own_time() {
+    let case = TestCase {
+        id: "pytest:one".into(), runner: "pytest".into(), kind: TestKind::Pytest { node: "one".into() },
+    };
+    let run = TestRun {
+        reason: Some(Reason::Limit), outcome: "error".into(), output: String::new(), why: String::new(),
+        duration_ms: Some(61_000), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![],
+        group: None, untracked: vec![], fault: None,
+    };
+    let runs = split(&[&case], Default::default(), None, run, None, false).unwrap();
+    assert_eq!(runs[0].reason, Some(Reason::Limit));
+    assert_eq!((runs[0].duration_ms, runs[0].file_duration_ms), (None, Some(61_000)));
 }
 
 #[test]
@@ -97,7 +163,7 @@ fn split_reasons() {
         let limit = reason == Reason::Limit;
         let run = TestRun {
             leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(reason), why: "slow".into(),
-            output: "ModuleNotFoundError: No module named 'pytest'\n".into(), duration_ms: 10, rows: vec![], group: None,
+            output: "ModuleNotFoundError: No module named 'pytest'\n".into(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
             untracked: Vec::new(), fault: None,
         };
         let entries = ["one", "two"].into_iter().zip(&reports).map(|(node, said)| {
@@ -127,6 +193,8 @@ fn split_reasons() {
                 runs.into_iter().map(|test| test.reason).collect()
             }
             Err(RunError { ending: Ending::Partial | Ending::Bounded { .. }, kept, .. }) => {
+                let file_ms = if reports.len() == 2 { 8 } else { 9 };
+                assert!(kept.iter().flatten().all(|r| (r.duration_ms, r.file_duration_ms) == (Some(1), Some(file_ms))));
                 kept.into_iter().map(|test| test.and_then(|t| t.reason)).collect()
             }
             Err(RunError { ending: Ending::Unknown { message, reason }, .. }) => {
@@ -139,7 +207,7 @@ fn split_reasons() {
     }
     let run = TestRun {
         leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: Some(Exit(1)), why: String::new(),
-        output: String::new(), duration_ms: 10, rows: vec![], group: None,
+        output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     };
     let entries = [("one", "skipped"), ("two", "pass")].into_iter()
@@ -153,14 +221,15 @@ fn split_words_a_cut_run_by_its_kind() {
     let cases = ["one", "two"].map(|node| TestCase {
         id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
     });
-    for (stop, message) in [
-        (StopKind::Refused, cjin_runner::refused_by_stop("pytest:one")),
-        (StopKind::Ended, cjin_runner::told_to_stop("pytest:one")),
-        (StopKind::Bound, cjin_runner::stopped_at_bound("pytest:one", std::time::Duration::from_secs(7))),
+    for (stop, duration_ms, message) in [
+        (StopKind::Refused, Some(7_000), cjin_runner::refused_by_stop("pytest:one")),
+        (StopKind::Ended, Some(7_000), cjin_runner::told_to_stop("pytest:one")),
+        (StopKind::Bound, Some(7_000), cjin_runner::stopped_at_bound("pytest:one", std::time::Duration::from_secs(7))),
+        (StopKind::Bound, None, cjin_runner::stop_text(StopKind::Bound, "pytest:one")),
     ] {
         let run = TestRun {
             reason: Some(Unclear), outcome: "error".into(), output: String::new(), why: String::new(),
-            duration_ms: 7_000, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
+            duration_ms, file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let cut = split(&cases.each_ref(), Reports::new(), None, run, Some(stop), false);
         assert_eq!(cut, Err(RunError::from(Ending::Bounded { stop, message }).with_kept(vec![None, None])));
@@ -185,7 +254,7 @@ fn split_error_rows_give_the_error_line_and_keep_the_output() {
     ] {
         let run = TestRun {
             reason: Some(Exit(1)), outcome: outcome.into(), output: String::new(), why: "file run failed".into(),
-            duration_ms: 2, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
+            duration_ms: Some(2), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let mut reports = Reports::from([("one".into(), ("error".into(), output.into(), 1, BTreeSet::new()))]);
         if count == 2 {
@@ -209,7 +278,7 @@ fn split_stores_a_reported_skip_as_skipped() {
     for (ran, code) in [("error", 1), ("pass", 0)] {
         let run = TestRun {
             reason: Some(Exit(code)), outcome: ran.into(), output: String::new(), why: "file run failed".into(),
-            duration_ms: 1, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
+            duration_ms: Some(1), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let mut reports = Reports::new();
         reports.insert("test".into(), ("skipped".into(), String::new(), 1, BTreeSet::new()));
@@ -220,6 +289,29 @@ fn split_stores_a_reported_skip_as_skipped() {
 }
 
 #[test]
+fn split_keeps_a_reported_failure_before_a_bound_cut() {
+    let cases = ["test_file.py::test_one", "test_file.py::test_two"].map(|node| TestCase {
+        id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
+    });
+    let run = TestRun {
+        reason: Some(Unclear), outcome: "error".into(), output: String::new(), why: String::new(),
+        duration_ms: Some(10), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![],
+        group: None, untracked: vec![], fault: None,
+    };
+    let reports = Reports::from([(
+        "test_file.py::test_one".into(), ("fail".into(), "AssertionError: expected 42".into(), 1, BTreeSet::new()),
+    )]);
+    let result = split(&cases.each_ref(), reports, None, run, Some(StopKind::Bound), false);
+    let Err(RunError { ending: Ending::Bounded { stop: StopKind::Bound, .. }, kept, .. }) = result else {
+        panic!("expected a bounded run: {result:?}");
+    };
+    let [Some(failure), None] = kept.as_slice() else { panic!("expected one kept failure: {kept:?}") };
+    assert_eq!(failure.reason, Some(Reported));
+    assert_eq!(failure.outcome, "fail");
+    assert_eq!(failure.output, "AssertionError: expected 42");
+}
+
+#[test]
 fn split_keeps_a_complete_run_that_ended_as_the_bound_passed() {
     let cases = ["one", "two"].map(|node| TestCase {
         id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
@@ -227,7 +319,7 @@ fn split_keeps_a_complete_run_that_ended_as_the_bound_passed() {
     for ended_early in [false, true] {
         let run = TestRun {
             reason: Some(Reported), outcome: "pass".into(), output: String::new(), why: String::new(),
-            duration_ms: 2, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
+            duration_ms: Some(2), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let reports = ["one", "two"].into_iter()
             .map(|node| (node.into(), ("pass".into(), String::new(), 1, BTreeSet::new()))).collect();

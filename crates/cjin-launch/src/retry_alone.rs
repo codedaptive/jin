@@ -26,7 +26,7 @@ pub(super) fn retry_alone(
                 }
                 return false;
             }
-            Err(error) if matches!(error.ending, Ending::NeverStarted { .. }) => {
+            Err(error) if matches!(error.ending, Ending::NeverStarted { .. }) || stops(&error) => {
                 stop();
                 save(vec![(at, Some(Err(error)))], None);
                 return false;
@@ -42,7 +42,6 @@ pub(super) fn retry_alone(
             Ok(_) => Err(unknown()),
             Err(error) => Err(error),
         };
-        if result.as_ref().is_err_and(stops) { stop(); }
         let fatal = matches!(&result, Err(RunError { ending: Ending::Fatal(_), .. }));
         if !save(vec![(at, Some(result))], None) || fatal { return false; }
     }

@@ -2,7 +2,7 @@
 use super::{execute, Command, Execution, RunError, TestCase};
 use cjin_cases::TestKind;
 use cjin_rows::{ReadRows, Row, RowSource, ABSENT, LIST, OUT, WT};
-use cjin_runner::{Ending, StopKind};
+use cjin_runner::{Ending, StopKind, Unkept};
 use cjin_tracer::Traced;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -47,7 +47,7 @@ impl RowSource for Source {
             outputs: self.outputs.clone(),
         }
     }
-    fn changed_since(&self, rows: &[Row], _: SystemTime) -> Option<String> {
+    fn changed_since(&self, rows: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> {
         rows.iter().find(|row| self.changed.contains(&row.name)).map(|row| row.name.clone())
     }
 }
@@ -369,7 +369,11 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
     let mut mismatches = Vec::new();
     const LOCK: &str = "Cargo.lock";
     const DECLARED_LOCK: &str = "decl/Cargo.lock";
-    for (label, reads, changed, unseen, tracked, pending) in [
+    const MARK_ERROR: &str = "cannot write or remove a mark in /tmp/jin-mark-run: permission denied";
+    for (label, reads, changed, unseen, tracked, must_refuse) in [
+        ("late reports", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], vec![], true),
+        ("mark error", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], vec![], true),
+        ("late and edited", vec![Row::new(OUT, MODEL, "fixed")], Some(MODEL), vec![], vec![], true),
         ("edited", vec![Row::new(OUT, MODEL, "fixed")], Some(MODEL), vec![], vec![], true),
         ("created", vec![Row::new(OUT, MODEL, ABSENT)], Some(MODEL), vec![], vec![], true),
         ("unchanged", vec![Row::new(OUT, MODEL, "fixed")], None, vec![], vec![], false),
@@ -389,9 +393,15 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
             code: Some(0), output: "1 passed in 0.01s".into(), unseen, ..Default::default()
         }]);
         let tracked: BTreeSet<String> = tracked.into_iter().map(str::to_owned).collect();
+        let events = |_| cjin_rows::WatchedChanges {
+            late: matches!(label, "late reports" | "late and edited"),
+            mark_error: (label == "mark error").then(|| MARK_ERROR.into()),
+            ..Default::default()
+        };
         let ctx = Execution {
             config: &Default::default(), tracked: &tracked, evaluator: &source,
-            state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+            state: Path::new("/state"), tracer: &tracer, tools: None,
+            events: if matches!(label, "late reports" | "mark error" | "late and edited") { Some(&events) } else { None },
             permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         };
         let case = TestCase {
@@ -402,14 +412,25 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
             rows: vec![], graph: None, grace: Duration::ZERO,
             untracked: Vec::new(), rewrites: None,
         };
+        let before = std::time::Instant::now();
         match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
-            Err(refused) if pending => {
-                assert!(matches!(refused.error, RunError { ending: Ending::Pending { changed: Some(_), retry_on_change: None, .. }, .. }),
-                    "{label}: {:?}", refused.error);
+            Err(refused) if label == "late reports" => {
+                assert!(matches!(&refused.error.ending, Ending::Pending {
+                    unkept: Some(Unkept::LateReports), message, fault: None, tracer_fault: false, ..
+                } if message.contains("during p:test came late") && message.ends_with("left to run: p:test.")), "{:?}", refused.error);
             }
-            Ok(_) if !pending => {}
+            Err(refused) if label == "mark error" => {
+                let pending = matches!(&refused.error.ending, Ending::Pending { tracer_fault: false, .. });
+                let fault = matches!(refused.error.faults.as_slice(), [met] if met.fault.reason == cjin_cases::NO_TEMP_FOLDER
+                    && met.cause == MARK_ERROR && met.met >= before && met.met <= std::time::Instant::now());
+                if !(pending && fault) { mismatches.push(format!("{label}: {:?}", refused.error)); }
+            }
+            Err(refused) if must_refuse && matches!(&refused.error.ending, Ending::Pending {
+                unkept: Some(Unkept::Changed(file)), retry_on_change: None, ..
+            } if Some(file.as_str()) == changed) => {}
+            Ok(_) if !must_refuse => {}
             Err(refused) => mismatches.push(format!("{label}: {:?}", refused.error)),
-            Ok(_) => mismatches.push(format!("{label}: expected a pending run")),
+            Ok(_) => mismatches.push(format!("{label}: expected refusal")),
         }
     }
     assert!(mismatches.is_empty(), "{mismatches:?}");
@@ -535,7 +556,7 @@ fn execute_keeps_a_stable_unreadable_input_during_build_rewrites() {
     std::fs::remove_file(&input).unwrap();
     std::fs::write(&input, b"data").unwrap();
     for (label, result) in [("became unreadable", lost), ("became readable", run(unreadable))] {
-        assert!(matches!(&result, Err(Ending::Pending { changed: Some(path), .. }) if path == NAME), "{label}: {result:?}");
+        assert!(matches!(&result, Err(Ending::Pending { unkept: Some(Unkept::Changed(path)), .. }) if path == NAME), "{label}: {result:?}");
     }
     assert!(stable.unwrap().rows.contains(&Row::new(WT, NAME, cjin_rows::UNREADABLE)));
 }
@@ -565,7 +586,7 @@ fn execute_dates_an_own_lock_by_its_record() {
             };
             let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
             let events = |_| cjin_rows::WatchedChanges {
-                written: [LOCK.to_owned()].into(), named: [LOCK.to_owned()].into(), lost: false,
+                written: [LOCK.to_owned()].into(), named: [LOCK.to_owned()].into(), lost: false, late: false, mark_error: None,
             };
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
@@ -605,13 +626,14 @@ fn execute_holds_the_top_listing_only_for_a_name_the_run_did_not_make() {
     const NAME: &str = "out.txt";
     let path = PathBuf::from("/repo").join(NAME);
     let mut failed = Vec::new();
-    for (label, outputs, trace, names_changed, kept) in [
+    for (label, outputs, trace, names_changed, lost, expected) in [
         ("made by a traced run", vec![NAME],
-            Traced { created: [path.clone()].into(), writes: [path.clone()].into(), ..Default::default() }, true, true),
+            Traced { created: [path.clone()].into(), writes: [path.clone()].into(), ..Default::default() }, true, false, None),
         ("there at the start, written again", vec![],
-            Traced { writes: [path.clone()].into(), ..Default::default() }, false, true),
+            Traced { writes: [path.clone()].into(), ..Default::default() }, false, false, None),
         ("made by an untraced run", vec![],
-            Traced { unseen: vec!["python (TracerCannotStart)".into()], ..Default::default() }, true, false),
+            Traced { unseen: vec!["python (TracerCannotStart)".into()], ..Default::default() }, true, false, Some(".")),
+        ("lost event", vec![], Traced::default(), false, true, Some("the worktree (a file event was lost)")),
     ] {
         let result = std::panic::catch_unwind(|| {
             let source = Source {
@@ -624,7 +646,7 @@ fn execute_holds_the_top_listing_only_for_a_name_the_run_did_not_make() {
             let events = |_| cjin_rows::WatchedChanges {
                 written: [NAME.to_owned()].into(),
                 named: if label == "made by a traced run" { [NAME.to_owned()].into() } else { BTreeSet::new() },
-                lost: false,
+                lost, late: false, mark_error: None,
             };
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
@@ -644,10 +666,11 @@ fn execute_holds_the_top_listing_only_for_a_name_the_run_did_not_make() {
                 Ok(())
             };
             match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {}, &|_| {}, &|_| {}) {
-                Ok(run) => assert!(kept && run.outcome == "pass", "{label}: kept {}", run.outcome),
+                Ok(run) => assert!(expected.is_none() && run.outcome == "pass", "{label}: kept {}", run.outcome),
                 Err(refused) => match refused.error {
-                    RunError { ending: Ending::Pending { changed, .. }, .. } => {
-                        assert!(!kept && changed.as_deref() == Some("."), "{label}: {changed:?}");
+                    RunError { ending: Ending::Pending { unkept: Some(Unkept::Changed(file)), message, .. }, .. } => {
+                        assert_eq!(Some(file.as_str()), expected, "{label}");
+                        assert!(message.starts_with(&format!("{file} changed while p:test ran")), "{label}: {message}");
                     }
                     error => panic!("{label}: {error:?}"),
                 },
@@ -701,6 +724,16 @@ fn classify_run_with(
         &|fault| faults.borrow_mut().push(fault.to_owned()),
     );
     (result, notes.into_inner(), faults.into_inner())
+}
+
+#[test]
+fn execute_keeps_the_measured_process_time_before_splitting() {
+    for (cases, wall, expected) in [(1, Duration::ZERO, 0), (2, Duration::from_micros(12_345), 12)] {
+        let trace = Traced { wall, ..Default::default() };
+        let (result, _, _) = classify_run(cases, Some(0), "1 passed in 0.01s", vec![], trace, |_| Ok(()));
+        let run = result.map_err(|r| r.error).unwrap();
+        assert_eq!((run.duration_ms, run.file_duration_ms), (Some(expected), None), "{cases}");
+    }
 }
 
 #[test]
@@ -954,6 +987,7 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
         ("told to stop", None, "", vec![], false, "told"),
     ] {
         let (result, named, faults) = classify_run(1, code, output, untracked, Traced::default(), |trace| {
+            assert_eq!(trace.output, output, "{reason}");
             if unknown { trace.inputs_not_known.push("/repo/prog (inputs not known): p:test".into()); }
             Ok(())
         });
@@ -1010,6 +1044,55 @@ fn unknown_base_keeps_the_run_with_wide_cover() {
 }
 
 #[test]
+fn execute_keeps_a_scan_found_change_and_reads_the_watch() {
+    const MARK_ERROR: &str = "cannot write or remove a mark in /tmp/jin-mark-run: permission denied";
+    let mut failed = Vec::new();
+    for (label, late, mark_error) in [("late report", true, None), ("mark error", false, Some(MARK_ERROR))] {
+        let result = std::panic::catch_unwind(|| {
+            let source = Source { top: "/repo".into(), ..Default::default() };
+            let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
+            let tracked = BTreeSet::new();
+            let watch_read = std::sync::atomic::AtomicBool::new(false);
+            let events = |_| {
+                watch_read.store(true, std::sync::atomic::Ordering::Relaxed);
+                cjin_rows::WatchedChanges { late, mark_error: mark_error.map(String::from), ..Default::default() }
+            };
+            let ctx = Execution {
+                config: &Default::default(), tracked: &tracked, evaluator: &source,
+                state: Path::new("/state"), tracer: &tracer, tools: None,
+                events: Some(&events),
+                permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+            };
+            let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() } };
+            let command = Command {
+                program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
+                rows: vec![], graph: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+            };
+            let classify = |inputs: super::super::TraceInputs<'_>| {
+                *inputs.changed = Some("src/x.py".into());
+                Ok(())
+            };
+            let Err(refused) = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {}, &|_| {}, &|_| {}) else {
+                panic!("{label}: expected refusal");
+            };
+            assert!(matches!(&refused.error.ending, Ending::Pending {
+                message, fault: None, tracer_fault: false, unkept: Some(Unkept::Changed(file)), retry_on_change: None, ..
+            } if message == "src/x.py changed while p:test ran; tests left: p:test (1)." && file == "src/x.py"),
+                "{label}: {:?}", refused.error);
+            assert!(watch_read.load(std::sync::atomic::Ordering::Relaxed), "{label}: watch not read");
+            match mark_error {
+                Some(cause) => assert!(matches!(refused.error.faults.as_slice(), [met]
+                    if met.fault.reason == cjin_cases::NO_TEMP_FOLDER && met.cause == cause),
+                    "{label}: {:?}", refused.error),
+                None => assert!(refused.error.faults.is_empty(), "{label}: {:?}", refused.error),
+            }
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn execute_keeps_results_beside_an_untraced_program_and_holds_only_on_edit_or_refusal() {
     let lost = "child (ReadLost)";
     let unannounced = "/opt/helper (NotInjected)";
@@ -1048,9 +1131,10 @@ fn execute_keeps_results_beside_an_untraced_program_and_holds_only_on_edit_or_re
             match hold {
                 Some(why) => {
                     let message = if why == "edited" { "src/x.py changed while p:test ran; tests left: p:test (1)." } else { why };
+                    let expected = (why == "edited").then(|| Unkept::Changed("src/x.py".into()));
                     assert!(matches!(result, Err(RunError { ending: Ending::Pending {
-                        fault: None, tracer_fault: false, retry_on_change: None, message: held, changed, ..
-                    }, .. }) if held == message && changed.is_some() == (why == "edited")), "{label}: {result:?}");
+                        fault: None, tracer_fault: false, retry_on_change: None, message: held, unkept, ..
+                    }, .. }) if held == message && unkept == &expected), "{label}: {result:?}");
                 }
                 None => {
                     let run = result.unwrap();

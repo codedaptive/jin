@@ -18,11 +18,11 @@ fn damaged_case(statement: &str, check: impl FnOnce(&dyn Store, &dyn Store, &str
     let call = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let other = open_store(dir.path(), "proof", "proof", Write).unwrap();
     earlier.start_call(&start(1, 1, "/work/a")).unwrap();
-    let prior = earlier.save_run(&run("prior", "pass", &[])).unwrap();
+    let prior = earlier.save_run(&run("prior", "pass", &[]), &[]).unwrap();
     earlier.close_call(None).unwrap();
     call.start_call(&start(2, 2, "/work/a")).unwrap();
-    let held = call.save_run(&run("held", "pass", &[])).unwrap();
-    for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
+    let held = call.save_run(&run("held", "pass", &[]), &[]).unwrap();
+    for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[]), &[]).unwrap(); }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute(statement, []).unwrap(), 1);
     check(&call, &other, &prior, &held);
@@ -35,7 +35,7 @@ macro_rules! damaged_rows {
             damaged_case($sql, |call, _, _, _| {
                 call.unclosed_calls().unwrap();
                 call.unclosed_calls().unwrap();
-                call.save_run(&run("later", "pass", &[])).unwrap();
+                call.save_run(&run("later", "pass", &[]), &[]).unwrap();
                 call.prune_all(&live()).unwrap();
                 assert_eq!(call.close_call(None), Ok(()));
                 assert_eq!(call.unread_calls(), vec![Unread {
@@ -58,7 +58,7 @@ fn a_call_record_damaged_two_ways_is_named_once_with_both_reasons_in_column_orde
     let dir = tempfile::tempdir().unwrap();
     let call = open_store(dir.path(), "proof", "proof", Write).unwrap();
     call.start_call(&start(1, 1, "/work/a")).unwrap();
-    call.save_run(&run("held", "pass", &[])).unwrap();
+    call.save_run(&run("held", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE calls SET folder=X'ff' WHERE id=1", []).unwrap(), 1);
     call.unclosed_calls().unwrap();
@@ -75,13 +75,13 @@ fn non_integer_call_id_is_not_named() {
     let dir = tempfile::tempdir().unwrap();
     let call = open_store(dir.path(), "proof", "proof", Write).unwrap();
     call.start_call(&start(2, 2, "/work/a")).unwrap();
-    call.save_run(&run("held", "pass", &[])).unwrap();
+    call.save_run(&run("held", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("CREATE TABLE damaged_calls AS SELECT * FROM calls; DROP TABLE calls; ALTER TABLE damaged_calls RENAME TO calls;").unwrap();
     assert_eq!(sql.execute("UPDATE calls SET id='not-an-id' WHERE id=1", []).unwrap(), 1);
     call.unclosed_calls().unwrap();
     call.unclosed_calls().unwrap();
-    call.save_run(&run("later", "pass", &[])).unwrap();
+    call.save_run(&run("later", "pass", &[]), &[]).unwrap();
     call.prune_all(&live()).unwrap();
     assert_eq!(call.close_call(None), Ok(()));
     assert_eq!(call.unread_calls(), vec![]);
@@ -90,12 +90,12 @@ fn non_integer_call_id_is_not_named() {
 #[test]
 fn damaged_written_hold_is_named_on_the_call_handle_and_gone_after_the_call_ages_out() {
     damaged_case("UPDATE holds SET id=X'ff' WHERE holder='call' AND name='2' AND what='written'", |call, other, prior, held| {
-        let later = call.save_run(&run("later", "pass", &[])).unwrap();
+        let later = call.save_run(&run("later", "pass", &[]), &[]).unwrap();
         assert_eq!(other.observation_of(&later).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
         assert_eq!(call.unread_calls(), vec![Unread {
             kind: UnreadKind::Hold, name: "call 2 written".into(), reason: "its time cannot be read".into(),
         }]);
-        for key in ["new3", "new4"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
+        for key in ["new3", "new4"] { other.save_run(&run(key, "pass", &[]), &[]).unwrap(); }
         other.prune_all(&live()).unwrap();
         other.prune_all(&live()).unwrap();
         assert_eq!(other.unread_calls(), vec![]);
@@ -118,9 +118,9 @@ fn save_after_damaged_written_hold_is_pruned_does_not_settle() {
             kind: UnreadKind::Hold, name: "call 2 written".into(), reason: "its time cannot be read".into(),
         }]);
         assert_eq!(other.observation_of(held).unwrap(), None);
-        let later = call.save_run(&run("later", "pass", &[])).unwrap();
+        let later = call.save_run(&run("later", "pass", &[]), &[]).unwrap();
         assert_eq!(other.observation_of(&later).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
-        for key in ["new3", "new4"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
+        for key in ["new3", "new4"] { other.save_run(&run(key, "pass", &[]), &[]).unwrap(); }
         assert_eq!(call.close_call(None), Ok(()));
         other.prune_all(&live()).unwrap();
         assert_eq!(other.observation_of(prior).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
@@ -275,7 +275,7 @@ fn failing_save_names_unreadable_open_call_times() {
         let dir = tempfile::tempdir().unwrap();
         let call = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let other = open_store(dir.path(), "proof", "proof", Write).unwrap();
-        let result = other.save_run(&run("k", "pass", &[])).unwrap();
+        let result = other.save_run(&run("k", "pass", &[]), &[]).unwrap();
         let receipt = Receipt::new("node".into(), "zut".into(), "code".into(), Default::default(), Default::default(),
             vec![HeldTest { test: "a".into(), result, outcome: "pass".into() }], vec![]).unwrap();
         let id = other.save_receipt(&receipt).unwrap();
@@ -284,7 +284,7 @@ fn failing_save_names_unreadable_open_call_times() {
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         sql.execute_batch("ALTER TABLE holds RENAME TO prior_holds; CREATE TABLE holds (holder, name, what, id, serial); INSERT INTO holds SELECT holder,name,what,id,serial FROM prior_holds; DROP TABLE prior_holds;").unwrap();
         assert_eq!(sql.execute(&format!("UPDATE holds SET id={time} WHERE holder='call' AND name='1' AND what='written'"), []).unwrap(), 1);
-        other.save_run(&run("k", "fail", &[])).unwrap();
+        other.save_run(&run("k", "fail", &[]), &[]).unwrap();
         assert_eq!(other.unread_calls(), vec![Unread {
             kind: UnreadKind::Hold, name: "call 1 written".into(), reason: "its time cannot be read".into(),
         }], "{time}");
@@ -304,14 +304,14 @@ macro_rules! damaged_own_holds {
             earlier.hold_answered(&["held".into()], &[], &[]).unwrap();
             earlier.close_call(None).unwrap();
             call.start_call(&start(2, 2, "/work/a")).unwrap();
-            let kept = call.save_run(&run("kept", "pass", &[])).unwrap();
+            let kept = call.save_run(&run("kept", "pass", &[]), &[]).unwrap();
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             assert_eq!(sql.execute($sql, []).unwrap(), 1);
             assert_eq!(call.close_call(None), Ok(()));
             assert_eq!(call.unread_calls(), vec![Unread {
                 kind: UnreadKind::Hold, name: $name.into(), reason: $reason.into(),
             }]);
-            for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
+            for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[]), &[]).unwrap(); }
             other.prune_all(&live()).unwrap();
             assert_eq!(other.observation_of(&kept).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
         }
@@ -328,8 +328,8 @@ damaged_own_holds!(
 fn unknown_holder_is_named_and_doomed_holder_is_not() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let id = store.save_run(&run("old", "pass", &[])).unwrap();
-    for key in ["new1", "new2"] { store.save_run(&run(key, "pass", &[])).unwrap(); }
+    let id = store.save_run(&run("old", "pass", &[]), &[]).unwrap();
+    for key in ["new1", "new2"] { store.save_run(&run(key, "pass", &[]), &[]).unwrap(); }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id,serial) VALUES ('stranger','x','result',?1,100)", [&id]).unwrap(), 1);
     assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id,serial) VALUES ('doomed','','result',?1,101)", [&id]).unwrap(), 1);
@@ -345,8 +345,8 @@ fn unknown_holder_is_named_and_doomed_holder_is_not() {
 fn distinct_holds_with_the_same_display_are_each_named_once() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let id = store.save_run(&run("old", "pass", &[])).unwrap();
-    for key in ["new1", "new2"] { store.save_run(&run(key, "pass", &[])).unwrap(); }
+    let id = store.save_run(&run("old", "pass", &[]), &[]).unwrap();
+    for key in ["new1", "new2"] { store.save_run(&run(key, "pass", &[]), &[]).unwrap(); }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id,serial) VALUES (X'01',X'01','result',?1,100)", [&id]).unwrap(), 1);
     assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id,serial) VALUES (X'02',X'02','result',?1,101)", [&id]).unwrap(), 1);
@@ -364,8 +364,8 @@ macro_rules! damaged_holder_names {
         fn $case() {
             let dir = tempfile::tempdir().unwrap();
             let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
-            let id = store.save_run(&run("old", "pass", &[])).unwrap();
-            for key in ["new1", "new2"] { store.save_run(&run(key, "pass", &[])).unwrap(); }
+            let id = store.save_run(&run("old", "pass", &[]), &[]).unwrap();
+            for key in ["new1", "new2"] { store.save_run(&run(key, "pass", &[]), &[]).unwrap(); }
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             assert_eq!(sql.execute($sql, [&id]).unwrap(), 1);
             store.prune_all(&live()).unwrap();
@@ -387,7 +387,7 @@ damaged_holder_names!(
 fn unknown_holder_is_named_only_when_a_holder_is_live() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let id = store.save_run(&run("newest", "pass", &[])).unwrap();
+    let id = store.save_run(&run("newest", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id,serial) VALUES ('stranger','x','result',?1,100)", [&id]).unwrap(), 1);
     store.prune_all(&prune()).unwrap();
@@ -402,7 +402,7 @@ fn unknown_holder_is_named_only_when_a_holder_is_live() {
 fn clean_stores_name_nothing() {
     both(|store| {
         store.start_call(&start(1, 1, "/work/a")).unwrap();
-        store.save_run(&run("clean", "pass", &[])).unwrap();
+        store.save_run(&run("clean", "pass", &[]), &[]).unwrap();
         store.prune_all(&live()).unwrap();
         assert_eq!(store.close_call(None), Ok(()));
         assert_eq!(store.unread_calls(), vec![]);
@@ -415,14 +415,14 @@ fn a_save_meeting_a_damaged_input_row_names_it_once() {
 
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    db.save_run(&run("old", "pass", &[Row::new(WT, "f", "f")])).unwrap();
+    db.save_run(&run("old", "pass", &[Row::new(WT, "f", "f")]), &[]).unwrap();
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE input_rows SET hash = X'00' WHERE name = 'f'", []).unwrap(), 1);
     drop(sql);
     let call = open_store(dir.path(), "proof", "proof", Write).unwrap();
     for key in ["new", "newer"] {
-        call.save_run(&run(key, "pass", &[Row::new(WT, "f", "f")])).unwrap();
+        call.save_run(&run(key, "pass", &[Row::new(WT, "f", "f")]), &[]).unwrap();
     }
     assert_eq!(call.unread_calls(), vec![Unread {
         kind: UnreadKind::InputRecord, name: "a".into(), reason: "its hash cannot be read".into(),
@@ -440,13 +440,13 @@ fn a_damaged_input_row_is_named_only_for_the_tests_whose_old_sets_list_it() {
     db.save_runs(&[
         cjin_store::SavedRun { test: "x", ..run("k1", "pass", &x) },
         cjin_store::SavedRun { test: "y", ..run("k1", "pass", &y) },
-    ]).unwrap();
+    ], &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE input_rows SET hash=X'00' WHERE name='f' AND hash='f'", []).unwrap(), 1);
     db.save_runs(&[
         cjin_store::SavedRun { test: "y", ..run("k2", "pass", &y) },
         cjin_store::SavedRun { test: "x", ..run("k2", "pass", &x) },
-    ]).unwrap();
+    ], &[]).unwrap();
     assert_eq!(db.unread_calls(), vec![Unread {
         kind: UnreadKind::InputRecord, name: "x".into(), reason: "its hash cannot be read".into(),
     }]);
@@ -464,7 +464,7 @@ fn a_damaged_row_listed_by_two_tests_is_named_once_under_the_first_saved() {
         db.save_runs(&[
             cjin_store::SavedRun { test: "x", ..run("k1", "pass", &rows) },
             cjin_store::SavedRun { test: "y", ..run("k1", "pass", &rows) },
-        ]).unwrap();
+        ], &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         let count: i64 = sql.query_row("SELECT count(*) FROM input_rows WHERE name='f'", [], |row| row.get(0)).unwrap();
         assert_eq!(count, 1, "{first} then {second}");
@@ -472,7 +472,7 @@ fn a_damaged_row_listed_by_two_tests_is_named_once_under_the_first_saved() {
         let saved = db.save_runs(&[
             cjin_store::SavedRun { test: first, ..run("k2", "pass", &rows) },
             cjin_store::SavedRun { test: second, ..run("k2", "pass", &rows) },
-        ]);
+        ], &[]);
         let actual = db.unread_calls();
         let expected = vec![Unread { kind: UnreadKind::InputRecord, name: first.into(), reason: "its hash cannot be read".into() }];
         if saved.is_err() || actual != expected {
@@ -505,12 +505,12 @@ fn a_saving_owners_unreadable_old_set_or_link_is_named_for_it() {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let rows = [Row::new(WT, "f", "f")];
-        db.save_run(&cjin_store::SavedRun { test: "x", ..run("k1", "pass", &rows) }).unwrap();
+        db.save_run(&cjin_store::SavedRun { test: "x", ..run("k1", "pass", &rows) }, &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         for statement in statements {
             assert_eq!(sql.execute(statement, []).unwrap(), 1, "{case}: {statement}");
         }
-        let saved = db.save_run(&cjin_store::SavedRun { test: "x", ..run("k2", "pass", &rows) });
+        let saved = db.save_run(&cjin_store::SavedRun { test: "x", ..run("k2", "pass", &rows) }, &[]);
         let actual = db.unread_calls();
         let expected = vec![Unread { kind: UnreadKind::InputRecord, name: "x".into(), reason: reason.into() }];
         if saved.is_err() || actual != expected {
@@ -560,12 +560,12 @@ fn a_save_names_the_test_whose_old_set_lists_a_missing_or_damaged_row() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-        db.save_run(&cjin_store::SavedRun { test: "x", ..run("k1", "pass", &first) }).unwrap();
+        db.save_run(&cjin_store::SavedRun { test: "x", ..run("k1", "pass", &first) }, &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         for statement in statements {
             assert_eq!(sql.execute(statement, []).unwrap(), 1, "{case}: {statement}");
         }
-        let saved = db.save_run(&cjin_store::SavedRun { test: "x", ..run("k2", "pass", &second) });
+        let saved = db.save_run(&cjin_store::SavedRun { test: "x", ..run("k2", "pass", &second) }, &[]);
         let actual = db.unread_calls();
         if saved.is_err() || actual != expected {
             failed.push(format!("{case}: save={saved:?}, unread={actual:?}, expected={expected:?}"));
@@ -588,7 +588,7 @@ fn old_startup_is_named_once_per_test_across_repeated_reads() {
         cjin_store::SavedRun { test: "py:first", ..run("k", "pass", &old) },
         cjin_store::SavedRun { test: "py:second", ..run("k", "pass", &old) },
         cjin_store::SavedRun { test: "py:control", group: Some(("startup:py", "v", &members)), ..run("k", "pass", &readable) },
-    ]).unwrap();
+    ], &[]).unwrap();
     drop(db);
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     for _ in 0..2 {
@@ -620,7 +620,7 @@ fn old_startup_in_legacy_registrations_is_named_once_per_test_by_each_read() {
             let dir = tempfile::tempdir().unwrap();
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             for test in ["py:first", "py:second"] {
-                db.save_run(&cjin_store::SavedRun { test, ..run("k", "pass", &[Row::new(GROUP, owner, "v")]) }).unwrap();
+                db.save_run(&cjin_store::SavedRun { test, ..run("k", "pass", &[Row::new(GROUP, owner, "v")]) }, &[]).unwrap();
             }
             drop(db);
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -652,11 +652,11 @@ fn a_group_link_is_named_by_its_owner() {
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let members = [Row::new(WT, "f", "f")];
     let old = [Row::new(GROUP, "build:cargo:a", "v1")];
-    db.save_run(&cjin_store::SavedRun { group: Some(("build:cargo:a", "v1", &members)), ..run("k1", "pass", &old) }).unwrap();
+    db.save_run(&cjin_store::SavedRun { group: Some(("build:cargo:a", "v1", &members)), ..run("k1", "pass", &old) }, &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE input_rows SET hash=X'00' WHERE name='f' AND hash='f'", []).unwrap(), 1);
     let new = [Row::new(WT, "f", "f"), Row::new(GROUP, "build:cargo:a", "v2")];
-    db.save_run(&cjin_store::SavedRun { group: Some(("build:cargo:a", "v2", &members)), ..run("k2", "pass", &new) }).unwrap();
+    db.save_run(&cjin_store::SavedRun { group: Some(("build:cargo:a", "v2", &members)), ..run("k2", "pass", &new) }, &[]).unwrap();
     assert_eq!(db.unread_calls(), vec![Unread {
         kind: UnreadKind::InputRecord, name: "the cargo build inputs of a".into(), reason: "its hash cannot be read".into(),
     }]);
@@ -669,10 +669,10 @@ fn a_listing_link_is_named_by_its_owner() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let rows = [Row::new(WT, "f", "f")];
-    db.save_inventory_needing("py:a", "l1", &rows, &[], &[], None).unwrap();
+    db.save_inventory_needing("py:a", "l1", &rows, &[], &[], None, &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE input_rows SET hash=X'00' WHERE name='f' AND hash='f'", []).unwrap(), 1);
-    db.save_inventory_needing("py:a", "l2", &rows, &[], &[], None).unwrap();
+    db.save_inventory_needing("py:a", "l2", &rows, &[], &[], None, &[]).unwrap();
     assert_eq!(db.unread_calls(), vec![Unread {
         kind: UnreadKind::InputRecord, name: "the py listing of a".into(), reason: "its hash cannot be read".into(),
     }]);
@@ -686,13 +686,13 @@ fn the_result_saved_past_a_damaged_input_row_holds() {
 
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    db.save_run(&run("old", "pass", &[Row::new(WT, "f", "f")])).unwrap();
+    db.save_run(&run("old", "pass", &[Row::new(WT, "f", "f")]), &[]).unwrap();
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE input_rows SET position = -1 WHERE name = 'f'", []).unwrap(), 1);
     drop(sql);
     let call = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    call.save_run(&run("new", "pass", &[Row::new(WT, "f", "f")])).unwrap();
+    call.save_run(&run("new", "pass", &[Row::new(WT, "f", "f")]), &[]).unwrap();
     drop(call);
     let db = open_store(dir.path(), "proof", "proof", ccsrv_db::OpenMode::ReadOnly).unwrap();
     assert_eq!(db.latest_keys(&["a".into()]).unwrap(), HashMap::from([("a".into(), Newest::Usable("new".into()))]));
@@ -718,7 +718,7 @@ fn damaged_receipts_are_missing_and_named_once() {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-            let result = db.save_run(&run("k", "pass", &[])).unwrap();
+            let result = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
             let receipt = Receipt::new(
                 "zone:a".into(), "zut".into(), "c1".into(), [("f".into(), "h".into())].into(),
                 Default::default(), vec![HeldTest { test: "a".into(), result, outcome: "pass".into() }], vec![],
@@ -758,7 +758,7 @@ fn prune_names_a_damaged_receipt_once_for_two_tests() {
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             let mut held = Vec::new();
             for test in ["t1", "t2"] {
-                let result = db.save_run(&cjin_store::SavedRun { test, ..run("k", "pass", &[]) }).unwrap();
+                let result = db.save_run(&cjin_store::SavedRun { test, ..run("k", "pass", &[]) }, &[]).unwrap();
                 held.push(HeldTest { test: test.into(), result, outcome: "pass".into() });
             }
             db.save_receipt(&Receipt::new("zone:a".into(), "zut".into(), "c1".into(), Default::default(), Default::default(), held, vec![]).unwrap()).unwrap();

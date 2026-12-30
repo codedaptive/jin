@@ -18,7 +18,15 @@ impl<'a> Allowance<'a> {
         Allowance {
             budget,
             guard,
-            state: Mutex::new(State { shut: None, halted: false, first: None, durations: BTreeMap::new(), head: BTreeSet::new() }),
+            state: Mutex::new(State {
+                shut: None,
+                halted: false,
+                first: None,
+                durations: BTreeMap::new(),
+                file_durations: BTreeMap::new(),
+                files: BTreeMap::new(),
+                head: BTreeSet::new(),
+            }),
             count: AtomicUsize::new(0),
         }
     }
@@ -32,7 +40,7 @@ impl<'a> Allowance<'a> {
     }
 
     pub(crate) fn allows(&self, state: &State, cases: &[&TestCase]) -> bool {
-        self.budget.fits(need_of(&state.durations, cases))
+        self.budget.fits(need_of(&state.durations, &state.file_durations, &state.files, cases))
             || state.first.is_none()
                 && self.budget.fits(Duration::ZERO)
                 && !cases.is_empty()

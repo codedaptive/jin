@@ -9,6 +9,43 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::{types::Value, Connection, OpenFlags};
 use std::collections::BTreeMap;
 use std::path::Path;
+use support::mark_version;
+#[test]
+fn a_failed_open_after_the_set_aside_still_names_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = dir.path().join("proof.db");
+    let new = dir.path().join("proof.2.db");
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    db.save_run(&support::run("k", "pass", &[Row::new(ENV, "SECRET_A", RAW)]), &[]).unwrap();
+    drop(db);
+    let sql = Connection::open(&old).unwrap();
+    sql.execute_batch("INSERT OR REPLACE INTO inventory_rows VALUES ('legacy','k','env','SECRET_A','hunter2-raw-value');").unwrap();
+    mark_version(&sql, 10);
+    drop(sql);
+    assert!(std::fs::read(&old).unwrap().windows(RAW.len()).any(|window| window == RAW.as_bytes()));
+    std::fs::create_dir(dir.path().join("proof.2.open-lock")).unwrap();
+
+    let error = match open_store(dir.path(), "proof", "proof", Write) {
+        Err(error) => error,
+        Ok(_) => panic!("opening the new store should fail"),
+    };
+    assert_eq!(error.set_aside(), Some(&SetAside { old: old.clone(), new }));
+    match assert_failed_rewrites(&error, &["a", "legacy"]) {
+        OpenError::AfterSetAside { error: inner, .. } => {
+            assert!(matches!(inner.as_ref(), OpenError::Unreadable(_)));
+            assert_eq!(error.to_string(), inner.to_string());
+            assert!(error.to_string().contains("proof.2.open-lock"));
+        }
+        other => panic!("expected AfterSetAside, got {other:?}"),
+    }
+    assert_eq!(version(&old), 10);
+    assert!(!std::fs::read(&old).unwrap().windows(RAW.len()).any(|window| window == RAW.as_bytes()));
+    let sql = Connection::open(&old).unwrap();
+    let value: String = sql.query_row("SELECT hash FROM inventory_rows WHERE source='legacy' AND name='SECRET_A'", [], |row| row.get(0)).unwrap();
+    assert_eq!(value, DIGEST);
+}
+
+use support::VERSION;
 
 const RAW: &str = "hunter2-raw-value";
 const DIGEST: &str = "9c693ac051d9fc2c70e629b2eeb5d181a9abb88e6bebe7babb3030957098073a";
@@ -36,26 +73,13 @@ fn content(path: &Path) -> BTreeMap<String, (Option<String>, Vec<String>)> {
     }).collect()
 }
 
-fn mark_version(path: &Path, version: i64) {
-    let sql = Connection::open(path).unwrap();
-    sql.execute("UPDATE _storagekit_migrations SET version=?1 WHERE kit_id='ccjin'", [version]).unwrap();
-    for table in ["observations", "outputs", "holds"] {
-        sql.execute_batch(&format!("DROP INDEX IF EXISTS {table}_serial;")).unwrap();
-        let count: i64 = sql.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name='serial'"), [], |row| row.get(0)).unwrap();
-        if count != 0 {
-            sql.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN serial;")).unwrap();
-        }
-    }
-    if version <= 10 { sql.execute_batch("DROP TABLE IF EXISTS env_digest_pending;").unwrap(); }
-}
-
 fn seed_line_store(path: &Path, number: i64, saved: bool) -> Option<String> {
     let seed = tempfile::tempdir().unwrap();
     let db = open_store(seed.path(), "proof", "proof", Write).unwrap();
-    let id = saved.then(|| db.save_run(&support::run("kept", "pass", &[])).unwrap());
+    let id = saved.then(|| db.save_run(&support::run("kept", "pass", &[]), &[]).unwrap());
     drop(db);
     let source = store_path(seed.path(), "proof");
-    if number < 21 {
+    if number != VERSION {
         let sql = Connection::open(&source).unwrap();
         if number < 17 { sql.execute_batch("ALTER TABLE version_sets DROP COLUMN root;").unwrap(); }
         if number < 19 { sql.execute_batch("ALTER TABLE observations DROP COLUMN build;").unwrap(); }
@@ -69,11 +93,7 @@ fn seed_line_store(path: &Path, number: i64, saved: bool) -> Option<String> {
                 ALTER TABLE calls DROP COLUMN kind;
                 ALTER TABLE calls DROP COLUMN last_write;").unwrap();
         }
-        drop(sql);
-        mark_version(&source, number);
-    } else if number != 21 {
-        let sql = Connection::open(&source).unwrap();
-        sql.execute("UPDATE _storagekit_migrations SET version=?1 WHERE kit_id='ccjin'", [number]).unwrap();
+        mark_version(&sql, number);
     }
     std::fs::rename(source, path).unwrap();
     id
@@ -132,9 +152,9 @@ macro_rules! database_line_wal_store_cases {
 }
 
 database_line_wal_store_cases! {
-    database_line_leaves_a_store_held_only_in_its_wal_current_read_only: 21, ReadOnly;
-    database_line_leaves_a_store_held_only_in_its_wal_current_write: 21, Write;
-    database_line_leaves_a_store_held_only_in_its_wal_old_write: 20, Write;
+    database_line_leaves_a_store_held_only_in_its_wal_current_read_only: VERSION, ReadOnly;
+    database_line_leaves_a_store_held_only_in_its_wal_current_write: VERSION, Write;
+    database_line_leaves_a_store_held_only_in_its_wal_old_write: 21, Write;
 }
 
 #[test]
@@ -154,7 +174,7 @@ fn database_line_replaces_tableless_wal_database_and_sidecars() {
 
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     assert_eq!(db.set_aside(), None);
-    assert_eq!(version(&first), 21);
+    assert_eq!(version(&first), VERSION);
     assert!(!dir.path().join("proof.2.db").exists());
     drop(db);
     if let Ok(bytes) = std::fs::read(&wal) { assert_ne!(bytes, b"old empty database wal"); }
@@ -209,7 +229,7 @@ fn database_line_sets_aside_only_the_last_old_store() {
             assert!(opened.is_ok(), "{case} must open a current store");
             let db = opened.unwrap();
             assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new: new.clone() }));
-            assert_eq!(version(new), 21);
+            assert_eq!(version(new), VERSION);
             assert!(!std::fs::read(new).unwrap().is_empty());
             drop(db);
             assert_eq!(std::fs::read(old).unwrap(), before_old);
@@ -239,7 +259,7 @@ fn database_line_uses_existing_current_store_instead_of_creating_another() {
                 seed_line_store(&first, 10, false);
                 seed_line_store(&second, 20, false);
             }
-            let id = seed_line_store(if gap { &second } else { &third }, 21, true).unwrap();
+            let id = seed_line_store(if gap { &second } else { &third }, VERSION, true).unwrap();
             let before = (!gap).then(|| [std::fs::read(&first).unwrap(), std::fs::read(&second).unwrap()]);
             let before_current = read_only.then(|| std::fs::read(&second).unwrap());
 
@@ -271,7 +291,7 @@ fn database_line_uses_current_store_after_a_missing_number() {
     let second = dir.path().join("proof.2.db");
     let third = dir.path().join("proof.3.db");
     seed_line_store(&first, 20, false);
-    let id = seed_line_store(&third, 21, true).unwrap();
+    let id = seed_line_store(&third, VERSION, true).unwrap();
     let before = std::fs::read(&first).unwrap();
 
     let opened = open_store(dir.path(), "proof", "proof", Write);
@@ -291,7 +311,7 @@ fn database_line_uses_current_store_after_an_empty_file() {
     let first = store_path(dir.path(), "proof");
     let second = dir.path().join("proof.2.db");
     std::fs::write(&first, []).unwrap();
-    let id = seed_line_store(&second, 21, true).unwrap();
+    let id = seed_line_store(&second, VERSION, true).unwrap();
 
     let opened = open_store(dir.path(), "proof", "proof", Write);
     assert!(opened.is_ok(), "the current store after an empty file must open");
@@ -323,7 +343,7 @@ macro_rules! database_line_leftover_creation_cases {
             let db = opened.unwrap();
             assert_eq!(db.set_aside(), None);
             drop(db);
-            assert_eq!(version(&first), 21);
+            assert_eq!(version(&first), VERSION);
             assert!(!making.exists());
             assert!(!wal.exists());
             assert!(!shm.exists());
@@ -345,7 +365,7 @@ macro_rules! database_line_symlink_cases {
             let elsewhere = tempfile::tempdir().unwrap();
             let link = store_path(dir.path(), "proof");
             let target = elsewhere.path().join("target.db");
-            if $target_exists { seed_line_store(&target, 21, false); }
+            if $target_exists { seed_line_store(&target, VERSION, false); }
             let before = std::fs::read(&target).ok();
             std::os::unix::fs::symlink(&target, &link).unwrap();
 
@@ -372,7 +392,7 @@ database_line_symlink_cases! {
 #[test]
 fn database_line_rejects_unknown_schema_without_writing() {
     let mut failed = Vec::new();
-    for number in [0, 12, 22] {
+    for number in [0, 12, 23] {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let first = store_path(dir.path(), "proof");
@@ -403,7 +423,7 @@ fn database_line_rejects_unknown_schema_without_writing() {
 #[test]
 fn database_line_rejects_unknown_first_schema_without_writing() {
     let mut failed = Vec::new();
-    for number in [0, 12, 22] {
+    for number in [0, 12, 23] {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let first = store_path(dir.path(), "proof");
@@ -470,7 +490,7 @@ fn memory_and_database_answer_the_same_set_aside() {
     let old = dir.path().join("proof.db");
     let new = dir.path().join("proof.2.db");
     drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
-    mark_version(&old, 10);
+    mark_version(&Connection::open(&old).unwrap(), 10);
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new: new.clone() }));
     let memory = store_memory::Memory::default().with_set_aside(SetAside { old, new });
@@ -488,16 +508,16 @@ fn old_stores_are_set_aside_with_only_env_values_digested() {
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             let env_rows = [Row::new(ENV, "SECRET_A", RAW), Row::new(ENV, "B", "-")];
             let run_rows = [env_rows[0].clone(), env_rows[1].clone(), Row::new(GROUP, "g", "v")];
-            let id = db.save_run(&SavedRun { group: Some(("g", "v", &env_rows)), ..support::run("k", "pass", &run_rows) }).unwrap();
+            let id = db.save_run(&SavedRun { group: Some(("g", "v", &env_rows)), ..support::run("k", "pass", &run_rows) }, &[]).unwrap();
             let receipt = Receipt::new("repo".into(), "zut".into(), "h".into(), Default::default(), Default::default(),
                 vec![HeldTest { test: "a".into(), result: id, outcome: "pass".into() }], vec![]).unwrap();
             let env: CallerEnv = [("SECRET_A".into(), Digest(RAW.into())), ("B".into(), Digest("-".into()))].into();
             db.save_receipt_with_config(&receipt, &env, "cfg1").unwrap();
-            db.save_inventory_needing("source", "inventory", &env_rows, &["a".into()], &[], None).unwrap();
+            db.save_inventory_needing("source", "inventory", &env_rows, &["a".into()], &[], None, &[("a".into(), "tests/a.py".into())]).unwrap();
             db.save_build_reads("unit", "artifact", &env_rows).unwrap();
             db.save_finding("error", "a", &[], "finding").unwrap();
             db.save_pending("a", "pending", &[]).unwrap();
-            db.save_run(&SavedRun { test: "b", ..support::run("forgotten", "error", &[]) }).unwrap();
+            db.save_run(&SavedRun { test: "b", ..support::run("forgotten", "error", &[]) }, &[]).unwrap();
             assert_eq!(db.forget_test("b", &["forgotten".into()], Some("reason")).unwrap(), 1);
             drop(db);
             let sql = Connection::open(&old).unwrap();
@@ -521,8 +541,8 @@ fn old_stores_are_set_aside_with_only_env_values_digested() {
             assert_eq!(receipt_count, 1);
             let config: String = sql.query_row("SELECT value FROM receipt_caller_env WHERE name='=config_digest'", [], |row| row.get(0)).unwrap();
             assert_eq!(config, "cfg1");
+            mark_version(&sql, number);
             drop(sql);
-            mark_version(&old, number);
             let mut expected = content(&old);
             for (_, rows) in expected.values_mut() {
                 for row in rows.iter_mut() { *row = row.replace(RAW, DIGEST); }
@@ -532,7 +552,7 @@ fn old_stores_are_set_aside_with_only_env_values_digested() {
             assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new: new.clone() }));
             assert_eq!(version(&old), number);
             assert_eq!(content(&old), expected);
-            assert_eq!(version(&new), 21);
+            assert_eq!(version(&new), VERSION);
             assert!(db.observations_of(&["a".into()]).unwrap().is_empty());
             let named: Vec<_> = db.unread_calls().into_iter()
                 .filter_map(|unread| match &unread.kind {
@@ -570,7 +590,7 @@ fn old_stores_name_missing_environment_value_without_changing_it() {
             name TEXT NOT NULL, hash TEXT, PRIMARY KEY (source, key, kind, name));
         INSERT INTO inventory_rows VALUES ('legacy', 'k', 'env', 'MISSING_VARIABLE', NULL);").unwrap();
     drop(sql);
-    mark_version(&old, 10);
+    mark_version(&Connection::open(&old).unwrap(), 10);
 
     let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let sql = Connection::open(&old).unwrap();
@@ -615,7 +635,7 @@ fn old_stores_name_undecodable_blob_without_changing_it() {
     sql.execute("INSERT INTO input_blocks (id, data) VALUES (?1, ?2)",
         rusqlite::params![77, vec![0xff_u8, 0xfe]]).unwrap();
     drop(sql);
-    mark_version(&old, 10);
+    mark_version(&Connection::open(&old).unwrap(), 10);
 
     let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let sql = Connection::open(&old).unwrap();
@@ -654,8 +674,8 @@ fn old_stores_failed_open_after_the_set_aside_still_names_it() {
     drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
     let sql = Connection::open(&old).unwrap();
     sql.execute_batch("INSERT OR REPLACE INTO inventory_rows VALUES ('legacy','k','env','SECRET_A','hunter2-raw-value');").unwrap();
+    mark_version(&sql, 10);
     drop(sql);
-    mark_version(&old, 10);
     assert!(std::fs::read(&old).unwrap().windows(b"hunter2-raw-value".len()).any(|window| window == b"hunter2-raw-value"));
     std::fs::create_dir(dir.path().join("proof.2.open-lock")).unwrap();
 
@@ -716,15 +736,15 @@ fn read_only_uses_the_new_store_without_touching_the_old_one() {
             let old = store_path(dir.path(), "proof");
             let new = dir.path().join("proof.2.db");
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-            db.save_run(&support::run("old", "pass", &[])).unwrap();
+            db.save_run(&support::run("old", "pass", &[]), &[]).unwrap();
             drop(db);
-            mark_version(&old, number);
+            mark_version(&Connection::open(&old).unwrap(), number);
             let before = std::fs::read(&old).unwrap();
             assert!(matches!(open_store(dir.path(), "proof", "proof", ReadOnly), Err(OpenError::Missing(path)) if path == new));
             assert_eq!(std::fs::read(&old).unwrap(), before);
             assert!(!new.exists());
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-            let id = db.save_run(&support::run("new", "pass", &[])).unwrap();
+            let id = db.save_run(&support::run("new", "pass", &[]), &[]).unwrap();
             drop(db);
             let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
             assert_eq!(db.set_aside(), None);
@@ -744,9 +764,9 @@ fn set_aside_without_env_values_does_not_write_the_old_file() {
             let old = store_path(dir.path(), "proof");
             let new = dir.path().join("proof.2.db");
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-            db.save_run(&support::run("k", "pass", &[])).unwrap();
+            db.save_run(&support::run("k", "pass", &[]), &[]).unwrap();
             drop(db);
-            mark_version(&old, number);
+            mark_version(&Connection::open(&old).unwrap(), number);
             let before = std::fs::read(&old).unwrap();
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new }));
@@ -762,13 +782,13 @@ fn set_aside_without_env_values_does_not_write_the_old_file() {
 fn written_older_schemas_are_set_aside_without_changing_records() {
     let mut failed = Vec::new();
     for (number, pending) in [(11, false), (13, false), (14, false), (15, false), (16, false),
-        (17, false), (19, false), (20, false), (20, true)] {
+        (17, false), (19, false), (20, false), (20, true), (21, false)] {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let old = store_path(dir.path(), "proof");
             let new = dir.path().join("proof.2.db");
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-            db.save_run(&support::run("k", "pass", &[])).unwrap();
+            db.save_run(&support::run("k", "pass", &[]), &[]).unwrap();
             drop(db);
             let sql = Connection::open(&old).unwrap();
             if number == 20 {
@@ -790,8 +810,8 @@ fn written_older_schemas_are_set_aside_without_changing_records() {
                     ALTER TABLE calls DROP COLUMN kind;
                     ALTER TABLE calls DROP COLUMN last_write;").unwrap();
             }
+            mark_version(&sql, number);
             drop(sql);
-            mark_version(&old, number);
             let before = content(&old);
             assert_eq!(before["observations"].1.len(), 1);
             let bytes = std::fs::read(&old).unwrap();
@@ -800,7 +820,7 @@ fn written_older_schemas_are_set_aside_without_changing_records() {
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new: new.clone() }));
             assert!(db.observations_of(&["a".into()]).unwrap().is_empty());
-            assert_eq!(version(&new), 21);
+            assert_eq!(version(&new), VERSION);
             drop(db);
             assert!(old.exists());
             assert_eq!(version(&old), number);

@@ -23,15 +23,16 @@ fn fixture_with_relaxed(relaxed: Option<(&str, Option<&str>)>) -> (TempDir, Db) 
         TableDeclaration::new(name, columns, key.iter().map(|s| s.to_string()).collect())
     };
     let tables = vec![
-        table("observations", vec![C::text("id"), C::text("test"), C::text("key"), C::text("outcome"), C::int("forgotten"), C::int("time"), C::text("caller"), C::int("versions"), C::text("build").nullable(), C::text("reason").nullable(), C::int("serial")], &["id"]),
+        table("observations", vec![C::text("id"), C::text("test"), C::text("key"), C::text("outcome"), C::int("forgotten"), C::int("time"), C::text("caller"), C::int("versions"), C::text("build").nullable(), C::text("reason").nullable(), C::int("duration_ms").nullable(), C::int("serial")], &["id"]),
         table("outputs", vec![C::text("id"), C::text("text"), C::int("serial")], &["id"]),
         table("holds", vec![C::text("holder"), C::text("name"), C::text("what"), C::text("id"), C::int("serial")], &["holder", "name", "what", "id"]),
         table("last_faults", vec![C::text("test"), C::text("message")], &["test"]),
         table("receipt_caller_env", vec![C::text("receipt"), C::text("name"), C::text("value")], &["receipt", "name"]),
         table("findings", vec![C::text("id"), C::text("kind"), C::text("test"), C::text("files"), C::text("message"), C::int("time")], &["id"]),
-        table("registrations", vec![C::text("test"), C::text("key"), C::int("duration_ms"), C::text("platform"), C::int("time")], &["test", "key"]),
+        table("registrations", vec![C::text("test"), C::text("key"), C::int("duration_ms").nullable(), C::text("platform"), C::int("time")], &["test", "key"]),
         table("registration_rows", vec![C::text("test"), C::text("key"), C::text("kind"), C::text("name"), C::text("hash")], &["test", "key", "kind", "name"]),
         table("inventory", vec![C::text("source"), C::text("key"), C::text("tests"), C::int("time")], &["source", "key"]),
+        table("inventory_files", vec![C::text("source"), C::text("key"), C::text("files")], &["source", "key"]),
         table("inventory_rows", vec![C::text("source"), C::text("key"), C::text("kind"), C::text("name"), C::text("hash")], &["source", "key", "kind", "name"]),
         table("groups", vec![C::text("name"), C::text("hash"), C::text("kind"), C::text("member"), C::text("member_hash")], &["name", "hash", "kind", "member"]),
         table("paths", vec![C::text("kind"), C::text("name"), C::text("hash"), C::text("test"), C::text("key")], &["kind", "name", "hash", "test", "key"]),
@@ -64,10 +65,10 @@ fn fixture_with_relaxed(relaxed: Option<(&str, Option<&str>)>) -> (TempDir, Db) 
             }
         }
         table.unique_constraints = vec![std::mem::take(&mut table.primary_key)];
-        drop(Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 21, vec![table]), OpenMode::Write).unwrap());
+        drop(Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 22, vec![table]), OpenMode::Write).unwrap());
     }
     drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
-    let db = Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 21, tables), OpenMode::Write).unwrap();
+    let db = Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 22, tables), OpenMode::Write).unwrap();
     (dir, db)
 }
 
@@ -252,7 +253,7 @@ fn snapshot(db: &Db, table: &str, columns: &[&str]) -> Vec<Values> {
 }
 
 fn run() -> SavedRun<'static> {
-    SavedRun { test: "new-test", key: "new-key", rows: &[], duration_ms: 1, platform: "p", outcome: "pass", reason: None, output: "", caller: "caller", group: None }
+    SavedRun { test: "new-test", key: "new-key", rows: &[], duration_ms: Some(1), platform: "p", outcome: "pass", reason: None, output: "", caller: "caller", group: None }
 }
 
 fn proof(result: &str) -> Receipt {
@@ -613,7 +614,7 @@ fn s5_rework_unreadable_hash_in_shared_env_input_rows_makes_each_test_missing() 
     let rows = [cjin_rows::Row::new(cjin_rows::ENV, "A", "digest"), cjin_rows::Row::new(cjin_rows::ENV, "B", "other")];
     let first = SavedRun { test: "first", rows: &rows, ..run() };
     let second = SavedRun { test: "second", rows: &rows, ..run() };
-    let ids = store.save_runs(&[first, second]).unwrap();
+    let ids = store.save_runs(&[first, second], &[]).unwrap();
     let which = StoragePredicate::Eq(Column::new("input_rows", "name"), text("A"));
     raw.write(|s| s.update("input_rows", [("hash".into(), TypedValue::Blob(vec![0xff]))].into(), &which).map(|_| ()).map_err(Db::kit)).unwrap();
     let registrations = store.registrations_of(&["first".into(), "second".into()]).unwrap();
@@ -780,7 +781,7 @@ fn s5_d9_save_inventory_after_readable_time() {
     damaged.insert("time".into(), TypedValue::Blob(vec![0xff]));
     plant_row(&raw, "inventory", damaged).unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    store.save_inventory_needing("source", "new-key", &[], &[], &[], None).unwrap();
+    store.save_inventory_needing("source", "new-key", &[], &[], &[], None, &[]).unwrap();
     let rows = raw.read(|s| s.query("inventory", None, &[], None, None).map_err(Db::kit)).unwrap();
     let saved = rows.iter().find(|r| r.get("key") == Some(&text("new-key"))).unwrap();
     assert_eq!(saved.get("time"), Some(&TypedValue::Int(8_000_000_000_000_000_001)));
@@ -1148,6 +1149,36 @@ s2a_inventory_case!(s2a_inventories_unreadable_tests, "tests", "its tests cannot
 s2a_inventory_case!(s2a_inventories_unreadable_row_key, "row_key", "a row of it has no readable key");
 s2a_inventory_case!(s2a_inventories_unreadable_row_name, "row_name", "a row of it cannot be read");
 
+#[test]
+fn damaged_test_files_are_named_once_and_hold_no_file_time() {
+    for (first_read, damage) in [
+        (true, text(r#"[["case","tests/"],["case",42]]"#)),
+        (false, TypedValue::Blob(vec![0xff])),
+    ] {
+        let (dir, raw) = fixture();
+        let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+        let source = "cargo:root";
+        let file = "tests/child.rs";
+        store.save_inventory_needing(source, "bad", &[], &["case".into()], &[], None, &[("case".into(), "tests/".into())]).unwrap();
+        store.save_inventory_needing(source, "good", &[], &["case".into()], &[], None, &[("case".into(), "other/".into())]).unwrap();
+        store.save_runs(&[], &[cjin_store::FileTime { source, file, duration_ms: 17 }]).unwrap();
+        let which = StoragePredicate::Eq(Column::new("inventory_files", "key"), text("bad"));
+        raw.write(|s| s.update("inventory_files", [("files".into(), damage.clone())].into(), &which).map(|_| ()).map_err(Db::kit)).unwrap();
+        if first_read {
+            let inv = store.inventories_of(source).unwrap();
+            assert_eq!(inv.len(), 1);
+            assert_eq!(inv[0].key, "good");
+            assert_eq!(store.unread_calls().len(), 1);
+        }
+        store.prune_all(&s5_prune_b_request()).unwrap();
+        assert!(store.file_times_of(&[(source.into(), file.into())]).unwrap().is_empty());
+        let unread = store.unread_calls();
+        assert_eq!(unread.len(), 1, "{unread:?}");
+        assert_eq!(unread[0].name, "the cargo listing of root");
+        assert!(unread[0].reason.contains("test files"));
+    }
+}
+
 macro_rules! s5_bad_inventory_save {
     ($name:ident, $column:literal, $damage:expr, $save:expr) => {
         #[test]
@@ -1155,7 +1186,7 @@ macro_rules! s5_bad_inventory_save {
             let (dir, raw) = fixture();
             let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
             let old = [cjin_rows::Row::new(cjin_rows::WT, "old", "old-hash")];
-            store.save_inventory_needing("cargo:root", "key", &old, &["old-test".into()], &[], None).unwrap();
+            store.save_inventory_needing("cargo:root", "key", &old, &["old-test".into()], &[], None, &[]).unwrap();
             plant_row(&raw, "inventory_rows", [
                 ("source".into(), text("cargo:root")), ("key".into(), text("key")),
                 ("kind".into(), text("wt")), ("name".into(), text("legacy")), ("hash".into(), text("legacy-hash")),
@@ -1186,7 +1217,7 @@ macro_rules! s5_bad_inventory_save {
                 assert_eq!(unread[0].name, "the cargo listing of root");
             }
             assert!(unread[0].reason.contains($column), "{unread:?}");
-            store.save_inventory_needing("cargo:root", "readable", &new, &["new-test".into()], &[], None).unwrap();
+            store.save_inventory_needing("cargo:root", "readable", &new, &["new-test".into()], &[], None, &[]).unwrap();
             let saved = store.inventories_of("cargo:root").unwrap();
             let saved = saved.iter().find(|item| item.key == "readable").unwrap();
             assert_eq!(saved.rows, new);
@@ -1196,19 +1227,19 @@ macro_rules! s5_bad_inventory_save {
 }
 
 s5_bad_inventory_save!(s5_followup_listing_needing_damaged_time_is_atomic, "time", TypedValue::Blob(vec![0xff]), |store: &cjin_store_db::Database, rows: &[cjin_rows::Row]| {
-    store.save_inventory_needing("cargo:root", "key", rows, &["new-test".into()], &[], None)
+    store.save_inventory_needing("cargo:root", "key", rows, &["new-test".into()], &[], None, &[])
 });
 s5_bad_inventory_save!(s5_followup_failed_listing_damaged_time_is_atomic, "time", TypedValue::Blob(vec![0xff]), |store: &cjin_store_db::Database, rows: &[cjin_rows::Row]| {
     store.save_failed_inventory("cargo:root", "key", rows, "failure")
 });
 s5_bad_inventory_save!(s5_followup_listing_unreadable_tests_is_atomic, "tests", TypedValue::Blob(vec![0xff]), |store: &cjin_store_db::Database, rows: &[cjin_rows::Row]| {
-    store.save_inventory_needing("cargo:root", "key", rows, &["new-test".into()], &[], None)
+    store.save_inventory_needing("cargo:root", "key", rows, &["new-test".into()], &[], None, &[])
 });
 s5_bad_inventory_save!(s5_followup_failed_listing_unreadable_tests_is_atomic, "tests", TypedValue::Blob(vec![0xff]), |store: &cjin_store_db::Database, rows: &[cjin_rows::Row]| {
     store.save_failed_inventory("cargo:root", "key", rows, "failure")
 });
 s5_bad_inventory_save!(s5_followup_listing_matching_key_bad_source, "source", TypedValue::Blob(vec![0xff]), |store: &cjin_store_db::Database, rows: &[cjin_rows::Row]| {
-    store.save_inventory_needing("cargo:root", "key", rows, &["new-test".into()], &[], None)
+    store.save_inventory_needing("cargo:root", "key", rows, &["new-test".into()], &[], None, &[])
 });
 s5_bad_inventory_save!(s5_followup_failed_listing_matching_key_bad_source, "source", TypedValue::Blob(vec![0xff]), |store: &cjin_store_db::Database, rows: &[cjin_rows::Row]| {
     store.save_failed_inventory("cargo:root", "key", rows, "failure")
@@ -1221,7 +1252,7 @@ macro_rules! replace_unreadable_listing_text {
             let (dir, raw) = fixture();
             let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
             let old = [cjin_rows::Row::new(cjin_rows::WT, "old", "old-hash")];
-            store.save_inventory_needing("cargo:root", "key", &old, &["old-test".into()], &[], None).unwrap();
+            store.save_inventory_needing("cargo:root", "key", &old, &["old-test".into()], &[], None, &[]).unwrap();
             plant_row(&raw, "inventory_rows", [
                 ("source".into(), text("cargo:root")), ("key".into(), text("key")),
                 ("kind".into(), text("wt")), ("name".into(), text("legacy")), ("hash".into(), text("legacy-hash")),
@@ -1238,7 +1269,7 @@ macro_rules! replace_unreadable_listing_text {
             if $failed {
                 store.save_failed_inventory("cargo:root", "key", &new, "failure").unwrap();
             } else {
-                store.save_inventory_needing("cargo:root", "key", &new, &["new-test".into()], &[], None).unwrap();
+                store.save_inventory_needing("cargo:root", "key", &new, &["new-test".into()], &[], None, &[]).unwrap();
             }
             let saved = store.inventories_of("cargo:root").unwrap();
             assert_eq!(saved.len(), 1);
@@ -1282,7 +1313,7 @@ macro_rules! orphan_inventory_save {
             if $failed {
                 store.save_failed_inventory("source", "new-key", &inputs, "failure").unwrap();
             } else {
-                store.save_inventory_needing("source", "new-key", &inputs, &["new-test".into()], &[], None).unwrap();
+                store.save_inventory_needing("source", "new-key", &inputs, &["new-test".into()], &[], None, &[]).unwrap();
             }
             assert!(store.unread_calls().is_empty());
             let saved = store.inventories_of("source").unwrap();
@@ -1471,7 +1502,7 @@ macro_rules! serial_case {
                 plant_row(&raw, "observations", owner).unwrap();
             }
             let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-            let id = store.save_run(&run()).unwrap();
+            let id = store.save_run(&run(), &[]).unwrap();
             for table in ["observations", "outputs"] {
                 let rows = raw.read(|s| s.query(table, None, &[], None, None).map_err(Db::kit)).unwrap();
                 let saved = rows.iter().find(|r| r.get("id") == Some(&text(&id))).unwrap();
@@ -1491,7 +1522,7 @@ fn s5_rework_serials_with_shared_id_are_named_separately() {
         plant(&raw, table, "serial", text("not-an-integer")).unwrap();
     }
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    store.save_run(&run()).unwrap();
+    store.save_run(&run(), &[]).unwrap();
     let unread: Vec<_> = store.unread_calls().into_iter().filter(|item| item.name == "test").collect();
     assert_eq!(unread.len(), 2, "{unread:?}");
     for item in unread {

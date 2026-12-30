@@ -53,6 +53,12 @@ mod changed_while;
 pub use changed_while::changed_while;
 #[cfg(test)]
 mod changed_while_tests;
+mod mark_deadline;
+pub use mark_deadline::MARK_DEADLINE;
+mod late_reports;
+pub use late_reports::late_reports;
+#[cfg(test)]
+mod late_reports_tests;
 mod watched_changes;
 pub use watched_changes::WatchedChanges;
 #[cfg(test)]
@@ -74,6 +80,8 @@ mod reason_tests;
 mod reason_parse;
 #[cfg(test)]
 mod reason_parse_tests;
+mod run_evidence;
+pub use run_evidence::RunEvidence;
 mod row_source;
 pub use row_source::RowSource;
 pub mod session;

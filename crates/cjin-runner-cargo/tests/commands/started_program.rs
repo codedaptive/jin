@@ -12,12 +12,14 @@ fn failed_test_covers_started_workspace_program_in_caller_target() {
     let top = dir.join("work");
     let work = template(&dir, "");
     let (_, build) = workspace(&top, "a", &work);
+    fs::write(work.join("debug/suite-a.d"), "suite: a/check.rs").unwrap();
     fs::write(top.join("Cargo.toml"), "[workspace]\nmembers = ['a', 'tools/helper']\n").unwrap();
     fs::write(top.join("a/Cargo.toml"), "[package]\nname = 'a'\nversion = '0.1.0'\n").unwrap();
     let helper = top.join("tools/helper");
     fs::create_dir_all(helper.join("src")).unwrap();
     fs::write(helper.join("Cargo.toml"), "[package]\nname = 'helper'\nversion = '0.1.0'\n").unwrap();
     fs::write(helper.join("src/main.rs"), "fn main() {}\n").unwrap();
+    tracer_fake::settle(&dir, None);
     let program = dir.join("product/debug/helper");
     fs::create_dir_all(program.parent().unwrap()).unwrap();
     fs::write(&program, "built").unwrap();

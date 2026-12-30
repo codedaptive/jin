@@ -55,15 +55,48 @@ fn json_cuts_reasons_and_carries_run_error() {
             report.pending.push((case, why.to_vec()));
         } else {
             report.ran.push(Ran {
-                case, outcome: outcome.into(), why_error: why_error.into(), seconds: 0.0,
+                case, outcome: outcome.into(), why_error: why_error.into(), seconds: Some(0.0),
                 result_id: String::new(), output: String::new(), rows: vec![], reads: vec![],
-                compiled: Default::default(), why: why.to_vec(), duration_ms: 0, reason: None,
+                compiled: Default::default(), why: why.to_vec(), duration_ms: Some(0), file_duration_ms: None, reason: None,
             });
         }
         let output: Value = serde_json::from_str(&report.json()).unwrap();
         let actual = &output["tests"][0]["why"];
         if actual != &expected {
             failures.push(format!("{name}: got {actual}, expected {expected}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn json_reports_measured_and_unmeasured_seconds() {
+    let case = |id: &str| TestCase {
+        id: id.into(), runner: "cargo".into(),
+        kind: TestKind::Cargo { root: "pkg".into(), kind: "test".into(), target: "group".into(), name: id.into() },
+    };
+    let mut report = Report::default();
+    for (id, seconds, duration_ms, file_duration_ms) in [
+        ("grouped", None, None, Some(12_000)),
+        ("measured", Some(5.001), Some(5001), None),
+        ("zero", Some(0.0), Some(0), None),
+    ] {
+        report.ran.push(Ran {
+            case: case(id), outcome: "pass".into(), why_error: String::new(), reason: None,
+            seconds, duration_ms, file_duration_ms, result_id: String::new(), output: String::new(),
+            rows: vec![], reads: vec![], compiled: Default::default(), why: vec![],
+        });
+    }
+    report.pending.push((case("pending"), vec![]));
+    let output: Value = serde_json::from_str(&report.json()).unwrap();
+    let rows = output["tests"].as_array().unwrap();
+    let mut failures = Vec::new();
+    for (id, expected) in [
+        ("grouped", Value::Null), ("measured", json!(5.001)), ("zero", json!(0.0)), ("pending", Value::Null),
+    ] {
+        let actual = rows.iter().find(|row| row["test"] == id).and_then(|row| row.get("seconds"));
+        if actual != Some(&expected) {
+            failures.push(format!("{id}: expected seconds {expected}, got {actual:?}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -98,8 +131,8 @@ fn reports_only_stored_result_ids() {
             })],
             ran: vec![Ran {
                 case: case("fresh"), outcome: "pass".into(), result_id: id.into(),
-                why_error: String::new(), reason: None, seconds: 0.0, output: String::new(),
-                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+                why_error: String::new(), reason: None, seconds: Some(0.0), output: String::new(),
+                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
             }],
             ..Report::default()
         };
@@ -133,8 +166,8 @@ fn ran_rows_carry_their_reason_word_or_null() {
         let report = Report {
             ran: vec![Ran {
                 case: case.clone(), outcome: outcome.into(), result_id: "1".into(),
-                why_error: String::new(), reason: reason.clone(), seconds: 0.0, output: String::new(),
-                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+                why_error: String::new(), reason: reason.clone(), seconds: Some(0.0), output: String::new(),
+                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
             }],
             ..Report::default()
         };
@@ -188,8 +221,8 @@ fn json_reports_why_a_run_was_not_kept() {
         } else {
             report.ran.push(Ran {
                 case, outcome: "pass".into(), result_id: result_id.into(), output: String::new(),
-                why_error: String::new(), reason: None, seconds: 0.0, rows: vec![], reads: vec![],
-                compiled: Default::default(), why: vec![], duration_ms: 0,
+                why_error: String::new(), reason: None, seconds: Some(0.0), rows: vec![], reads: vec![],
+                compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
             });
         }
         let json: Value = serde_json::from_str(&report.json()).unwrap();

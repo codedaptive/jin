@@ -26,7 +26,7 @@ impl RowSource for Source {
     ) -> ReadRows {
         ReadRows { rows: vec![], untracked: vec![], outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { None }
 }
 
 fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: bool, fresh: bool, lock_tracked: bool, expected: Option<bool>) {

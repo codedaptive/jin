@@ -12,7 +12,7 @@ fn configured_limits_apply_once() {
     ] {
         let mut run = TestRun {
             leftovers: Vec::new(), reason: Some(Reason::Reported), input_gap: 0, outcome: "pass".into(),
-            why: String::new(), output: "only_bad".into(), duration_ms: own_ms, rows: Vec::new(), group: None,
+            why: String::new(), output: "only_bad".into(), duration_ms: Some(own_ms), file_duration_ms: None, rows: Vec::new(), group: None,
             untracked: Vec::new(), fault: None,
         };
         past_limit(&mut run, own_ms);

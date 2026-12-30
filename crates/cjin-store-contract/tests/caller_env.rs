@@ -14,7 +14,7 @@ fn proof(result: &str) -> Receipt {
 #[test]
 fn receipt_caller_env_is_saved_and_read_back() {
     both(|db| {
-        let result = db.save_run(&run("k", "pass", &[])).unwrap();
+        let result = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
         let receipt = proof(&result);
         let env: CallerEnv = [
             ("A".into(), Digest("d1".into())),
@@ -78,14 +78,14 @@ fn plain_resave_keeps_receipt_caller_env() {
 #[test]
 fn removed_receipt_does_not_recover_old_caller_env() {
     both(|db| {
-        let result = db.save_run(&run("k", "pass", &[])).unwrap();
+        let result = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
         let receipt = proof(&result);
         let env = [("A".into(), Digest("d1".into()))].into();
         let id = db.save_receipt_with_caller_env(&receipt, &env).unwrap();
-        db.save_runs(&[run("k", "fail", &[])]).unwrap();
+        db.save_runs(&[run("k", "fail", &[])], &[]).unwrap();
         assert_eq!(db.caller_env_of_receipt(&id).unwrap(), None);
         db.forget_test("a", &["k".into()], None).unwrap();
-        db.save_runs(&[run("k", "pass", &[])]).unwrap();
+        db.save_runs(&[run("k", "pass", &[])], &[]).unwrap();
         assert_eq!(db.save_receipt(&receipt).unwrap(), id);
         assert_eq!(db.caller_env_of_receipt(&id).unwrap(), Some(CallerEnv::new()));
     });
@@ -96,7 +96,7 @@ fn saved_result_rows_expose_caller_env() {
     both(|db| {
         let rows = [Row::new(cjin_rows::ENV, "A", UNSET), Row::new(cjin_rows::ENV, "B", "d1"),
             Row::new("wt", "file", "hash")];
-        db.save_runs(&[run("k", "pass", &rows)]).unwrap();
+        db.save_runs(&[run("k", "pass", &rows)], &[]).unwrap();
         let saved = db.registrations_of(&["a".into()]).unwrap();
         let expected: CallerEnv = [("A".into(), Unset), ("B".into(), Digest("d1".into()))].into();
         assert_eq!(caller_env(&saved.by_test["a"]["k"]), expected);

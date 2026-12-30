@@ -21,7 +21,13 @@ fn map_run_keeps_run_and_process_removes_and_renames() {
                 tracer_fault: None, no_temp_folder: None,
             },
             processes: Default::default(),
-            read: Default::default(), kinds: Default::default(), unresolved: Default::default(),
+            read: Default::default(),
+            kinds: [
+                (PathBuf::from("/w/partial-create"), procio::ReadKind::Create),
+                (PathBuf::from("/w/resolved-create"), procio::ReadKind::Create),
+                (PathBuf::from("/w/partial-write"), procio::ReadKind::Write),
+            ].into(),
+            unresolved: paths(&["/w/partial-create", "/w/partial-write", "/w/failed-read"]),
             removed: removed.clone(), renamed: renamed.clone(), unseen: vec![],
             unresolved_removed: unresolved_removed.clone(),
             unresolved_rename_from: unresolved_from.clone(),
@@ -53,7 +59,9 @@ fn map_run_keeps_run_and_process_removes_and_renames() {
         assert!(traced.processes[&2].unresolved_rename_from.is_empty(), "{label}");
         assert!(traced.processes[&2].unresolved_rename_to.is_empty(), "{label}");
         assert!(traced.reads.is_empty(), "{label}");
-        assert!(traced.unresolved.is_empty(), "{label}");
+        assert_eq!(traced.created, paths(&["/w/partial-create", "/w/resolved-create"]), "{label}");
+        assert_eq!(traced.unresolved_created, paths(&["/w/partial-create"]), "{label}");
+        assert_eq!(traced.unresolved, paths(&["/w/partial-create", "/w/partial-write", "/w/failed-read"]), "{label}");
         assert!(traced.processes[&1].paths.is_empty(), "{label}");
         assert!(traced.processes[&1].unresolved.is_empty(), "{label}");
     }

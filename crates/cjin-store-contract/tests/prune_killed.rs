@@ -29,7 +29,7 @@ fn a_prune_killed_mid_walk_leaves_nothing_half_made_and_no_lock() {
     let write = || open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let store = write();
     let ids = ["k1", "k2", "k3", "k4", "k5", "k6", "k7"]
-        .map(|key| store.save_run(&support::run(key, "pass", &[])).unwrap());
+        .map(|key| store.save_run(&support::run(key, "pass", &[]), &[]).unwrap());
     let mut child = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "hold_prune_lock", "--ignored", "--nocapture"])
         .env(PRUNE_DIR, dir.path())

@@ -10,8 +10,8 @@ pub enum ListingError {
         tracer_reason: Option<String>,
         tests: Vec<String>,
         stop: Option<crate::StopKind>,
-        fault: Option<crate::MetFault>,
-        changed: Option<String>,
+        faults: Vec<crate::MetFault>,
+        unkept: Option<crate::Unkept>,
     },
 }
 

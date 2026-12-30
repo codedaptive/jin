@@ -40,15 +40,16 @@ impl Observations for WriteFails {
     fn unsettled_among(&self, _: &[String]) -> Result<BTreeSet<String>, String> { unreachable!() }
     fn output_for(&self, _: &str) -> Result<Option<String>, String> { unreachable!() }
     fn observation_of(&self, _: &str) -> Result<Option<StoredObservation>, String> { unreachable!() }
-    fn save_runs(&self, _: &[SavedRun]) -> Result<Vec<String>, String> { unreachable!() }
-    fn save_runs_made_with(&self, _: &[SavedRun], _: &str, _: &str, _: &[(String, String)]) -> Result<Vec<String>, String> { unreachable!() }
-    fn save_runs_replacing(&self, _: &[SavedRun], _: &str, _: &str, _: &[(String, String)], _: &[(String, Vec<String>)], _: &[String]) -> Result<Vec<String>, String> { unreachable!() }
+    fn save_runs(&self, _: &[SavedRun], _: &[FileTime<'_>]) -> Result<Vec<String>, String> { unreachable!() }
+    fn save_runs_made_with(&self, _: &[SavedRun], _: &str, _: &str, _: &[(String, String)], _: &[FileTime<'_>]) -> Result<Vec<String>, String> { unreachable!() }
+    fn save_runs_replacing(&self, _: &[SavedRun], _: &str, _: &str, _: &[(String, String)], _: &[(String, Vec<String>)], _: &[String], _: &[FileTime<'_>]) -> Result<Vec<String>, String> { unreachable!() }
     fn clear_tests(&self, _: &[String]) -> Result<usize, String> { unreachable!() }
     fn forget_test(&self, _: &str, _: &[String], _: Option<&str>) -> Result<usize, String> { unreachable!() }
 }
 impl RegistrationIndex for WriteFails {
     fn registrations_of(&self, _: &[String]) -> Result<Registrations, String> { unreachable!() }
     fn rows_of(&self, _: &str, _: &str) -> Result<Vec<Row>, String> { unreachable!() }
+    fn file_times_of(&self, _: &[(String, String)]) -> Result<HashMap<(String, String), i64>, String> { unreachable!() }
 }
 impl Paths for WriteFails {
     fn groups_of(&self, _: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> { unreachable!() }
@@ -58,7 +59,7 @@ impl Paths for WriteFails {
 }
 impl Inventories for WriteFails {
     fn inventories_of(&self, _: &str) -> Result<Vec<StoredInventory>, String> { unreachable!() }
-    fn save_inventory_needing(&self, _: &str, _: &str, _: &[Row], _: &[String], _: &[String], _: Option<&BTreeMap<String, String>>) -> Result<(), String> { unreachable!() }
+    fn save_inventory_needing(&self, _: &str, _: &str, _: &[Row], _: &[String], _: &[String], _: Option<&BTreeMap<String, String>>, _: &[(String, String)]) -> Result<(), String> { unreachable!() }
     fn save_failed_inventory(&self, _: &str, _: &str, _: &[Row], _: &str) -> Result<(), String> { unreachable!() }
 }
 impl History for WriteFails {
@@ -84,8 +85,8 @@ impl History for WriteFails {
 fn slow_run() -> Ran {
     Ran {
         case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
-        outcome: "pass".into(), reason: None, why_error: String::new(), seconds: 6.0, result_id: String::new(),
-        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 6000,
+        outcome: "pass".into(), reason: None, why_error: String::new(), seconds: Some(6.0), result_id: String::new(),
+        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(6000), file_duration_ms: None,
     }
 }
 

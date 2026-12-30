@@ -1,5 +1,5 @@
 use super::{child_rel::child_rel, lookup_key::lookup_key, missing::missing, resolved::resolved, Evaluator};
-use cjin_rows::{ReadRows, Row, RowSource, LIST, WT};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence, LIST, WT};
 use read_regular::PathShape;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -54,8 +54,8 @@ impl RowSource for Evaluator {
         }
         self.fresh(row)
     }
-    fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {
-        super::changed_since::changed_since(self, rows, started)
+    fn changed_since(&self, rows: &[Row], started: SystemTime, evidence: Option<&RunEvidence>) -> Option<String> {
+        super::changed_since::changed_since(self, rows, started, evidence)
     }
 
     fn list_rows(&self, root: &str) -> Vec<Row> {

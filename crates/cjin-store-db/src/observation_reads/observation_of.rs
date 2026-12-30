@@ -31,11 +31,11 @@ fn outcome_and_reason(
         Some(TypedValue::Text(_)) => Err(UNKNOWN_OUTCOME.into()),
         _ => Err("its outcome cannot be read".into()),
     };
-    match (test, outcome, reason_of(row), output) {
-        (Ok(test), Ok(outcome), Ok(reason), Ok(output)) => {
+    match (test, outcome, reason_of(row), crate::observed::duration_of(row), output) {
+        (Ok(test), Ok(outcome), Ok(reason), Ok(_), Ok(output)) => {
             Ok((classify_outcome(test_kind(kinds, test), outcome.clone(), test, || Ok::<_, String>([output]))?, reason))
         }
-        (test, outcome, reason, output) => Err([test.err(), outcome.err(), reason.err(), output.err()]
+        (test, outcome, reason, duration, output) => Err([test.err(), outcome.err(), reason.err(), duration.err(), output.err()]
             .into_iter().flatten().collect::<Vec<_>>().join("; ")),
     }
 }

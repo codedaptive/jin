@@ -27,7 +27,7 @@ fn ended_row(refused: bool, failed: bool, fatal: Option<&str>) {
     }
     let runs = vec![TestRun {
         leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: None,
-        fault: None, why: String::new(), output: "finished".into(), duration_ms: 0,
+        fault: None, why: String::new(), output: "finished".into(), duration_ms: Some(0), file_duration_ms: None,
         rows: vec![], group: None, untracked: vec![],
     }];
     match fatal {

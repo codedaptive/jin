@@ -8,8 +8,8 @@ use crate::WriteGate;
 pub(crate) struct Left {
     pub read_left_out: Vec<(TestCase, String)>,
     pub faults: Faults,
+    pub pending_faults: Vec<MetFault>,
     pub tracer_fault: bool,
-    pub launched: usize,
     pub stopped: usize,
     pub stop: std::sync::Arc<crate::stop_met::StopMet>,
     pub build_failed: Option<String>,
@@ -21,8 +21,8 @@ pub(crate) struct Left {
 impl Default for Left {
     fn default() -> Self {
         Left {
-            read_left_out: Vec::new(), faults: Faults::new(), tracer_fault: false,
-            launched: 0, stopped: 0, stop: Default::default(), build_failed: None, result: Ok(()),
+            read_left_out: Vec::new(), faults: Faults::new(), pending_faults: Vec::new(), tracer_fault: false,
+            stopped: 0, stop: Default::default(), build_failed: None, result: Ok(()),
             scoped: Vec::new(), returned: Default::default(),
         }
     }
@@ -91,24 +91,25 @@ impl Left {
                 let result = self.take_fatal(case, error, report);
                 if run.is_some() { Ok(run) } else { result }
             }
-            Err(RunError { ending: Ending::Pending { message, fault, tracer_fault, changed, retry_on_change, .. }, .. }) => {
-                if let Some(inputs) = retry_on_change {
+            Err(RunError { ending: Ending::Pending { message, fault, tracer_fault, unkept, retry_on_change, .. }, kept, faults, .. }) => {
+                let mut run = kept.into_iter().next().flatten();
+                if let Some(inputs) = retry_on_change.filter(|_| run.is_none()) {
                     pending(report, vec![message.clone()]);
                     if latch.can_write(permit) {
                         if let Err(error) = db.save_pending(&case.id, &message, &inputs) {
                             super::mark(latch, permit, "save_pending", error);
                         }
                     }
-                } else {
-                    pending(report, why.to_vec());
-                }
+                } else if run.is_none() { pending(report, why.to_vec()); }
                 self.tracer_fault |= tracer_fault;
-                if changed.is_none() { Self::finding(report, message); }
+                if unkept.is_none() && !faults.iter().any(|m| m.cause == message) { Self::finding(report, message); }
+                self.pending_faults.extend(faults);
                 if let Some(fault) = fault {
                     if let Some(tool_fault) = cjin_cases::ToolFault::from_text(&fault) { report.add_fault(tool_fault); }
                     self.faults.insert(case.id.clone(), fault);
                 }
-                Ok(None)
+                Self::rank(report, run.as_mut().and_then(|run| run.fault.take()));
+                Ok(run)
             }
         }
     }
@@ -141,7 +142,7 @@ impl Left {
             outcome: "error".into(), reason: Some(reason),
             why: "the runner gave no result for it, so it is an error and never a pass".into(),
             output: cjin_runner::UnknownMessage::output(message).to_string(),
-            duration_ms: 0, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+            duration_ms: None, file_duration_ms: None, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
             untracked: Vec::new(), fault: None,
         }
     }

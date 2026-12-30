@@ -5,4 +5,5 @@ pub struct Observation {
     pub outcome: String,
     pub cjin: Option<String>,
     pub reason: Option<cjin_rows::Reason>,
+    pub duration_ms: Option<i64>,
 }

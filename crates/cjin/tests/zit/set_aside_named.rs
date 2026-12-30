@@ -105,9 +105,9 @@ fn read_only_show_reads_the_live_numbered_store_without_the_first_store() {
     let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id.expect("fixture repository has a commit");
     let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
     let result = db.save_run(&SavedRun {
-        test: "p:z/test_example.py::test_example", key: "key", rows: &[], duration_ms: 1,
+        test: "p:z/test_example.py::test_example", key: "key", rows: &[], duration_ms: Some(1),
         platform: "p", outcome: "skipped", reason: None, output: "", caller: "test", group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     drop(db);
     fs::remove_file(&f.old).unwrap();
     assert!(f.new.exists());

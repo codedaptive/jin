@@ -10,13 +10,11 @@ use std::path::Path;
 const MICRO_LIB_FILES: usize = 20;
 const MICRO_LIB_TESTS: usize = 50;
 
-/// One test the feedback looks at: its id, its registration rows, how long it took, and why it was picked.
 pub struct Looked<'a> {
     pub id: &'a str,
-    /// The cargo package folder the test belongs to: broad-crate feedback names only that package (ruling 68).
     pub package: Option<&'a str>,
     pub rows: &'a [Row],
-    pub duration_ms: i64,
+    pub duration_ms: Option<i64>,
     pub why: &'a [String],
     pub pytest: bool,
 }
@@ -56,15 +54,18 @@ pub fn feedback(
             recommendation: recommend.then(|| format!("split {name} into micro-libs of related functions, each with its own tests.")),
         });
     }
-    let slow: Vec<&Looked> = looked.iter().filter(|l| l.duration_ms > 5000).collect();
-    if !slow.is_empty() {
-        let list: Vec<String> = slow.iter().map(|l| format!("{} ({:.1} s)", l.id, l.duration_ms as f64 / 1000.0)).collect();
+    let (tests, list): (Vec<String>, Vec<String>) = looked.iter()
+        .filter_map(|l| Some((l.id, l.duration_ms?)))
+        .filter(|(_, ms)| *ms > 5000)
+        .map(|(id, ms)| (id.to_string(), format!("{id} ({:.1} s)", ms as f64 / 1000.0)))
+        .unzip();
+    if !tests.is_empty() {
         out.push(Feedback {
             kind: "slow".into(),
-            tests: slow.iter().map(|l| l.id.to_string()).collect(),
-            nature: format!("{} tests took over 5 s: {}.", slow.len(), list.join(", ")),
+            nature: format!("{} tests took over 5 s: {}.", list.len(), list.join(", ")),
             recommendation: recommend
-                .then(|| format!("make {} faster or split it; a test should finish in under 5 s.", slow[0].id)),
+                .then(|| format!("make {} faster or split it; a test should finish in under 5 s.", tests[0])),
+            tests,
         });
     }
     let wide: Vec<(&Looked, usize)> = looked

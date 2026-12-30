@@ -174,9 +174,9 @@ fn proven_ends_store_not_ready_on_a_bulk_read_error() {
     assert!(proved.is_ok(), "{proved:?}; {}", first.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some(), "{}", first.text());
     repo.store.save_run(&SavedRun {
-        test: &id("a/test_one.py"), key: "held", rows: &[], duration_ms: 1, platform: "test", outcome: "error",
+        test: &id("a/test_one.py"), key: "held", rows: &[], duration_ms: Some(1), platform: "test", outcome: "error",
         output: "newest error", caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.unreadable = Some("record 7 cannot be read".into());
     let (report, result) = repo.proven("zut", Some("a"));
     assert_eq!(stand_ins::failed(result), "4:store not ready, nothing run: record 7 cannot be read\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first", "{}", report.text());

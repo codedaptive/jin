@@ -129,6 +129,9 @@ mod feedback_targets;
 #[cfg(test)]
 mod feedback_targets_tests;
 mod feedback_wanted;
+mod file_estimates;
+#[cfg(test)]
+mod file_estimates_tests;
 mod file_present;
 mod finish_left_out;
 mod first_attempt;

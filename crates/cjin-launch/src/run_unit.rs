@@ -50,8 +50,7 @@ pub(super) fn run_unit(
             Part::Error(error) => {
                 if stops(&error) { stop(); }
                 save(match error.ending {
-                    Ending::LeftOut(_) | Ending::Pending { changed: Some(_), .. } =>
-                        (from..unit.len()).map(|at| (at, Some(Err(error.clone())))).collect(),
+                    Ending::LeftOut(_) | Ending::Pending { .. } => pending_batch(from, unit.len() - from, error),
                     _ => fatal_batch(from, error),
                 }, None);
                 break;
@@ -75,7 +74,9 @@ pub(super) fn run_unit(
 }
 
 fn stops(error: &RunError) -> bool {
-    error.fatal_line().is_some_and(|line| FatalReach::of(&line) == FatalReach::EveryLaunch)
+    let every = |line: String| FatalReach::of(&line) == FatalReach::EveryLaunch;
+    error.fatal_line().is_some_and(every) || matches!(error.ending, Ending::Pending { .. })
+        && error.faults.iter().any(|met| every(met.fault.error(&met.cause)))
 }
 
 enum Part {
@@ -102,9 +103,10 @@ fn part(rest: &[&TestCase], outcome: Outcome) -> Part {
         Err(RunError { ending: Ending::Unfinished { message }, kept, faults, .. }) => {
             Part::Error(too_many(&rest[0].id, kept.len(), rest.len(), &message, faults.first()))
         }
-        Err(e) if matches!(e.ending, Ending::LeftOut(_) | Ending::Pending { changed: Some(_), .. } | Ending::Fatal(_)) => Part::Error(e),
-        Err(e) if rest.len() == 1 => Part::Error(e),
+        Err(e) if rest.len() == 1 || matches!(e.ending, Ending::LeftOut(_) | Ending::Fatal(_)
+            | Ending::Pending { unkept: Some(_), .. }) || stops(&e) => Part::Error(e),
         _ if rest.len() == 1 => Part::Error(RunError::unknown(&rest[0].id)),
+        Err(e) if matches!(e.ending, Ending::Pending { .. }) && e.kept.iter().any(Option::is_some) => Part::Error(e),
         _ => Part::Results(vec![None; rest.len()]),
     }
 }
@@ -134,14 +136,13 @@ fn bounded(
     (batch, late)
 }
 
-#[path = "fatal_batch.rs"]
-mod fatal_batch;
+#[path = "fatal_batch.rs"] mod fatal_batch;
+#[path = "pending_batch.rs"] mod pending_batch;
+#[path = "retry_alone.rs"] mod retry_alone;
+#[path = "too_many.rs"] mod too_many;
 use fatal_batch::fatal_batch;
-#[path = "retry_alone.rs"]
-mod retry_alone;
+use pending_batch::pending_batch;
 use retry_alone::retry_alone;
-#[path = "too_many.rs"]
-mod too_many;
 use too_many::too_many;
 
 #[cfg(test)]

@@ -3,7 +3,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, RowSource, WatchedChanges, GROUP, LIST, OUT, WT};
-use cjin_runner::{Ending, RunError, TestRun};
+use cjin_runner::{Ending, RunError, TestRun, Unkept};
 use cjin_tracer::Traced;
 use std::path::Path;
 use tracer_fake::Fake;
@@ -49,11 +49,61 @@ fn run(
 }
 
 fn pending(result: Result<(TestRun, Vec<String>), RunError>, changed: bool) -> String {
-    let Ending::Pending { message, tracer_fault, changed: file, fault, retry_on_change, .. } = result.unwrap_err().ending else { panic!("fatal error") };
+    let Ending::Pending { message, tracer_fault, unkept, fault, retry_on_change, .. } = result.unwrap_err().ending else { panic!("fatal error") };
     assert_eq!(fault, None);
     assert_eq!(retry_on_change, None, "{message}");
-    assert_eq!((tracer_fault, file.is_some()), (false, changed), "{message}");
+    assert_eq!((tracer_fault, matches!(unkept, Some(Unkept::Changed(_)))), (false, changed), "{message}");
     message
+}
+
+#[test]
+fn end_look_keeps_unchanged_names_and_rejects_unexplained_changes() {
+    for (label, renamed, unresolved, back, kept) in [
+        ("resolved removal", false, false, false, true),
+        ("unresolved removal", false, true, false, true),
+        ("unresolved rename back", true, true, true, true),
+        ("unresolved rename left in place", true, true, false, false),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path().canonicalize().unwrap();
+        let folder = top.join("src");
+        std::fs::create_dir(&folder).unwrap();
+        let original = folder.join("original");
+        let transient = folder.join("transient");
+        if renamed { std::fs::write(&original, "data").unwrap(); }
+        tracer_fake::settle(&folder, None);
+        let mut trace = report();
+        if renamed {
+            trace.renamed.insert(transient.clone(), original.clone());
+            if back { trace.renamed.insert(original.clone(), transient.clone()); }
+            if unresolved {
+                trace.unresolved_rename_from.insert(original.clone());
+                trace.unresolved_rename_to.insert(transient.clone());
+                if back {
+                    trace.unresolved_rename_from.insert(transient.clone());
+                    trace.unresolved_rename_to.insert(original.clone());
+                }
+            }
+        } else {
+            trace.removed.insert(transient.clone());
+            if unresolved { trace.unresolved_removed.insert(transient.clone()); }
+        }
+        let result = run(&top, trace, &[], Default::default(), |eval, command| {
+            command.rows.push(eval.now(LIST, "src"));
+            if renamed {
+                std::fs::rename(&original, &transient).unwrap();
+                if back { std::fs::rename(&transient, &original).unwrap(); }
+            } else {
+                std::fs::write(&transient, "data").unwrap();
+                std::fs::remove_file(&transient).unwrap();
+            }
+        });
+        if kept {
+            assert_eq!(result.unwrap().0.outcome, "pass", "{label}");
+        } else {
+            assert!(pending(result, true).contains("src changed while p:test ran"), "{label}");
+        }
+    }
 }
 
 #[test]
@@ -79,7 +129,7 @@ fn an_event_counts_only_when_the_file_changed_after_the_start() {
         let file = top.join("sub/x");
         std::fs::write(&file, "before").unwrap();
         tracer_fake::settle(&top, None);
-        let events = WatchedChanges { written: ["sub/x".into()].into(), named: Default::default(), lost: false };
+        let events = WatchedChanges { written: ["sub/x".into()].into(), named: Default::default(), lost: false, late: false, mark_error: None };
         let result = run(&top, report(), &[], events, |eval, command| {
             command.rows.push(eval.now(WT, "sub/x"));
             if written_after_start {
@@ -146,7 +196,7 @@ fn a_link_counts_when_its_target_changed_after_the_start() {
         std::fs::create_dir(top.join("sub")).unwrap();
         std::os::unix::fs::symlink("../t", top.join("sub/link")).unwrap();
         tracer_fake::settle(&top, None);
-        let events = WatchedChanges { written: ["sub/link".into()].into(), named: Default::default(), lost: false };
+        let events = WatchedChanges { written: ["sub/link".into()].into(), named: Default::default(), lost: false, late: false, mark_error: None };
         let result = run(&top, report(), &[], events, |eval, command| {
             command.rows.push(eval.now(WT, "sub/link"));
             if written_after_start {
@@ -170,7 +220,7 @@ fn a_link_to_a_missing_target_counts() {
     std::fs::create_dir(top.join("sub")).unwrap();
     std::os::unix::fs::symlink("../missing", top.join("sub/link")).unwrap();
     tracer_fake::settle(&top, None);
-    let events = WatchedChanges { written: ["sub/link".into()].into(), named: ["sub/link".into()].into(), lost: false };
+    let events = WatchedChanges { written: ["sub/link".into()].into(), named: ["sub/link".into()].into(), lost: false, late: false, mark_error: None };
     let result = run(&top, report(), &[], events, |eval, command| command.rows.push(eval.now(LIST, "sub")));
     assert!(pending(result, true).contains("sub changed while p:test ran"));
 }
@@ -180,7 +230,7 @@ fn lost_event_or_changed_directory_member_refuses_recording() {
     for (events, why) in
         [
         (WatchedChanges { lost: true, ..Default::default() }, "a file event was lost"),
-        (WatchedChanges { written: ["dir/new".into()].into(), named: ["dir/new".into()].into(), lost: false }, "dir changed while"),
+        (WatchedChanges { written: ["dir/new".into()].into(), named: ["dir/new".into()].into(), lost: false, late: false, mark_error: None }, "dir changed while"),
     ]
     {
         let result = run(Path::new("."), report(), &[], events, |_, cmd| cmd.rows.push(Row::new(LIST, "dir", "old")));

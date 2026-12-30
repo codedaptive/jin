@@ -1,6 +1,6 @@
 use super::{chunk::CHUNK, predicates::eq, usable_sets::usable_sets};
 use crate::calls::readable_call::TypedRow;
-use crate::calls::unmet::{unread_stored, Unmet, MISSING};
+use crate::calls::unmet::Unmet;
 use crate::observed::{key_times, keyless, keyless_missing, newest_time, observation_rows, output_rows, output_text, unreadable_time};
 use crate::Database;
 use ccsrv_db::persistence_kit::{RowStore, StorageRow};
@@ -53,7 +53,7 @@ fn select_chunk(
     let mut unread = Vec::new();
     for (test, rows) in registration_rows(store, chunk)? {
         let obs = observations.get(&test).map(Vec::as_slice).unwrap_or_default();
-        let (newest, mut lost, mut damage) = candidates(&test, obs, &rows);
+        let (newest, mut lost, mut damage) = candidates(&test, obs, &rows, &mut unread);
         damage.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
         if !damage.is_empty() && newest.0.is_some() {
             let results = result_times(store, &test, test_kind(kinds, &test))?;
@@ -90,7 +90,9 @@ fn result_times(store: &dyn RowStore, test: &str, kind: Option<&str>) -> Result<
     Ok(key_times(&results))
 }
 
-fn candidates(test: &str, obs: &[StorageRow], rows: &[StorageRow]) -> (Candidates, Vec<String>, Vec<(RecordTime, Unmet)>) {
+fn candidates(
+    test: &str, obs: &[StorageRow], rows: &[StorageRow], unread: &mut Vec<Unmet>,
+) -> (Candidates, Vec<String>, Vec<(RecordTime, Unmet)>) {
     let times = key_times(obs);
     let mut lost = keyless_missing(&keyless(obs, &times).0);
     let mut best = Candidates::default();
@@ -100,14 +102,16 @@ fn candidates(test: &str, obs: &[StorageRow], rows: &[StorageRow]) -> (Candidate
             Ok(key) => key,
             Err(mut reason) => {
                 if let Err(error) = row.int_in("time", "time") { reason.push_str(&format!("; {error}")); }
-                let identity = ["test", "key"].map(|column| row.get(column).cloned());
-                let issue = unread_stored("registrations", identity.into(), test, MISSING, &reason);
-                damage.push((newest_time(row), issue));
+                damage.push((newest_time(row), super::registrations::unread_registration(row, test, &reason)));
                 continue;
             }
         };
         let Some(time) = times.get(key).copied().flatten() else { continue };
         if unreadable_time(Some(time), row) { lost.insert(key); }
+        if let Err(reason) = crate::observed::duration_of(row) {
+            unread.push(super::registrations::unread_registration(row, test, &reason));
+            lost.insert(key);
+        }
         consider(&mut best, time, || key.to_owned());
     }
     let unusable = best.1.iter().filter(|key| lost.contains(key.as_str())).cloned().collect();

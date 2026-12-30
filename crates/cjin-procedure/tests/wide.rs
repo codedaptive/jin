@@ -53,9 +53,9 @@ fn proven_does_not_add_zone_claims_to_a_root_failure() {
     repo.prove("rit", None, false, false).1.unwrap();
     let test = "py:top/test_all.py::test_other";
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test, key: "other", rows: &[], duration_ms: 1, platform: "",
+        test, key: "other", rows: &[], duration_ms: Some(1), platform: "",
         outcome: "fail", output: "failure", caller: "", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     repo.ting_forbidden = true;
     let (report, result) = repo.proven("rit", None);
     result.unwrap();
@@ -159,8 +159,9 @@ fn placement_bound_keeps_the_attempt_fault() {
             repo.faulting.push("py:b".into());
         }
         let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")];
-        cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows, &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
-        cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "cached", &rows, &[], &[], None).unwrap();
+        let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py"]);
+        cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows, &tests, &[], None, &test_files).unwrap();
+        cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "cached", &rows, &[], &[], None, &[]).unwrap();
         repo.placement_error = Some(stand_ins::ting_cut());
         let (report, proved, result) = repo.prove_carried("zut", None, false, false);
         let kept = report.faults.iter().any(|item| item.reason == "listing-timeout");
@@ -192,8 +193,9 @@ macro_rules! placement_cut_case {
             let mut repo = Repo::new();
             repo.edit("a/src.py", "2");
             let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")];
-            cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows, &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
-            cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "cached", &rows, &[], &[], None).unwrap();
+            let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py"]);
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows, &tests, &[], None, &test_files).unwrap();
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "cached", &rows, &[], &[], None, &[]).unwrap();
             repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
             repo.placement_errors.insert("cargo".into(), $error);
             let (report, proved, result) = repo.prove_carried("zut", None, false, false);
@@ -237,11 +239,12 @@ fn placement_bound_after_listing_refusal_with_no_work_left_names_no_progress_onc
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")];
-    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows, &[test.into()], &[], None).unwrap();
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows,
+        &[test.into()], &[], None, &[(test.into(), "a/test_one.py".into())]).unwrap();
     cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
-        test, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
+        test, key: "stored", rows: &rows, duration_ms: Some(1), platform: "test",
         outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.faulting.push("py:b".into());
     repo.placement_error = Some(stand_ins::ting_cut());
     let (report, proved, result) = repo.prove_carried("zut", None, false, false);
@@ -277,9 +280,9 @@ fn placement_bound_with_no_work_left_then_told_names_the_stop() {
     let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")];
     for test in [placed, widened] {
         cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
-            test, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
+            test, key: "stored", rows: &rows, duration_ms: Some(1), platform: "test",
             outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-        }).unwrap();
+        }, &[]).unwrap();
     }
     repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
     repo.placement_errors.insert("cargo".into(), Stopped(cjin_ting::StopKind::Told, raw_told.into()));
@@ -319,12 +322,13 @@ macro_rules! placement_bound_cached_then_told {
                 repo.faulting.push("py:b".into());
             }
             let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")];
-            cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows, &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
-            cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "cached", &rows, &[], &[], None).unwrap();
+            let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py"]);
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows, &tests, &[], None, &test_files).unwrap();
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "cached", &rows, &[], &[], None, &[]).unwrap();
             cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
-                test: placed, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
+                test: placed, key: "stored", rows: &rows, duration_ms: Some(1), platform: "test",
                 outcome: $outcome, output: "", caller: "prove", reason: None, group: None,
-            }).unwrap();
+            }, &[]).unwrap();
             repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
             repo.placement_errors.insert("cargo".into(), Stopped(cjin_ting::StopKind::Told, raw_told.into()));
             let (report, proved, result) = repo.prove_carried("zut", None, false, false);

@@ -28,10 +28,10 @@ fn raw(dir: &Path, name: &str) -> Db {
         table("input_sets", vec![C::text("digest"), C::text("members")], &["digest"]),
         table("input_members", vec![C::text("digest"), C::int("position")], &["digest", "position"]),
         table("input_links", vec![C::text("scope"), C::text("owner"), C::text("key"), C::text("digest")], &["scope", "owner", "key"]),
-        table("registrations", vec![C::text("test"), C::text("key"), C::int("duration_ms"), C::text("platform"), C::int("time")], &["test", "key"]),
-        table("observations", vec![C::text("id"), C::text("test"), C::text("key"), C::text("outcome"), C::int("forgotten"), C::int("time"), C::text("caller"), C::int("versions"), C::text("build").nullable(), C::text("reason").nullable(), C::int("serial")], &["id"]),
+        table("registrations", vec![C::text("test"), C::text("key"), C::int("duration_ms").nullable(), C::text("platform"), C::int("time")], &["test", "key"]),
+        table("observations", vec![C::text("id"), C::text("test"), C::text("key"), C::text("outcome"), C::int("forgotten"), C::int("time"), C::text("caller"), C::int("versions"), C::text("build").nullable(), C::text("reason").nullable(), C::int("duration_ms").nullable(), C::int("serial")], &["id"]),
     ];
-    Db::open(&store_path(dir, name), &SchemaDeclaration::new("ccjin", 21, tables), OpenMode::Write).unwrap()
+    Db::open(&store_path(dir, name), &SchemaDeclaration::new("ccjin", 22, tables), OpenMode::Write).unwrap()
 }
 
 #[test]
@@ -219,6 +219,36 @@ fn tests_for_paths_names_links_with_unreadable_identity() {
         assert_eq!(unread[0].name, if column == "key" { "t" } else { "the store's input links" }, "{column}");
         assert_eq!(unread[0].reason, format!("its {column} cannot be read"), "{column}");
     }
+}
+
+#[test]
+fn damaged_set_with_unreadable_test_link_key_keeps_owner_in_all_lookups() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "damaged-set", "damaged-set", OpenMode::Write).unwrap();
+    let digest = program_hash(b"[3]");
+    raw(dir.path(), "damaged-set").write(|store| {
+        store.insert("input_sets", values(&[("digest", &digest), ("members", "not a member list")], &[])).map_err(Db::kit)?;
+        let mut link = values(&[("scope", "test"), ("owner", "reader"), ("digest", &digest)], &[]);
+        link.insert("key".into(), TypedValue::Blob(vec![0xff]));
+        store.insert("input_links", link).map_err(Db::kit)?;
+        for key in ["first", "second"] {
+            store.insert("registrations", values(&[("test", "reader"), ("key", key), ("platform", "p")],
+                &[("duration_ms", 1), ("time", 1)])).map_err(Db::kit)?;
+        }
+        Ok(())
+    }).unwrap();
+    let expected = BTreeSet::from([
+        ("reader".into(), "first".into()), ("reader".into(), "second".into()),
+    ]);
+    for _ in 0..2 {
+        assert_eq!(db.tests_for_paths("unrelated.rs", None).unwrap(), expected, "tests_for_paths");
+        assert_eq!(db.readers("wt", "unrelated.rs").unwrap(), expected, "readers");
+        assert_eq!(db.built_from("wt", "unrelated.rs", Some("unrelated-hash")).unwrap(), expected, "built_from");
+    }
+    let unread = db.unread_calls();
+    let link_damage: Vec<_> = unread.iter().filter(|item| item.name == "reader" && item.reason == "its key cannot be read").collect();
+    assert_eq!(link_damage.len(), 1, "{unread:?}");
+    assert_eq!(link_damage[0].kind, UnreadKind::InputRecord);
 }
 
 #[test]

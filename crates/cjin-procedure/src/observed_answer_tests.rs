@@ -6,7 +6,7 @@ use cjin_store::{DamagedRecord, Observation, RecordTime, Recorded};
 #[test]
 fn observed_answer_rows() {
     let read = |id: &str, outcome: &str, time| Recorded::Read(Observation {
-        id: id.into(), outcome: outcome.into(), time: RecordTime::At(time), cjin: None, reason: None,
+        id: id.into(), outcome: outcome.into(), time: RecordTime::At(time), cjin: None, reason: None, duration_ms: None,
     });
     let damaged = |id: &str, time| Recorded::Damaged(DamagedRecord {
         id: id.into(), time, reason: "damaged".into(),

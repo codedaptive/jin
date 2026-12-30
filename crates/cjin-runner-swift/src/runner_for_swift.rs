@@ -21,41 +21,42 @@ impl Runner for Swift<'_> {
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let since = std::time::Instant::now();
         let started = cjin_execution::begin(&self.ctx);
+        let judge = |rows: &[cjin_rows::Row], error| self.ctx.changed_first(started, since, root, rows, &[], error, None);
         let swift = self.swift(Some(runner));
-        let key = self.package_key(runner, root).map_err(|e| self.ctx.changed_first(started, since, root, &[], &[], e.into()))?;
+        let key = self.package_key(runner, root).map_err(|e| judge(&[], e.into()))?;
         let attach = |error| self.bound_faults.attach_listing(&key, error);
         let package = self.package_at(&swift, &key, &key)
             .and_then(|package| self.drop_stale_listing(&swift, package))
-            .map_err(|e| self.ctx.changed_first(started, since, root, &[], &[], attach(e.into())))?;
+            .map_err(|e| judge(&[], attach(e.into())))?;
         let all_tests: Vec<&Target> = package.targets.iter().filter(|t| t.test).collect();
         let targets: Vec<Target> = package.targets.iter()
             .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).cloned().collect();
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
         let pending = listing_pending::listing_pending;
         if targets.is_empty() {
-            return self.ctx.kept_listing(started, root, Discovery { rows, tests: Vec::new(), ignored: Vec::new(), uncollected: Vec::new(), roles: Default::default() });
+            return self.ctx.kept_listing(started, root, Discovery { rows, ..Default::default() }, None);
         }
         if self.planning {
-            return Err(self.ctx.changed_first(started, since, root, &rows, &[], pending(format!(
+            return Err(judge(&rows,pending(format!(
                 "{}: listing its tests needs a build, and a call that writes nothing builds nothing, so its tests are not yet known. Next: cjin prove.",
                 shown(&package.root)
             ).into())));
         }
         let (_, read) = self.build(runner, &package, "listing-timeout")
-            .map_err(|e| self.ctx.changed_first(started, since, root, &rows, &[], attach(e.into())))?;
+            .map_err(|e| judge(&rows,attach(e.into())))?;
         let mut untracked: BTreeSet<String> = read.into_values().flatten().collect();
         for target in &all_tests {
             let (members, extra) = self.covers_of(&swift, &package, target)
-                .map_err(|e| self.ctx.changed_first(started, since, root, &rows, &[], attach(e.into())))?;
+                .map_err(|e| judge(&rows,attach(e.into())))?;
             if targets.iter().any(|t| t.name == target.name) {
                 rows.extend(members);
                 untracked.extend(extra);
             }
         }
-        let scratch = self.scratch(&package.root).map_err(|e| self.ctx.changed_first(started, since, root, &rows, &[], e.into()))?;
+        let scratch = self.scratch(&package.root).map_err(|e| judge(&rows,e.into()))?;
         let listed = once(&self.listings, package.root.clone(), || {
             Ok::<_, StepFault>(self.listed_now(&swift, &scratch, &package.root))
-        }).flatten().map_err(|e| self.ctx.changed_first(started, since, root, &rows, &[], attach(e.into())))?;
+        }).flatten().map_err(|e| judge(&rows,attach(e.into())))?;
         let mut unplaced = Vec::new();
         let mut ours: Vec<(&str, &Target)> = Vec::new();
         for id in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -72,7 +73,7 @@ impl Runner for Swift<'_> {
             }
         }
         if !unplaced.is_empty() {
-            return Err(self.ctx.changed_first(started, since, root, &rows, &[], pending(unplaced.join("\n").into())));
+            return Err(judge(&rows,pending(unplaced.join("\n").into())));
         }
         let (tests, new_holders, failed) = place_listed::place_listed(
             self.available_ting(), &runner.name, root, &targets, &ours, &self.placed,
@@ -86,7 +87,7 @@ impl Runner for Swift<'_> {
         rows.sort();
         rows.dedup();
         let roles = cjin_runner::test_file_roles(runner, &tests, &new_holders);
-        let discovery = self.ctx.kept_listing(started, root, Discovery { rows, tests, ignored: Vec::new(), uncollected: Vec::new(), roles })?;
+        let discovery = self.ctx.kept_listing(started, root, Discovery { rows, tests, roles, ..Default::default() }, None)?;
         if untracked.is_empty() {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
             holders::save(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root), &folders, &new_holders);

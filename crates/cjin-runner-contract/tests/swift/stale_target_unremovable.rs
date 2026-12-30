@@ -76,7 +76,8 @@ fn a_stale_swift_target_that_cannot_be_removed_is_an_internal_fault() {
     assert!(locked.is_ok_and(|status| status.success()));
     assert!(unlocked);
     assert_eq!(targets.len(), 1, "the cached target was not copied to the working folder");
-    let Err(ListingError::Pending { fault: Some(met), stop: None, .. }) = result else { panic!("expected an internal fault") };
+    let Err(ListingError::Pending { faults, stop: None, .. }) = result else { panic!("expected an internal fault") };
+    let [met]: [_; 1] = faults.try_into().unwrap();
     assert_eq!(met.fault.reason, "internal");
     assert!(met.cause.contains(&format!("could not remove {}: ", targets[0].display())), "{}", met.cause);
     assert!(met.cause.contains(&std::io::Error::from_raw_os_error(1).to_string()), "{}", met.cause);

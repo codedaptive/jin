@@ -53,7 +53,7 @@ fn launch_run(row: Row) {
         }
         Ok(group.iter().map(|_| TestRun {
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-            leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![], fault: None,
+            leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
         }).collect())
     });
     match row.expected {
@@ -90,7 +90,7 @@ fn bounded_kept_runs_preserve_late_fault() {
     let fault = MetFault::new("swift", "swift test", "wait failed", "tool-failed", met);
     let run = |outcome: &str| TestRun {
         reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![], fault: None,
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     let bounded = |kept| Err(RunError::from(Ending::Bounded {
         message: "time".into(), stop: StopKind::Bound,
@@ -117,6 +117,87 @@ fn bounded_kept_runs_preserve_late_fault() {
         if result.is_err() { failed.push(label); }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn pytest_file_cut_keeps_reported_failure_and_pending_sibling() {
+    let cases: Vec<_> = ["first", "second"].into_iter().map(|name| {
+        let node = format!("tests/test_same.py::test_{name}");
+        (TestCase { id: format!("py:{node}"), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
+    }).collect();
+    let permit = Allowance::new(&Unbounded, &ChecksPassed);
+    let groups = Mutex::new(Vec::new());
+    let mut report = Report::default();
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(
+        &Memory::default(), "test", &cases, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
+            groups.lock().unwrap().push(group.iter().map(|case| case.id.clone()).collect::<Vec<_>>());
+            permit.start(group)?;
+            permit.started();
+            Err(RunError::from(Ending::Bounded { message: "file cut".into(), stop: StopKind::Bound }).with_kept(vec![
+                Some(TestRun {
+                    reason: None, input_gap: 0, outcome: "fail".into(), why: String::new(), output: String::new(),
+                    leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
+                    untracked: vec![], fault: None,
+                }),
+                None,
+            ]))
+        },
+    );
+    assert_eq!(groups.into_inner().unwrap(), vec![vec!["py:tests/test_same.py::test_first", "py:tests/test_same.py::test_second"]]);
+    assert_eq!(result, Err(RunFault::Stopped(StopKind::Bound, "file cut".into())));
+    assert_eq!(report.ran.iter().map(|ran| (ran.case.id.as_str(), ran.outcome.as_str())).collect::<Vec<_>>(),
+        vec![("py:tests/test_same.py::test_first", "fail")]);
+    assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(),
+        vec!["py:tests/test_same.py::test_second"]);
+    assert_eq!(report.remaining, 1);
+    assert_eq!(cjin_report::finish::exit_code(&report), 1);
+}
+
+#[test]
+fn changed_input_keeps_reported_failure_and_pending_sibling() {
+    use cjin_runner::Unkept;
+    use cjin_store::{Observations, StoredOutcome};
+
+    let cases: Vec<_> = ["first", "second"].into_iter().map(|id| {
+        let node = format!("tests/test_same.py::test_{id}");
+        (TestCase { id: id.into(), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
+    }).collect();
+    let db = Memory::default();
+    let permit = Allowance::new(&Unbounded, &ChecksPassed);
+    let calls = AtomicUsize::new(0);
+    let mut report = Report::default();
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(
+        &db, "test", &cases, &mut report, 1, &permit, |_| (".".to_string(), None),
+        #[expect(clippy::result_large_err, reason = "Launch::run requires RunError by value")]
+        |group| {
+            assert_eq!(group.iter().map(|case| case.id.as_str()).collect::<Vec<_>>(), ["first", "second"]);
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            permit.start(group)?;
+            permit.started();
+            Err(RunError::from(Ending::Pending {
+                message: "input changed".into(), fault: None, tracer_fault: false,
+                unkept: Some(Unkept::Changed("tests/test_same.py".into())),
+                retry_on_change: Some(vec![]), reads: vec![],
+            }).with_kept(vec![Some(TestRun {
+                reason: None, input_gap: 0, outcome: "fail".into(), why: String::new(), output: String::new(),
+                leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
+                untracked: vec![], fault: None,
+            }), None]))
+        },
+    );
+    assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(result, Ok(()));
+    assert_eq!(report.ran.iter().map(|ran| (ran.case.id.as_str(), ran.outcome.as_str())).collect::<Vec<_>>(),
+        vec![("first", "fail")]);
+    let result_id = &report.ran[0].result_id;
+    assert!(!result_id.is_empty());
+    let saved = db.observation_of(result_id).unwrap().unwrap();
+    assert_eq!(saved.id, *result_id);
+    assert_eq!(saved.test, "first");
+    assert_eq!(saved.outcome, StoredOutcome::Result("fail".into()));
+    assert_eq!(cjin_report::finish::exit_code(&report), 1);
+    assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), vec!["second"]);
+    assert_eq!(report.remaining, 1);
 }
 
 rows! {

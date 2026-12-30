@@ -48,7 +48,9 @@ fn failed_listing_answers_only_while_its_reads_match() {
             let db = Memory::default();
             let configs = [RunnerConfig { name: name.into(), kind: kind.into(), roots: vec!["a".into()], program: None }];
             if both {
-                db.save_inventory_needing("py:a", "a", &[Row::new(WT, "a/x.py", "1"), Row::new(WT, "a/y.py", "1")], &["py:a/test_one.py::test_one".into()], &[], None).unwrap();
+                db.save_inventory_needing("py:a", "a", &[Row::new(WT, "a/x.py", "1"), Row::new(WT, "a/y.py", "1")],
+                    &["py:a/test_one.py::test_one".into()], &[], None,
+                    &[("py:a/test_one.py::test_one".into(), "a/test_one.py".into())]).unwrap();
                 db.save_failed_inventory("py:a", "b", &[Row::new(WT, "a/x.py", "1")], "1:collection failed").unwrap();
             } else if kind == "pytest" {
                 let first = Listing { mode: "failed", calls: Cell::new(0) };

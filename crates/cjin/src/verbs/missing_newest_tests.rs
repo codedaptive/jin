@@ -18,7 +18,7 @@ fn every_unread_record_comes_back_with_the_registration_on_the_newest_own_one() 
         regs.latest_key.insert("t".into(), Newest::Unusable(latest.into()));
         regs.missing.insert("t".into(), [("k".into(), "unreadable inputs".into())].into());
         let readable: Vec<_> = readable.into_iter().map(|id: &str| Observation {
-            time: At(20), id: id.into(), outcome: "error".into(), cjin: None, reason: None,
+            time: At(20), id: id.into(), outcome: "error".into(), cjin: None, reason: None, duration_ms: None,
         }).collect();
         let actual = missing_newest("t", "k", &owned(&unread), &readable, &regs, |_| Err("not text".into()), |id| Ok(Some(StoredObservation {
             id: id.into(), test: "t".into(), key: "k".into(), outcome: StoredOutcome::Skip,

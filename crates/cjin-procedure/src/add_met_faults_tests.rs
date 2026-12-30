@@ -33,9 +33,9 @@ fn check_add_met_faults(case: u8) {
                 id: "py:t".into(), runner: "py".into(), kind: cjin_cases::TestKind::Pytest { node: "t".into() },
             };
             report.ran.push(cjin_report::Ran {
-                case: test, outcome: "pass".into(), seconds: 0.5, why_error: String::new(), reason: None,
+                case: test, outcome: "pass".into(), seconds: Some(0.5), why_error: String::new(), reason: None,
                 result_id: result_id.into(), output: String::new(), rows: vec![], reads,
-                compiled: Default::default(), why: vec![], duration_ms: 500,
+                compiled: Default::default(), why: vec![], duration_ms: Some(500), file_duration_ms: None,
             });
             if case == 9 {
                 report.not_kept.insert("py:t".into(), cjin_report::NotKept {

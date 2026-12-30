@@ -1,7 +1,7 @@
 // codechi:test zit
 mod stand_ins;
 use cjin_runner::RunFault;
-use cjin_store::Receipts;
+use cjin_store::{Inventories, Receipts};
 use stand_ins::{id, ran, Repo};
 
 const V: &str = "a/v2/test_v.py";
@@ -135,12 +135,26 @@ fn a_bound_that_keeps_every_run_from_starting_ends_on_the_bound_line() {
 }
 
 #[test]
-fn a_prove_that_ends_in_an_error_after_leaving_out_a_root_exits_4() {
+fn a_listing_whose_test_file_cannot_be_given_beside_a_left_out_root_exits_4() {
     let mut repo = repo(&[V, W], &["py:a/v2"]);
     repo.file_of_error = Some(RunFault::Failed("4:file_of failed".into()));
-    let (report, proved) = repo.prove("zut", Some("a"), false, true);
-    assert!(proved.is_err(), "{}", report.text());
-    assert_eq!(report.exit, 4, "{proved:?} {}", report.text());
+    let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, true);
+    let text = report.text();
+    assert!(result.is_ok(), "{result:?} {text}");
+    assert_eq!(report.exit, 4, "{text}");
+    let fault = |reason: &str| report.faults.iter().find(|fault| fault.reason == reason);
+    assert!(fault("listing-incomplete").is_some(), "{text}");
+    let lacked = fault("left-out").map(|fault| fault.paths.clone());
+    assert_eq!(lacked, Some(vec![V.to_string(), W.to_string(), "py:a/v2".to_string()]), "{text}");
+    let refusal = report.refusal.as_deref().unwrap_or_default();
+    assert!(refusal.contains(&id("a/test_one.py")) && refusal.contains("file_of failed"), "{text}");
+    let left_out: Vec<&str> = report.left_out.iter().map(|(test, _)| test.as_str()).collect();
+    assert_eq!(left_out, [V, W], "{text}");
+    assert!(report.findings.iter().any(|line| line.contains("py:a/v2 was not listed")), "{text}");
+    assert!(repo.store.inventories_of("py:a").unwrap().is_empty(), "{text}");
+    assert_eq!(proved.launched, 0, "{text}");
+    assert!(report.ran.is_empty(), "{text}");
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{text}");
 }
 
 #[test]

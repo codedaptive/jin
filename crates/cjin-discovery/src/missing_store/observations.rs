@@ -1,5 +1,5 @@
 use super::MissingStore;
-use cjin_store::{Observations, Recorded, SavedRun, Store, StoredObservation, Unusable};
+use cjin_store::{FileTime, Observations, Recorded, SavedRun, Store, StoredObservation, Unusable};
 use std::collections::{BTreeSet, HashMap};
 
 impl Observations for MissingStore<'_> {
@@ -19,23 +19,25 @@ impl Observations for MissingStore<'_> {
         read_record(self, |s| s.observation_of(id))
     }
 
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.write(vec![String::new(); runs.len()], |s| s.save_runs(runs))
+    fn save_runs(&self, runs: &[SavedRun], files: &[FileTime<'_>]) -> Result<Vec<String>, String> {
+        self.write(vec![String::new(); runs.len()], |s| s.save_runs(runs, files))
     }
 
-    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
-        self.write(vec![String::new(); runs.len()], |s| s.save_runs_made_with(runs, runner, root, tools))
+    fn save_runs_made_with(
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], files: &[FileTime<'_>],
+    ) -> Result<Vec<String>, String> {
+        self.write(vec![String::new(); runs.len()], |s| s.save_runs_made_with(runs, runner, root, tools, files))
     }
 
     fn save_runs_replacing(
         &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
-        replaced: &[(String, Vec<String>)], kept: &[String],
+        replaced: &[(String, Vec<String>)], kept: &[String], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
-        self.write(vec![String::new(); runs.len()], |s| s.save_runs_replacing(runs, runner, root, tools, replaced, kept))
+        self.write(vec![String::new(); runs.len()], |s| s.save_runs_replacing(runs, runner, root, tools, replaced, kept, files))
     }
 
-    fn save_run(&self, run: &SavedRun) -> Result<String, String> {
-        self.write(String::new(), |s| s.save_run(run))
+    fn save_run(&self, run: &SavedRun, files: &[FileTime<'_>]) -> Result<String, String> {
+        self.write(String::new(), |s| s.save_run(run, files))
     }
 
     fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {

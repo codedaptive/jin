@@ -6,7 +6,7 @@ use crate::{DamagedRecord, Observation, Recorded};
 #[test]
 fn history_by_input_and_record_damage() {
     let seen = |id: &str, time| Observation {
-        time: At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None,
+        time: At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None, duration_ms: None,
     };
     let bad = |id: &str, time: RecordTime, reason: &str| DamagedRecord { time, id: id.into(), reason: reason.into() };
     let read = |id: &str, time| Recorded::Read(seen(id, time));

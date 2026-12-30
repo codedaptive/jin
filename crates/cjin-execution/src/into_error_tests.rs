@@ -1,20 +1,20 @@
 // codechi:test zut
 use crate::Refused;
 use cjin_rows::{Row, WT};
-use cjin_runner::{Ending, RunError, StopKind};
+use cjin_runner::{Ending, RunError, StopKind, Unkept};
 
 #[test]
 fn into_error_preserves_refusals_and_attaches_pending_inputs() {
     let inputs = vec![Row::new(WT, "left/out.rs", "hash")];
     let pending = RunError::from(Ending::Pending {
         message: "refused".into(), fault: Some("trace".into()), tracer_fault: true,
-        changed: Some("x".into()), retry_on_change: Some(vec![Row::new(WT, "retry.rs", "old")]),
+        unkept: Some(Unkept::Changed("x".into())), retry_on_change: Some(vec![Row::new(WT, "retry.rs", "old")]),
         reads: vec![Row::new(WT, "previous.rs", "old")],
     });
     for (label, error, expected) in [
         ("pending", pending, RunError::from(Ending::Pending {
             message: "refused".into(), fault: Some("trace".into()), tracer_fault: true,
-            changed: Some("x".into()), retry_on_change: Some(vec![Row::new(WT, "retry.rs", "old")]),
+            unkept: Some(Unkept::Changed("x".into())), retry_on_change: Some(vec![Row::new(WT, "retry.rs", "old")]),
             reads: vec![Row::new(WT, "left/out.rs", "hash")],
         })),
         ("fatal", RunError::from(Ending::Fatal("fatal".into())), RunError::from(Ending::Fatal("fatal".into()))),

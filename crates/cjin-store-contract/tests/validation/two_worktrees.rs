@@ -46,7 +46,7 @@ impl<'a> Sequence<'a> {
                 for key in ["k1", "k2", "k3", "k4", "k5", "k6"] {
                     std::thread::sleep(Duration::from_millis(3));
                     let run = SavedRun { test: self.test, ..super::support::run(key, "pass", &[]) };
-                    let id = self.db.save_run(&run).map_err(|e| named("save_run", e))?;
+                    let id = self.db.save_run(&run, &[]).map_err(|e| named("save_run", e))?;
                     if key == "k1" { self.first = id; }
                 }
             }
@@ -80,7 +80,9 @@ fn steps(seq: &mut Sequence, range: std::ops::Range<usize>, failed: &mut Option<
 }
 
 fn git(home: &Path, repo: &Path, args: &[&str]) {
-    let output = Command::new("git").current_dir(repo)
+    let mut git = Command::new("git");
+    procio::clear_git_overrides(&mut git);
+    let output = git.arg("-C").arg(repo)
         .env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null").env("HOME", home)
         .args(["-c", "user.name=Jin Test", "-c", "user.email=jin@example.invalid", "-c", "commit.gpgsign=false"])
         .args(args).output().unwrap();

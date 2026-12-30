@@ -92,9 +92,9 @@ fn readable_uncollected_file_is_named_and_its_receipt_is_partial() {
                     candidate.edit("a/other.py", "1");
                     candidate.store.save_run(&SavedRun {
                         test: &stand_ins::id("a/test_broken.py"), key: "stored",
-                        rows: &[Row::new(WT, path, "1")], duration_ms: 1,
+                        rows: &[Row::new(WT, path, "1")], duration_ms: Some(1),
                         platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-                    }).unwrap();
+                    }, &[]).unwrap();
                 }
             }
             repo.uncollected = vec![("py:a".into(), "a/test_broken.py".into(), false)];

@@ -14,7 +14,7 @@ const SAVES: [(&str, Save); 4] = [
     ("save_pending", |store, rows| store.save_pending("a", "waiting", rows)),
     ("save_feedback", |store, _| store.save_feedback("slow", &["t".into()], "msg")),
     ("save_build_reads", |store, rows| store.save_build_reads("unit", "artifact", rows)),
-    ("save_inventory_needing", |store, rows| store.save_inventory_needing("src", "key", rows, &["t".into()], &[], None)),
+    ("save_inventory_needing", |store, rows| store.save_inventory_needing("src", "key", rows, &["t".into()], &[], None, &[("t".into(), "tests/t.py".into())])),
 ];
 
 const STAMPS: [(&str, &str); 4] = [
@@ -56,19 +56,19 @@ fn a_repeat_save_opens_one_call_record() {
                 let receipt = Receipt::new("node".into(), "zut".into(), "code".into(),
                     Default::default(), Default::default(), vec![], vec![]).unwrap();
                 let seeded = match case {
-                    "repeat run" | "replace without runs" => Some(store.save_run(&run("guard-key", "fail", &[])).unwrap()),
+                    "repeat run" | "replace without runs" => Some(store.save_run(&run("guard-key", "fail", &[]), &[]).unwrap()),
                     "repeat receipt" => { store.save_receipt(&receipt).unwrap(); None },
                     _ => None,
                 };
                 assert!(store.unclosed_calls().unwrap().is_empty(), "{case} {backend}: before start");
                 store.start_call(&start(7, 70, "/work/first")).unwrap();
                 match case {
-                    "repeat run" => { store.save_run(&run("guard-key", "fail", &[])).unwrap(); },
+                    "repeat run" => { store.save_run(&run("guard-key", "fail", &[]), &[]).unwrap(); },
                     "repeat receipt" => { store.save_receipt(&receipt).unwrap(); },
-                    "empty runs" => { store.save_runs(&[]).unwrap(); },
+                    "empty runs" => { store.save_runs(&[], &[]).unwrap(); },
                     "replace without runs" => {
                         store.save_runs_replacing(&[], "cargo", "crates/a", &[],
-                            &[("a".into(), vec!["guard-key".into()])], &[]).unwrap();
+                            &[("a".into(), vec!["guard-key".into()])], &[], &[]).unwrap();
                         assert!(store.observation_of(seeded.as_deref().unwrap()).unwrap().is_none(), "{case} {backend}: forgotten");
                     },
                     _ => unreachable!(),
@@ -140,9 +140,9 @@ fn a_listing_saved_again_ranks_newest() {
             let database = open_store(dir.path(), "proof", "proof", Write).unwrap();
             let store: &dyn Store = if backend == "memory" { &memory } else { &database };
             for key in ["k1", "k2", "k3", "k4"] {
-                store.save_inventory_needing("a", key, &[Row::new(WT, "file", key)], &[], &[], None).unwrap();
+                store.save_inventory_needing("a", key, &[Row::new(WT, "file", key)], &[], &[], None, &[]).unwrap();
             }
-            store.save_inventory_needing("a", "k1", &[Row::new(WT, "file", "k1")], &[], &[], None).unwrap();
+            store.save_inventory_needing("a", "k1", &[Row::new(WT, "file", "k1")], &[], &[], None, &[]).unwrap();
             store.prune_all(&prune()).unwrap();
             let mut keys: Vec<_> = store.inventories_of("a").unwrap().into_iter().map(|row| row.key).collect();
             keys.sort();

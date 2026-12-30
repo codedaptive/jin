@@ -1,4 +1,5 @@
-pub(crate) const VERSION: i32 = 21;
+pub(crate) const VERSION: i32 = DURATION;
+pub(crate) const DURATION: i32 = 22;
 pub(crate) const SERIAL: i32 = 21;
 pub(crate) const REASON: i32 = 20;
 pub(crate) const BUILD: i32 = 19;

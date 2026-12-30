@@ -25,7 +25,7 @@ fn unscanned_without_early_reports(faulted: bool) {
     ];
     let run = TestRun {
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
-        fault: faulted.then(|| fault.clone()), why: "wait failed".into(), output: String::new(), duration_ms: 30,
+        fault: faulted.then(|| fault.clone()), why: "wait failed".into(), output: String::new(), duration_ms: Some(30), file_duration_ms: None,
         rows: vec![], group: None, untracked: vec![],
     };
     let expected = faulted.then(|| RunError::from(Ending::Unfinished {
@@ -34,41 +34,49 @@ fn unscanned_without_early_reports(faulted: bool) {
     assert_eq!(unscanned(&[&cases[0], &cases[1]], &Reports::default(), &run, "scan failed"), expected);
 }
 
-#[test]
-fn unscanned_keeps_early_reports_after_a_failed_wait() {
+macro_rules! early_rows {
+    ($($name:ident => ($grouped:literal, $faulted:literal)),* $(,)?) => {$ (
+        #[test]
+        fn $name() { unscanned_keeps_early_reports($grouped, $faulted); }
+    )*};
+}
+
+early_rows! {
+    unscanned_single_faulted => (false, true),
+    unscanned_single_unfaulted => (false, false),
+    unscanned_grouped_faulted => (true, true),
+    unscanned_grouped_unfaulted => (true, false),
+}
+
+fn unscanned_keeps_early_reports(grouped: bool, faulted: bool) {
     let fault = MetFault::new("pytest", "pytest", "wait failed", "internal", Instant::now());
     let cases = [
         TestCase { id: "pytest:a".into(), runner: "pytest".into(), kind: TestKind::Pytest { node: "a".into() } },
         TestCase { id: "pytest:b".into(), runner: "pytest".into(), kind: TestKind::Pytest { node: "b".into() } },
     ];
     let early = Reports::from([("b".into(), ("fail".into(), "failure".into(), 7, Default::default()))]);
-    let mut failed = Vec::new();
-    for (label, input_fault) in [
-        ("faulted", Some(fault.clone())),
-        ("unfaulted", None),
-    ] {
-        let row = std::panic::catch_unwind(|| {
-            let run = TestRun {
-                leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
-                fault: input_fault.clone(), why: "wait failed".into(), output: String::new(), duration_ms: 30,
-                rows: vec![], group: None, untracked: vec![],
-            };
-            let expected = TestRun {
-                leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: Some(cjin_rows::Reason::Reported),
-                fault: None, why: String::new(),
-                output: "failure\n\nJin: scan failed, so this result keeps only the inputs the tracer saw, without pytest's own records of them.".into(),
-                duration_ms: 7, rows: vec![], group: None, untracked: vec![],
-            };
-            let kept = vec![None, Some(expected)];
-            let expected = match input_fault.clone() {
-                Some(fault) => RunError::from(Ending::Unfinished {
-                    message: "pytest: pytest: wait failed: no result; the next call runs it".into(),
-                }).with_kept(kept).with_fault(Some(fault)),
-                None => RunError::from(Ending::Partial).with_kept(kept),
-            };
-            assert_eq!(unscanned(&[&cases[0], &cases[1]], &early, &run, "scan failed"), Some(expected));
-        });
-        if row.is_err() { failed.push(label); }
-    }
-    assert!(failed.is_empty(), "failed rows: {failed:?}");
+    let input_fault = faulted.then_some(fault);
+    let run = TestRun {
+        leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
+        fault: input_fault.clone(), why: "wait failed".into(), output: String::new(), duration_ms: Some(30), file_duration_ms: None,
+        rows: vec![], group: None, untracked: vec![],
+    };
+    let expected = TestRun {
+        leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: Some(cjin_rows::Reason::Reported),
+        fault: None, why: String::new(),
+        output: "failure\n\nJin: scan failed, so this result keeps only the inputs the tracer saw, without pytest's own records of them.".into(),
+        duration_ms: Some(7), file_duration_ms: Some(23), rows: vec![], group: None, untracked: vec![],
+    };
+    let (selected, kept) = if grouped {
+        (vec![&cases[0], &cases[1]], vec![None, Some(expected)])
+    } else {
+        (vec![&cases[1]], vec![Some(expected)])
+    };
+    let expected = match input_fault {
+        Some(fault) => RunError::from(Ending::Unfinished {
+            message: "pytest: pytest: wait failed: no result; the next call runs it".into(),
+        }).with_kept(kept).with_fault(Some(fault)),
+        None => RunError::from(Ending::Partial).with_kept(kept),
+    };
+    assert_eq!(unscanned(&selected, &early, &run, "scan failed"), Some(expected));
 }

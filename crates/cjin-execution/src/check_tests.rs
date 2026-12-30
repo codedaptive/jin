@@ -18,7 +18,8 @@ fn observations_hand_up_the_untraced_program_and_hold_only_on_edit_or_refusal() 
         ("refused and unseen", vec![lost], None, None, Some("r".to_owned()), vec![lost], Some("r".to_owned())),
         ("refused and scan error", vec![], Some("bad line 3"), None, Some("r".to_owned()), vec!["bad line 3"], Some("r".to_owned())),
     ] {
-        let (untraced, pending) = observations(id, &ids, "python", &entries, scan.map(str::to_owned), edited, refusal);
+        let reason = edited.map(|file| Unkept::Changed(String::from(file)));
+        let (untraced, pending) = observations(id, &ids, "python", &entries, scan.map(str::to_owned), reason, refusal);
         match untraced {
             Some(line) => {
                 assert!(line.starts_with("p:test: "), "{label}: {line}");
@@ -28,10 +29,10 @@ fn observations_hand_up_the_untraced_program_and_hold_only_on_edit_or_refusal() 
         }
         match (pending, held) {
             (None, None) => {}
-            (Some(RunError { ending: Ending::Pending { message, fault: None, tracer_fault: false, retry_on_change: None, changed, .. }, .. }),
+            (Some(RunError { ending: Ending::Pending { message, fault: None, tracer_fault: false, retry_on_change: None, unkept, .. }, .. }),
                 Some(expected)) => {
                 assert_eq!(message, expected, "{label}");
-                assert_eq!(changed.as_deref(), edited, "{label}");
+                assert_eq!(unkept, edited.map(|file| Unkept::Changed(file.into())), "{label}");
             }
             (pending, held) => panic!("{label}: {pending:?} expected {held:?}"),
         }

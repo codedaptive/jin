@@ -65,7 +65,7 @@ fn first_granted_tracks_only_the_first_yes() {
         let permit = Allowance::new(&clock, &guard);
         let small = case("small");
         let big = case("big");
-        permit.open(&BTreeMap::from([("small".into(), 50), ("big".into(), 200)]));
+        permit.open(&BTreeMap::from([("small".into(), 50), ("big".into(), 200)]), &BTreeMap::new(), &BTreeMap::new());
         assert_eq!(permit.first_granted(), None, "{label}");
         match label {
             "nothing" => {}
@@ -121,7 +121,7 @@ fn parallel_starts_commit_the_first_allowance_only_once() {
     let budget = FixedBudget { spent: AtomicBool::new(false), left: Duration::from_millis(100) };
     let permit = Allowance::new(&budget, &ChecksPassed);
     let cases = [case("a"), case("b")];
-    permit.open(&BTreeMap::from([("a".into(), 200), ("b".into(), 200)]));
+    permit.open(&BTreeMap::from([("a".into(), 200), ("b".into(), 200)]), &BTreeMap::new(), &BTreeMap::new());
     let barrier = Barrier::new(2);
     let before = Instant::now();
     let results = std::thread::scope(|scope| {
@@ -162,7 +162,7 @@ fn start_and_fits_follow_open_shut_and_stored_duration_totals() {
         assert!(permit.start(&[&cases[0]]).is_ok());
         assert_eq!(permit.count(), 0);
         let durations = durations.into_iter().map(|(id, ms)| (id.into(), ms)).collect();
-        permit.open(&durations);
+        permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
         let selected: Vec<_> = selected.into_iter().map(|i| &cases[i]).collect();
         assert_eq!(permit.fits(&selected), expected, "{durations:?} {selected:?}");
         let result = permit.start(&selected);
@@ -182,7 +182,7 @@ fn start_and_fits_follow_open_shut_and_stored_duration_totals() {
         });
         assert!(!permit.fits(&[&cases[0]]));
         assert_eq!(permit.start(&[&cases[0]]).unwrap_err(), stopped);
-        permit.open(&BTreeMap::new());
+        permit.open(&BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new());
         assert_eq!(permit.shut_at(), Some(shut));
         assert!(!permit.fits(&[&cases[0]]));
         assert_eq!(permit.start(&[&cases[0]]).unwrap_err(), stopped);
@@ -194,14 +194,14 @@ fn start_and_fits_follow_open_shut_and_stored_duration_totals() {
 fn halt_stops_launching_until_open_and_names_no_store_moment() {
     let permit = Allowance::new(&crate::Unbounded, &ChecksPassed);
     let a = case("a");
-    permit.open(&BTreeMap::new());
+    permit.open(&BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new());
     permit.halt();
     assert_eq!(permit.shut_at(), None);
     assert!(!permit.fits(&[&a]));
     assert_eq!(permit.start(&[&a]), Err(RunError::from(Ending::NotStarted {
         message: "a was not started: this call stopped launching; it runs on the next call.".into(),
     })));
-    permit.open(&BTreeMap::new());
+    permit.open(&BTreeMap::new(), &BTreeMap::new(), &BTreeMap::new());
     assert!(permit.fits(&[&a]));
     assert_eq!(permit.start(&[&a]), Ok(()));
 }
@@ -213,7 +213,7 @@ fn first_launch_yes_is_independent_of_process_count() {
     for started_first in [false, true] {
         let clock = Clock { left: Duration::from_millis(100), passed: false, spent: AtomicUsize::new(0) };
         let permit = Allowance::new(&clock, &ChecksPassed);
-        permit.open(&BTreeMap::from([("big".into(), 200), ("small".into(), 100)]));
+        permit.open(&BTreeMap::from([("big".into(), 200), ("small".into(), 100)]), &BTreeMap::new(), &BTreeMap::new());
         permit.head(&[&big]);
         if started_first {
             permit.started();
@@ -232,7 +232,7 @@ fn first_launch_yes_stays_spent_without_a_started_process_and_looks_spend_nothin
     let big = case("big");
     let durations = BTreeMap::from([("big".into(), 200)]);
     let permit = Allowance::new(&clock, &ChecksPassed);
-    permit.open(&durations);
+    permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
     permit.head(&[&big]);
     assert!(permit.start(&[&big]).is_ok());
     assert_eq!(permit.count(), 0);
@@ -241,7 +241,7 @@ fn first_launch_yes_stays_spent_without_a_started_process_and_looks_spend_nothin
 
     let fresh_clock = Clock { left: Duration::from_millis(100), passed: false, spent: AtomicUsize::new(0) };
     let fresh = Allowance::new(&fresh_clock, &ChecksPassed);
-    fresh.open(&durations);
+    fresh.open(&durations, &BTreeMap::new(), &BTreeMap::new());
     fresh.head(&[&big]);
     assert!(fresh.fits(&[&big]));
     assert!(fresh.fits(&[&big]));
@@ -261,7 +261,7 @@ fn first_launch_yes_requires_time_remaining_and_launching() {
     ] {
         let clock = Clock { left: Duration::from_millis(100), passed, spent: AtomicUsize::new(0) };
         let permit = Allowance::new(&clock, &ChecksPassed);
-        permit.open(&BTreeMap::from([("big".into(), 200), ("zero".into(), 0)]));
+        permit.open(&BTreeMap::from([("big".into(), 200), ("zero".into(), 0)]), &BTreeMap::new(), &BTreeMap::new());
         permit.head(&[selected]);
         if shut {
             permit.shut(Instant::now());
@@ -281,7 +281,7 @@ fn first_launch_looks_do_not_reserve_the_yes() {
     let permit = Allowance::new(&clock, &ChecksPassed);
     let first = case("first");
     let second = case("second");
-    permit.open(&BTreeMap::from([("first".into(), 200), ("second".into(), 200)]));
+    permit.open(&BTreeMap::from([("first".into(), 200), ("second".into(), 200)]), &BTreeMap::new(), &BTreeMap::new());
     permit.head(&[&first, &second]);
 
     assert!(permit.fits(&[&first]));
@@ -312,7 +312,7 @@ fn first_launch_runs_when_every_stored_duration_exceeds_the_bound_and_records_th
     let permit = Allowance::new(&bound, &ChecksPassed);
     let first = case("first");
     let second = case("second");
-    permit.open(&BTreeMap::from([("first".into(), 23_000), ("second".into(), 23_000)]));
+    permit.open(&BTreeMap::from([("first".into(), 23_000), ("second".into(), 23_000)]), &BTreeMap::new(), &BTreeMap::new());
     permit.head(&[&first]);
     let mut launched = 0;
     for case in [&first, &second] {
@@ -351,7 +351,7 @@ fn no_look_or_ask_is_allowed_until_the_guard_has_passed() {
     let permit = Allowance::new(&budget, &guard);
     let fit = case("fit");
     let over = case("over");
-    permit.open(&BTreeMap::from([("fit".into(), 50), ("over".into(), 200)]));
+    permit.open(&BTreeMap::from([("fit".into(), 50), ("over".into(), 200)]), &BTreeMap::new(), &BTreeMap::new());
     permit.head(&[&over]);
 
     assert!(!permit.checks_passed());
@@ -383,10 +383,10 @@ fn only_the_head_takes_the_first_launch_and_open_clears_it() {
     ] {
         let clock = Clock { left: Duration::from_millis(100), passed: false, spent: AtomicUsize::new(0) };
         let permit = Allowance::new(&clock, &ChecksPassed);
-        permit.open(&durations);
+        permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
         permit.head(&head.iter().map(|&i| &cases[i]).collect::<Vec<_>>());
         if reopened {
-            permit.open(&durations);
+            permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
         }
         let asked: Vec<_> = asked.into_iter().map(|i| &cases[i]).collect();
         let label = format!("head={head:?} reopened={reopened} asked={asked:?}");

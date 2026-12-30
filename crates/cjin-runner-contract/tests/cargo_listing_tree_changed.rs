@@ -66,14 +66,14 @@ fn listing_rejects_a_source_rewritten_during_build() {
                 let result = Cargo::new(ctx).listing_only().with_build_reads(&store).list(&ctx.config.runners[0], "sample");
                 let stored = store.build_reads("built-from:sample", "unit/sample").unwrap();
                 if fail {
-                    assert!(matches!(&result, Err(ListingError::Pending { changed: Some(file), stop: None, tests, .. })
+                    assert!(matches!(&result, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(file)), stop: None, tests, .. })
                         if file == "sample/src/lib.rs" && tests.iter().any(|id| id == "r:sample/test/a_first::first")),
                         "expected changed listing after first target listed: {:?}", result.as_ref().err());
                     assert!(stored.is_none(), "failed listing stored unit built-from rows: {stored:?}");
                     let first = store.build_reads("built-from:sample", "test/a_first").unwrap();
                     assert!(first.is_none(), "failed listing stored first target built-from rows: {first:?}");
                 } else if rewrite {
-                    assert!(matches!(&result, Err(ListingError::Pending { changed: Some(file), stop: None, .. }) if file == "sample/src/lib.rs"),
+                    assert!(matches!(&result, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(file)), stop: None, .. }) if file == "sample/src/lib.rs"),
                         "expected changed source, not a fatal error: {:?}", result.as_ref().err());
                     assert!(stored.is_none(), "changed listing stored built-from rows: {stored:?}");
                 } else {
@@ -239,7 +239,7 @@ static FAIL: extern "C" fn() = { extern "C" fn fail() { let _ = include_str!("..
             if case == "batch-kept" {
                 assert!(other.is_ok(), "{case}: second listing failed: {:?}", other.err());
             } else {
-                assert!(matches!(&other, Err(ListingError::Pending { changed: Some(file), stop: None, .. })
+                assert!(matches!(&other, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(file)), stop: None, .. })
                     if file == "other/src/lib.rs"), "{case}: {:?}", other.as_ref().err());
             }
             let keys = store.looked_up.lock().unwrap();
@@ -276,7 +276,7 @@ static FAIL: extern "C" fn() = { extern "C" fn fail() { let _ = include_str!("..
             return;
         }
         if changed {
-            assert!(matches!(&result, Err(ListingError::Pending { changed: Some(file), stop: None, .. })
+            assert!(matches!(&result, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(file)), stop: None, .. })
                 if file == "sample/src/lib.rs"), "{case}: {:?}", result.as_ref().err());
         } else if listing_fault {
             assert!(matches!(&result, Err(ListingError::Fatal(message))

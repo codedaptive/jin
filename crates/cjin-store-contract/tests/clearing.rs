@@ -10,8 +10,8 @@ use support::{both, damaged, read, run};
 #[test]
 fn clearing_reads_both_stores_oldest_first() {
     both(|store| {
-        let first = store.save_run(&run("k", "pass", &[])).unwrap();
-        let second = store.save_run(&run("k", "error", &[])).unwrap();
+        let first = store.save_run(&run("k", "pass", &[]), &[]).unwrap();
+        let second = store.save_run(&run("k", "error", &[]), &[]).unwrap();
         let seen = store.observations_of(&["a".into()]).unwrap();
         let rows = clearing(&seen[&("a".into(), "k".into())], false, |id| store.output_for(id)).unwrap();
         assert_eq!(rows.iter().map(|r| &r.id).collect::<Vec<_>>(), [&first, &second]);
@@ -27,9 +27,9 @@ fn clearing_keeps_readable_history_under_damage() {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-        let first = db.save_run(&run("k", "pass", &[])).unwrap();
-        let second = db.save_run(&run("k", "error", &[])).unwrap();
-        let bad = db.save_run(&run("k", "error", &[])).unwrap();
+        let first = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
+        let second = db.save_run(&run("k", "error", &[]), &[]).unwrap();
+        let bad = db.save_run(&run("k", "error", &[]), &[]).unwrap();
         for (id, time) in [(&first, 10), (&second, 20), (&bad, 30)] {
             assert_eq!(sql.execute("UPDATE observations SET time=?2 WHERE id=?1", (id, time)).unwrap(), 1);
         }
@@ -46,8 +46,8 @@ fn a_key_made_missing_by_a_newer_keyless_record_is_cleared() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    let first = db.save_run(&run("k", "error", &[])).unwrap();
-    let second = db.save_run(&run("other", "pass", &[])).unwrap();
+    let first = db.save_run(&run("k", "error", &[]), &[]).unwrap();
+    let second = db.save_run(&run("other", "pass", &[]), &[]).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE id=?1", [&first]).unwrap(), 1);
     assert_eq!(sql.execute("UPDATE observations SET time=20, key=X'ff' WHERE id=?1", [&second]).unwrap(), 1);
     let tests = ["a".into()];
@@ -74,7 +74,7 @@ fn keyless_records_are_named_even_below_every_cutoff() {
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let save = |key: &str, time: i64, damage: &str| {
-        let id = db.save_run(&run(key, "pass", &[])).unwrap();
+        let id = db.save_run(&run(key, "pass", &[]), &[]).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=?2 WHERE id=?1", (&id, time)).unwrap(), 1);
         assert_eq!(sql.execute(damage, [&id]).unwrap(), 1);
         id
@@ -84,7 +84,7 @@ fn keyless_records_are_named_even_below_every_cutoff() {
     let own = save("k", 20, "UPDATE observations SET outcome='bogus' WHERE id=?1");
     let middle = save("middle", 30, keyless);
     let newest = save("new", 40, keyless);
-    let intact = db.save_run(&run("intact", "pass", &[])).unwrap();
+    let intact = db.save_run(&run("intact", "pass", &[]), &[]).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=50 WHERE id=?1", [&intact]).unwrap(), 1);
     let seen = db.observations_of(&["a".into()]).unwrap();
     assert_eq!(read(&seen[&("a".into(), "intact".into())])[0].id, intact);
@@ -99,8 +99,8 @@ fn keyless_records_are_named_even_below_every_cutoff() {
 #[test]
 fn clearing_leaves_records_with_missing_inputs() {
     damaged("missing inputs", OpenMode::Write, |store| {
-        store.save_run(&run("k", "error", &[cjin_rows::Row::new(cjin_rows::WT, "a", "1")])).unwrap();
-        store.save_run(&run("k2", "error", &[])).unwrap();
+        store.save_run(&run("k", "error", &[cjin_rows::Row::new(cjin_rows::WT, "a", "1")]), &[]).unwrap();
+        store.save_run(&run("k2", "error", &[]), &[]).unwrap();
     }, &[Damage::SetGone { test: "a".into(), key: "k".into() }], |store| {
         let tests = ["a".into()];
         let regs = store.registrations_of(&tests).unwrap();
@@ -120,8 +120,8 @@ fn clearing_leaves_records_with_missing_inputs() {
 #[test]
 fn a_key_cut_off_by_a_newer_keys_unreadable_inputs_is_cleared() {
     damaged("newer inputs gone", OpenMode::Write, |store| {
-        store.save_run(&run("k", "error", &[])).unwrap();
-        store.save_run(&run("k2", "error", &[cjin_rows::Row::new(cjin_rows::WT, "a", "1")])).unwrap();
+        store.save_run(&run("k", "error", &[]), &[]).unwrap();
+        store.save_run(&run("k2", "error", &[cjin_rows::Row::new(cjin_rows::WT, "a", "1")]), &[]).unwrap();
     }, &[Damage::SetGone { test: "a".into(), key: "k2".into() }], |store| {
         let tests = ["a".into()];
         let regs = store.registrations_of(&tests).unwrap();

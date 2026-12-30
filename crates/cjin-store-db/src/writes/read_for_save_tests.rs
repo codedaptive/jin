@@ -59,7 +59,7 @@ fn publish_counts_a_refused_pass_against_the_save_begun_before_it() {
         let result = db.publish("save_inventory_needing", begun, || wanted.to_vec(), |inputs| {
             passes.set(passes.get() + 1);
             if passes.get() == 1 {
-                other.save_inventory_needing("other", "k", &[Row::new(WT, "moved", "h")], &[], &[], None)?;
+                other.save_inventory_needing("other", "k", &[Row::new(WT, "moved", "h")], &[], &[], None, &[])?;
             }
             inputs.link("inventory", "source", "k", &wanted)
         }, |_, (), _| Ok(Some(())), |_, (), _| Ok(Held::default()));

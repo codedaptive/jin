@@ -17,22 +17,22 @@ fn an_undecodable_row_makes_only_its_own_key_missing() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-        let first = db.save_run(&run("k1", "pass", &[])).unwrap();
-        let second = db.save_run(&run("k1", "fail", &[])).unwrap();
-        let other = db.save_run(&run("k2", "pass", &[])).unwrap();
+        let first = db.save_run(&run("k1", "pass", &[]), &[]).unwrap();
+        let second = db.save_run(&run("k1", "fail", &[]), &[]).unwrap();
+        let other = db.save_run(&run("k2", "pass", &[]), &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE id=?1", [&first]).unwrap(), 1, "{case}");
         assert_eq!(sql.execute("UPDATE observations SET time=20 WHERE id=?1", [&second]).unwrap(), 1, "{case}");
         let k3_id = match case {
             "outcome blob" => {
-                let id = db.save_run(&run("k3", "pass", &[])).unwrap();
+                let id = db.save_run(&run("k3", "pass", &[]), &[]).unwrap();
                 assert_eq!(sql.execute("UPDATE observations SET outcome=X'00ff' WHERE id=?1", [&id]).unwrap(), 1, "{case}");
                 id
             }
-            "unknown word" => db.save_run(&run("k3", "bogus", &[])).unwrap(),
+            "unknown word" => db.save_run(&run("k3", "bogus", &[]), &[]).unwrap(),
             "tools not json" | "dangling set" => {
                 let id = db.save_runs_made_with(
-                    &[run("k3", "pass", &[])], "cargo", "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
+                    &[run("k3", "pass", &[])], "cargo", "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())], &[],
                 ).unwrap().pop().unwrap();
                 assert_eq!(sql.execute("UPDATE version_sets SET runner='' WHERE runner='cargo'", []).unwrap(), 1, "{case}");
                 let damage = if case == "tools not json" {
@@ -45,7 +45,7 @@ fn an_undecodable_row_makes_only_its_own_key_missing() {
             }
             "runner set tools not json" => {
                 let id = db.save_runs_made_with(
-                    &[run("k3", "pass", &[])], "cargo", ".", &[("rustc".into(), "1".into())],
+                    &[run("k3", "pass", &[])], "cargo", ".", &[("rustc".into(), "1".into())], &[],
                 ).unwrap().pop().unwrap();
                 assert_eq!(sql.execute("UPDATE version_sets SET tools='not json' WHERE runner='cargo'", []).unwrap(), 1, "{case}");
                 id
@@ -78,13 +78,13 @@ fn a_record_whose_key_cannot_be_read_makes_older_keys_missing() {
         let keyed = if only_key {
             None
         } else {
-            let k1 = db.save_run(&run("k1", "pass", &[])).unwrap();
-            let k2 = db.save_run(&run("k2", "pass", &[])).unwrap();
+            let k1 = db.save_run(&run("k1", "pass", &[]), &[]).unwrap();
+            let k2 = db.save_run(&run("k2", "pass", &[]), &[]).unwrap();
             assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE id=?1", [&k1]).unwrap(), 1, "{case}");
             assert_eq!(sql.execute("UPDATE observations SET time=30 WHERE id=?1", [&k2]).unwrap(), 1, "{case}");
             Some((k1, k2))
         };
-        let bad = db.save_run(&run("k3", "pass", &[])).unwrap();
+        let bad = db.save_run(&run("k3", "pass", &[]), &[]).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=COALESCE(?1, X'00ff'), key=X'00ff' WHERE id=?2", rusqlite::params![bad_time, bad]).unwrap(), 1, "{case}");
         let observations = db.observations_of(&["a".into()]).unwrap();
         let split = |records: &[Recorded]| {
@@ -92,7 +92,7 @@ fn a_record_whose_key_cannot_be_read_makes_older_keys_missing() {
             (unread, readable)
         };
         let missing = |readable: Vec<Observation>| (vec![(bad.clone(), "unreadable key".to_string())], readable);
-        let pass = |id, time| Observation { id, time: RecordTime::At(time), outcome: "pass".into(), cjin: None, reason: None };
+        let pass = |id, time| Observation { id, time: RecordTime::At(time), outcome: "pass".into(), cjin: None, reason: None, duration_ms: Some(42) };
         if let Some((k1, k2)) = keyed {
             assert!(!observations.contains_key(&("a".into(), "".into())), "{case}");
             assert_eq!(observations.len(), 2, "{case}");
@@ -121,15 +121,15 @@ fn unsettled_among_offers_a_test_with_a_record_it_cannot_read() {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-        db.save_run(&SavedRun { test: "b", ..run("k", "pass", &[]) }).unwrap();
+        db.save_run(&SavedRun { test: "b", ..run("k", "pass", &[]) }, &[]).unwrap();
         match case {
             "unreadable key" => {
-                let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+                let id = db.save_run(&run("k1", "pass", &[]), &[]).unwrap();
                 assert_eq!(sql.execute("UPDATE observations SET key=X'00ff' WHERE id=?1", [&id]).unwrap(), 1, "{case}");
             }
             "bad set" | "readable pass, good set" => {
                 db.save_runs_made_with(
-                    &[run("k1", "pass", &[])], "cargo", "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
+                    &[run("k1", "pass", &[])], "cargo", "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())], &[],
                 ).unwrap();
                 assert_eq!(sql.execute("UPDATE version_sets SET runner='' WHERE runner='cargo'", []).unwrap(), 1, "{case}");
                 if case == "bad set" {
@@ -147,7 +147,7 @@ fn unsettled_among_rejudges_earlier_swift_error() {
     both_kinds(|plain, configured| {
         plain.save_runs_made_with(
             &[SavedRun { test: "sw:a", output: "the test was skipped when run, so it proves nothing", ..run("earlier", "error", &[]) }],
-            "swift-run", "", &[("tool".into(), "1".into())],
+            "swift-run", "", &[("tool".into(), "1".into())], &[],
         ).unwrap();
         for (name, store, expected) in [("swift kind", configured, false), ("undeclared", plain, true)] {
             assert_eq!(store.unsettled_among(&["sw:a".into()]).unwrap().contains("sw:a"), expected, "{name}");
@@ -159,7 +159,7 @@ fn unsettled_among_rejudges_earlier_swift_error() {
 fn a_failed_observations_query_is_unusable() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    db.save_run(&run("k1", "pass", &[])).unwrap();
+    db.save_run(&run("k1", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("DROP TABLE observations").unwrap();
     let error = db.observations_of(&["a".into()]).unwrap_err();
@@ -183,7 +183,7 @@ fn concurrent<S: Store>(connect: impl Fn() -> S + Sync) {
                 scope.spawn(move || {
                     let client = connect();
                     barrier.wait();
-                    client.save_run(&run("k", outcome, &[cjin_rows::Row::new("wt", "shared", "one")])).unwrap()
+                    client.save_run(&run("k", outcome, &[cjin_rows::Row::new("wt", "shared", "one")]), &[]).unwrap()
                 })
             })
             .map(|t| t.join().unwrap())
@@ -205,8 +205,8 @@ fn failure_output_belongs_to_its_result_even_after_a_later_run() {
         let text = format!("child.py:8: RuntimeError: broken\n{}", "x".repeat(70_000));
         let mut failed = run("k", "fail", &[]);
         failed.output = &text;
-        let id = db.save_run(&failed).unwrap();
-        db.save_run(&run("k", "pass", &[])).unwrap();
+        let id = db.save_run(&failed, &[]).unwrap();
+        db.save_run(&run("k", "pass", &[]), &[]).unwrap();
         let expected = format!("child.py:8: RuntimeError: broken\n{}\n[jin: 4497 characters cut]\n{}", "x".repeat(32_735), "x".repeat(32_768));
         assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
         assert_eq!(db.output_for("unknown").unwrap(), None);
@@ -229,7 +229,7 @@ fn observation_by_id() {
             let id = if let Some(outcome) = outcome {
                 let mut saved = run(key, outcome, &[]);
                 saved.output = output;
-                let id = db.save_run(&saved).unwrap();
+                let id = db.save_run(&saved, &[]).unwrap();
                 if forget { db.forget_test("a", &[key.into()], None).unwrap(); }
                 id
             } else {
@@ -247,7 +247,7 @@ fn observation_by_id() {
             mismatches.borrow_mut().push(("time order", pair[1].1.clone()));
         }
         let batch: Vec<_> = ["b1", "b2", "b3", "b4"].map(|key| run(key, "pass", &[])).into();
-        let read: Vec<_> = db.save_runs(&batch).unwrap().iter().map(|id| db.observation_of(id)).collect();
+        let read: Vec<_> = db.save_runs(&batch, &[]).unwrap().iter().map(|id| db.observation_of(id)).collect();
         let batch_times: Vec<_> = read.iter().map(|r| r.as_ref().ok().and_then(Option::as_ref).map_or(RecordTime::At(0), |o| o.time)).collect();
         if batch_times.windows(2).any(|pair| pair[0] >= pair[1]) {
             mismatches.borrow_mut().push(("batch time order", read[read.len() - 1].clone()));
@@ -260,7 +260,7 @@ fn observation_by_id() {
         both_kinds(|plain, configured| {
             let id = plain.save_runs_made_with(
                 &[SavedRun { test: "sw:a", output: &output, ..run("old-skip", "error", &[]) }],
-                "swift-run", "", &[("tool".into(), "1".into())],
+                "swift-run", "", &[("tool".into(), "1".into())], &[],
             ).unwrap().remove(0);
             for (reader, store, expected) in [
                 ("configured", configured, configured_expected.clone()),
@@ -280,7 +280,7 @@ fn observation_by_id() {
         ("missing pass output", "no-pass-output", "pass", "DELETE FROM outputs WHERE id=?1", Some("its output cannot be read")),
         ("pass output not text", "bad-pass-output", "pass", "UPDATE outputs SET text=X'00ff' WHERE id=?1", Some("its output cannot be decoded")),
     ] {
-        let id = db.save_run(&run(key, outcome, &[])).unwrap();
+        let id = db.save_run(&run(key, outcome, &[]), &[]).unwrap();
         assert_eq!(sql.execute(damage, [&id]).unwrap(), 1, "{name}");
         let stored_time = sql.query_row("SELECT time FROM observations WHERE id=?1", [&id], |r| r.get::<_, i64>(0)).unwrap();
         let actual = db.observation_of(&id);
@@ -289,14 +289,14 @@ fn observation_by_id() {
             mismatches.borrow_mut().push((name, actual));
         }
     }
-    let id = db.save_run(&run("healthy", "pass", &[])).unwrap();
+    let id = db.save_run(&run("healthy", "pass", &[]), &[]).unwrap();
     let actual = db.observation_of(&id);
     if !matches!(&actual, Ok(Some(o)) if matches!(&o.outcome, StoredOutcome::Result(result) if result == "pass")) {
         mismatches.borrow_mut().push(("still usable", actual));
     }
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let id = db.save_run(&run("failed-query", "pass", &[])).unwrap();
+    let id = db.save_run(&run("failed-query", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute("DROP TABLE observations", []).unwrap();
     let actual = db.observation_of(&id);
@@ -314,7 +314,7 @@ fn observation_by_id_rejudges_earlier_error_outputs() {
         both_kinds(|plain, configured| {
             let id = plain.save_runs_made_with(
                 &[SavedRun { test: "rs:a/test/target::a", output: text, ..run("earlier", "error", &[]) }],
-                "cargo-run", "", &[("tool".into(), "1".into())],
+                "cargo-run", "", &[("tool".into(), "1".into())], &[],
             ).unwrap().remove(0);
             assert_eq!(plain.observation_of(&id).unwrap().unwrap().outcome, StoredOutcome::Result("error".into()), "{text}: undeclared");
             assert_eq!(configured.observation_of(&id).unwrap().unwrap().outcome, expected, "{text}: cargo kind");
@@ -327,7 +327,7 @@ fn observations_of_rejudges_earlier_swift_error() {
     both_kinds(|plain, configured| {
         plain.save_runs_made_with(
             &[SavedRun { test: "sw:a", output: "the test was skipped when run, so it proves nothing", ..run("earlier", "error", &[]) }],
-            "swift-run", "", &[("tool".into(), "1".into())],
+            "swift-run", "", &[("tool".into(), "1".into())], &[],
         ).unwrap();
         for (name, store, expected) in [("swift kind", configured, "skipped"), ("undeclared", plain, "error")] {
             let seen = store.observations_of(&["sw:a".into()]).unwrap();
@@ -349,7 +349,7 @@ fn save_runs_made_with_judges_output_by_runner_kind() {
         both_kinds(|plain, configured| {
             configured.save_runs_made_with(
                 &[SavedRun { test, output: &output, ..run("earlier", "error", &[]) }],
-                runner, "", &[("tool".into(), "1".into())],
+                runner, "", &[("tool".into(), "1".into())], &[],
             ).unwrap();
             let seen = plain.observations_of(&[test.into()]).unwrap();
             assert_eq!(read(&seen[&(test.into(), "earlier".into())])[0].outcome, expected, "{name}");
@@ -361,7 +361,7 @@ fn save_runs_made_with_judges_output_by_runner_kind() {
 fn forget_only_selected_keys() {
     both(|db| {
         for (key, outcome) in [("k", "pass"), ("k", "error"), ("other", "fail")] {
-            db.save_run(&run(key, outcome, &[])).unwrap();
+            db.save_run(&run(key, outcome, &[]), &[]).unwrap();
         }
         assert_eq!(db.forget_test("a", &["k".into()], None).unwrap(), 2);
         let kept = db.observations_of(&["a".into()]).unwrap();

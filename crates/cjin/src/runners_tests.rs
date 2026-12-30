@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::{Context, MissingReads, Runners};
 use ccsrv_db::OpenMode;
-use cjin_rows::{ReadRows, Row, RowSource};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence};
 use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ impl RowSource for Walk {
     ) -> ReadRows {
         ReadRows { rows: Vec::new(), untracked: Vec::new(), outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&RunEvidence>) -> Option<String> { None }
 }
 
 struct NoTing;

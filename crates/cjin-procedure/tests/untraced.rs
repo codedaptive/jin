@@ -14,7 +14,7 @@ fn slower_path_run_case(files: &[&str], tracer_fault: bool) {
     let mut repo = Repo::new();
     for file in files {
         repo.errors.insert(id(file), RunError::from(Ending::Pending {
-            message: "run pending".into(), fault: None, tracer_fault, changed: None,
+            message: "run pending".into(), fault: None, tracer_fault, unkept: None,
             retry_on_change: None, reads: vec![],
         }));
     }
@@ -79,7 +79,7 @@ fn no_temp_folder_case(files: &[&str], result_came_back: bool, two_faults: bool)
     let mut repo = Repo::new();
     for file in files {
         repo.errors.insert(id(file), RunError::from(Ending::Pending {
-            message: "run pending".into(), fault: None, tracer_fault: false, changed: None,
+            message: "run pending".into(), fault: None, tracer_fault: false, unkept: None,
             retry_on_change: None, reads: vec![],
         }));
     }
@@ -147,11 +147,11 @@ impl Runners for ListingPending {
 impl Runner for ListingPending {
     fn tool_versions(&self, _: &RunnerConfig, _: &std::path::Path) -> Option<Vec<(String, String)>> { None }
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
-        Err(ListingError::Pending { message: "listing pending".into(), tracer_reason: Some("listing pending".into()), tests: self.0.clone(), stop: None, fault: None, changed: None })
+        Err(ListingError::Pending { message: "listing pending".into(), tracer_reason: Some("listing pending".into()), tests: self.0.clone(), stop: None, faults: vec![], unkept: None })
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         Err(RunError::from(Ending::Pending {
-            message: "run pending".into(), fault: None, tracer_fault: false, changed: None,
+            message: "run pending".into(), fault: None, tracer_fault: false, unkept: None,
             retry_on_change: None, reads: vec![],
         }))
     }
@@ -208,7 +208,8 @@ fn slower_path_untraced_root_case(stop: Option<cjin_runner::StopKind>, changed: 
     let fault = cjin_runner::MetFault::new("pytest", "collect", "failed", "tool-missing", Instant::now());
     let listing = ListingFails(ListingError::Pending {
         message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).".into(),
-        tracer_reason: Some("trace lost".into()), tests: vec![id("a/test_one.py")], stop, fault: Some(fault), changed: changed.map(String::from),
+        tracer_reason: Some("trace lost".into()), tests: vec![id("a/test_one.py")], stop, faults: vec![fault],
+        unkept: changed.map(|path| cjin_runner::Unkept::Changed(path.into())),
     });
     let repo = Repo::new();
     repo.with_world(|world| {

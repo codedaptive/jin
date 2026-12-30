@@ -2,7 +2,7 @@
 use cjin_launch::Launch;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
-use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun};
+use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun, Unkept};
 use std::sync::Mutex;
 use store_memory::Memory;
 use cjin_runner::{Allowance, Budget, ChecksPassed, Permit};
@@ -48,7 +48,7 @@ fn configured_cases_and_incomplete_file_reports_use_individual_launches() {
 fn passed() -> TestRun {
     TestRun {
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     }
 }
@@ -94,7 +94,7 @@ fn an_edit_in_a_file_leaves_every_test_its_run_held_and_the_launches_go_on() {
         calls.lock().unwrap().push(unit.len());
         if unit.contains(&reader) {
             return Err(RunError::from(Ending::Pending {
-                message: "edited".into(), fault: None, tracer_fault: false, changed: Some("x".into()),
+                message: "edited".into(), fault: None, tracer_fault: false, unkept: Some(Unkept::Changed("x".into())),
                 retry_on_change: Some(inputs.clone()),
                 reads: Vec::new(),
             }));

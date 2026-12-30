@@ -61,7 +61,7 @@ impl RowStore for Rows {
 #[test]
 fn marks_only_eligible_observations() {
     let runs = [SavedRun {
-        test: "t", key: "k", outcome: "fail", rows: &[], duration_ms: 0, platform: "", output: "", caller: "", group: None, reason: None,
+        test: "t", key: "k", outcome: "fail", rows: &[], duration_ms: Some(0), platform: "", output: "", caller: "", group: None, reason: None,
     }];
     let kept = ["kept".into()];
     for (policy, count, serials) in [

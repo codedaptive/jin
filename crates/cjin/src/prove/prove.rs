@@ -8,7 +8,6 @@ use cjin_repo_git::{open_repo, Git};
 use cjin_runner::{Allowance, Permit, RunFault};
 use notify::Watcher;
 use std::{sync::atomic::AtomicBool, time::Instant};
-
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
     let started = *crate::STARTED.get_or_init(Instant::now);
@@ -31,7 +30,6 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     crate::tool_fault_log::log_before_ending(&mut report);
     crate::answer::answer(&format!("{}\n", if args.json { report.json() } else { report.text() }), report.exit)
 }
-
 fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mut Proved) -> Result<(), RunFault> {
     let repo = open_repo(&std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?)?;
     crate::first_commit::first_commit(&repo)?;
@@ -57,7 +55,6 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mu
     let expanded = package_roots(&Git, &repo.top, config)?;
     prove_in(open_context_with(!args.plan, Some(expanded))?, args, bound, (base, commit, default), report, proved)
 }
-
 fn resolve_base(
     base: &str, given: bool, lookup: impl FnOnce() -> cjin_repo::CommitAnswer, now: impl FnOnce() -> Instant,
 ) -> Result<String, cjin_runner::StepFault> {
@@ -65,7 +62,6 @@ fn resolve_base(
     let met = now();
     super::found::found(answer, base, given, met)
 }
-
 fn prove_in(
     ctx: Context, args: &ProveArgs, bound: &Bound, (base, commit, default): (String, String, DefaultBase),
     report: &mut Report, proved: &mut Proved,
@@ -90,15 +86,21 @@ fn prove_in(
     ended
 }
 
+fn events_since(changes: Option<&cjin_evaluator::watch::Changes>, started: std::time::SystemTime) -> cjin_rows::WatchedChanges {
+    changes.map_or_else(cjin_rows::WatchedChanges::default, |changes| changes.since(started))
+}
 fn prove_with(
     args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, String, DefaultBase),
     report: &mut Report, ctx: &Context, db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved, kept: &mut Option<bool>,
 ) -> Result<(), RunFault> {
-    let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?.tracking(&ctx.tracked);
-    let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
-    let mut watch = notify::recommended_watcher(changes.clone()).map_err(error)?;
-    if !args.plan { watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?; }
-    let events = |started| changes.since(started);
+    let watching = if ctx.config.watch && !args.plan {
+        let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?.tracking(&ctx.tracked);
+        let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
+        let mut watch = notify::recommended_watcher(changes.clone()).map_err(error)?;
+        watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
+        changes.watch_marks(&mut watch, procio::own_start(), procio::sweep_temp).map(|()| Some((watch, changes)))?
+    } else { None };
+    let events = |started| events_since(watching.as_ref().map(|(_, changes)| changes), started);
     let ting = CliTing::from_env(&ctx.repo.top).with_deadline(args.within.map(|within| bound.started + within));
     let clock = move || bound.started.elapsed();
     let checks_passed = AtomicBool::new(false);
@@ -143,7 +145,6 @@ fn prove_with(
         super::proof_pruned::proof_pruned(prune(report), report, bound, proved, *kept)
     })
 }
-
 #[cfg(test)] #[path = "bound_cut_tests.rs"] mod bound_cut_tests;
 #[cfg(test)] #[path = "prove_tests.rs"] mod tests;
 #[cfg(test)] #[path = "prove_head_tests.rs"] mod prove_head_tests;

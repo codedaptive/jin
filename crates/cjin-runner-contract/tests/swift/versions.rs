@@ -47,9 +47,10 @@ fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>
     let questions: Vec<&str> = calls.lines().filter(|line| line.ends_with(" --version")).collect();
     assert_eq!(questions, [format!("{}/app --version", top.display())], "{calls}");
     if version.is_none() {
-        let Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. }) = listed else {
+        let Err(ListingError::Pending { message, faults, stop: None, unkept: None, tracer_reason: None, .. }) = listed else {
             panic!("the listing did not stop at the tool fault: {calls}")
         };
+        let [met]: [_; 1] = faults.try_into().unwrap();
         assert_eq!(message, met.cause);
         assert_eq!(met.cause, "swift: swift --version: app: exited with 1: missing toolchain");
         assert_eq!(met.fault.reason, "tool-failed");

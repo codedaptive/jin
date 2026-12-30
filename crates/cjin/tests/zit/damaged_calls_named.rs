@@ -42,17 +42,17 @@ esac
         let name = cjin_store_db::repo_folder_name(&id, cfg!(windows));
         let db = cjin_store_db::open_store(state.path(), name, &id, ccsrv_db::OpenMode::Write).unwrap();
         db.save_run(&SavedRun {
-            test: "p:error", key: "error", rows: &[], duration_ms: 1, platform: "p",
+            test: "p:error", key: "error", rows: &[], duration_ms: Some(1), platform: "p",
             outcome: "error", reason: None, output: "failed", caller: "test", group: None,
-        }).unwrap();
+        }, &[]).unwrap();
         db.start_call(&CallStart {
             pid: u32::MAX, started_ms: 1, folder: repo.path().join("other"),
             commit: None, kind: CallKind::Prove,
         }).unwrap();
         db.save_run(&SavedRun {
-            test: "p:held", key: "held", rows: &[], duration_ms: 1, platform: "p",
+            test: "p:held", key: "held", rows: &[], duration_ms: Some(1), platform: "p",
             outcome: "pass", reason: None, output: "", caller: "test", group: None,
-        }).unwrap();
+        }, &[]).unwrap();
         drop(db);
         let sql = rusqlite::Connection::open(cjin_store_db::store_path(state.path(), name)).unwrap();
         let call: i64 = sql.query_row("SELECT id FROM calls", [], |row| row.get(0)).unwrap();
@@ -135,9 +135,9 @@ fn prune_names_two_alike_call_records_each() {
             commit: None, kind: CallKind::Prove,
         }).unwrap();
         db.save_run(&SavedRun {
-            test: "p:third", key: "third", rows: &[], duration_ms: 1, platform: "p",
+            test: "p:third", key: "third", rows: &[], duration_ms: Some(1), platform: "p",
             outcome: "pass", reason: None, output: "", caller: "test", group: None,
-        }).unwrap();
+        }, &[]).unwrap();
         drop(db);
         let sql = rusqlite::Connection::open(cjin_store_db::store_path(fixture.state.path(), name)).unwrap();
         assert_eq!(sql.execute("UPDATE calls SET folder=X'ff' WHERE pid=?1", [i64::from(u32::MAX - 1)]).unwrap(), 1);

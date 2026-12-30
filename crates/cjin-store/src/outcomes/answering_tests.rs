@@ -5,7 +5,7 @@ use crate::{DamagedRecord, Observation, RecordTime, Recorded};
 #[test]
 fn answering_rows() {
     let read = |id: &str, time| Recorded::Read(Observation {
-        id: id.into(), time, outcome: "pass".into(), cjin: None, reason: None,
+        id: id.into(), time, outcome: "pass".into(), cjin: None, reason: None, duration_ms: None,
     });
     let damaged = |id: &str, time| Recorded::Damaged(DamagedRecord {
         id: id.into(), time, reason: "damaged".into(),

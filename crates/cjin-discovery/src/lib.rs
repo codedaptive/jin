@@ -7,6 +7,8 @@ mod bounded_listing;
 mod bounded_listing_tests;
 mod diagnosis;
 mod discover_picked;
+#[cfg(test)]
+mod discover_picked_tests;
 mod earlier_of;
 #[cfg(test)]
 mod earlier_of_tests;

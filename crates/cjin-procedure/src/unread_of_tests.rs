@@ -5,7 +5,7 @@ use cjin_store::{DamagedRecord, Newest, Observation, RecordTime, Recorded, Regis
 use std::collections::{BTreeMap, HashMap};
 
 fn read(id: &str, outcome: &str) -> Vec<Recorded> {
-    vec![Recorded::Read(Observation { id: id.into(), outcome: outcome.into(), time: RecordTime::At(1), cjin: None, reason: None })]
+    vec![Recorded::Read(Observation { id: id.into(), outcome: outcome.into(), time: RecordTime::At(1), cjin: None, reason: None, duration_ms: None })]
 }
 
 fn damaged(id: &str, reason: &str) -> Vec<Recorded> {

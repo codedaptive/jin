@@ -10,8 +10,8 @@ macro_rules! unreadable_lines_cases {
         fn $name() {
             let runs: Vec<Ran> = $runs.into_iter().map(|(id, rows): (&str, Vec<Row>)| Ran {
                 case: TestCase { id: id.into(), runner: "py".into(), kind: TestKind::Pytest { node: id.into() } },
-                outcome: "pass".into(), reason: None, why_error: String::new(), seconds: 0.0, result_id: String::new(),
-                output: String::new(), rows, reads: Vec::new(), compiled: BTreeSet::new(), why: Vec::new(), duration_ms: 0,
+                outcome: "pass".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: String::new(),
+                output: String::new(), rows, reads: Vec::new(), compiled: BTreeSet::new(), why: Vec::new(), duration_ms: Some(0), file_duration_ms: None,
             }).collect();
             let files: BTreeSet<String> = $test_files.into_iter().map(String::from).collect();
             let mut named: BTreeSet<String> = $before.into_iter().map(String::from).collect();

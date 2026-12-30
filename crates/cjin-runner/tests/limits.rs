@@ -5,7 +5,7 @@ use cjin_runner::{past_limit, TestRun};
 fn ended(outcome: &str) -> TestRun {
     TestRun {
         leftovers: Vec::new(), reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: "only_bad".into(),
-        duration_ms: 45_000, rows: Vec::new(), group: None,
+        duration_ms: Some(45_000), file_duration_ms: None, rows: Vec::new(), group: None,
         untracked: Vec::new(), fault: None,
     }
 }

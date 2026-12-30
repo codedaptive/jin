@@ -19,7 +19,7 @@ fn passed_counts_only_results_that_all_passed() {
     ] {
         let seen = outcomes.map(|outcomes| {
             let mut records: Vec<_> = (1..).zip(outcomes).map(|(i, outcome)| Recorded::Read(Observation {
-                time: RecordTime::At(i), id: i.to_string(), outcome: outcome.into(), cjin: None, reason: None,
+                time: RecordTime::At(i), id: i.to_string(), outcome: outcome.into(), cjin: None, reason: None, duration_ms: None,
             })).collect();
             if let Some(time) = unread {
                 records.push(Recorded::Damaged(DamagedRecord { id: "bad".into(), time, reason: "damaged".into() }));

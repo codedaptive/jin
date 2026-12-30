@@ -16,8 +16,8 @@ fn show_by_id_answers_each_kind_of_record() {
     let path = cjin_store_db::store_path(state.path(), name);
     let db = cjin_store_db::open_store(state.path(), name, &id, ccsrv_db::OpenMode::Write).unwrap();
     let save = |test, outcome, output| db.save_run(&SavedRun {
-        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome, reason: None, output, caller: "test", group: None,
-    }).unwrap();
+        test, key: "k", rows: &[], duration_ms: Some(1), platform: "p", outcome, reason: None, output, caller: "test", group: None,
+    }, &[]).unwrap();
     let fail = save("p:fail", "fail", "boom\n");
     let skip = save("p:skip", "skipped", "");
     let damaged = save("p:broken", "error", "x");

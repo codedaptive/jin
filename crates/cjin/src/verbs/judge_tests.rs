@@ -8,7 +8,7 @@ fn damaged(id: &str, time: i64, reason: &str) -> Recorded {
 }
 
 fn read(id: &str, time: i64) -> Recorded {
-    Recorded::Read(Observation { time: At(time), id: id.into(), outcome: "error".into(), cjin: None, reason: None })
+    Recorded::Read(Observation { time: At(time), id: id.into(), outcome: "error".into(), cjin: None, reason: None, duration_ms: None })
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn reasons_follow_key_order_with_keyless_last_and_only_named_ids() {
 #[test]
 fn pooled_holds_only_holding_keys_whose_own_answer_is_not_missing() {
     let skip = Recorded::Read(Observation {
-        time: At(20), id: "skip".into(), outcome: "skipped".into(), cjin: None, reason: None,
+        time: At(20), id: "skip".into(), outcome: "skipped".into(), cjin: None, reason: None, duration_ms: None,
     });
     let mut failures = Vec::new();
     for (case, history, holding, output, expected) in [

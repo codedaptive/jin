@@ -17,6 +17,7 @@ struct Faulting<'a> {
     pending_tests: bool,
     stop: Option<StopKind>,
     changed: Option<String>,
+    mixed: bool,
 }
 
 impl Runners for Faulting<'_> {
@@ -38,11 +39,20 @@ impl Runner for Faulting<'_> {
             if self.request_stop { cjin_runner::request_stop(); }
             let (fault, cause) = ToolFault::no_temp_folder(Path::new("/tmp/x"), &std::io::Error::other("Not a directory"));
             return Err(if self.pending {
-                let met = MetFault { fault, cause, met: Instant::now() };
+                let now = Instant::now();
+                let met = MetFault { fault, cause, met: now };
+                let mut faults = Vec::new();
+                if self.mixed {
+                    faults.push(MetFault { fault: ToolFault::new("wait-error", "retry listing"),
+                        cause: "pytest: list: wait failed".into(), met: now - Duration::from_millis(1) });
+                }
+                let message = met.cause.clone();
+                faults.push(met);
                 ListingError::Pending {
-                    message: met.cause.clone(), fault: Some(met), stop: self.stop,
+                    message, faults, stop: self.stop,
                     tracer_reason: None,
-                    tests: if self.pending_tests { vec!["py:a/test_one.py::test_one".into()] } else { vec![] }, changed: self.changed.clone(),
+                    tests: if self.pending_tests { vec!["py:a/test_one.py::test_one".into()] } else { vec![] },
+                    unkept: self.changed.clone().map(cjin_runner::Unkept::Changed),
                 }
             } else {
                 ListingError::Fatal(fault.error(&cause))
@@ -59,7 +69,7 @@ impl Runner for Faulting<'_> {
     fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
 }
 
-fn no_temp_folder_listing((other_root, pending, stop_before, stop_after, pending_tests, build_stop): (bool, bool, bool, bool, bool, bool)) {
+fn no_temp_folder_listing((other_root, pending, stop_before, stop_after, pending_tests, build_stop, mixed): (bool, bool, bool, bool, bool, bool, bool)) {
     let mut repo = Repo::new();
     if stop_after {
         repo.stop_at_placement_told = true;
@@ -75,7 +85,7 @@ fn no_temp_folder_listing((other_root, pending, stop_before, stop_after, pending
     repo.with_world(|world| {
         let runners = Faulting {
             inner: world.runners, root: "a", pending, request_stop: stop_before, pending_tests,
-            stop: None, changed: None,
+            stop: None, changed: mixed.then(|| "a/x.py".into()), mixed,
         };
         let world = World { runners: &runners, ..*world };
         let ask = Ask { level: "zut".into(), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
@@ -119,6 +129,17 @@ fn no_temp_folder_listing((other_root, pending, stop_before, stop_after, pending
         }
         assert!(matches!(&result, Err(RunFault::Failed(_))), "result: {result:?}; faults: {:?}", report.faults);
         let Err(RunFault::Failed(text)) = result else { unreachable!() };
+        if mixed {
+            let output = format!("{}\n{text}", report.text());
+            let earlier = "tool fault: wait-error; slower path: retry listing";
+            let ending = "tool fault: no-temp-folder; slower path: The same command once the temporary folder is one Jin can write";
+            assert_eq!(output.lines().filter(|line| *line == earlier).count(), 1, "{output}");
+            assert_eq!(output.lines().filter(|line| *line == ending).count(), 1, "{output}");
+            assert!(stand_ins::in_order(&output, &[earlier, ending]), "{output}");
+            assert_eq!(ToolFault::from_text(&text).map(|fault| fault.reason).as_deref(), Some("no-temp-folder"));
+            assert!(repo.started_cases.lock().unwrap().is_empty());
+            return;
+        }
         assert_eq!(ToolFault::from_text(&text), Some(ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write")));
         assert_eq!(ToolFault::cause(&text).as_deref(), Some("Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory"));
         assert!(report.faults.is_empty(), "{:?}", report.faults);
@@ -142,13 +163,14 @@ macro_rules! no_temp_folder_rows {
 }
 
 no_temp_folder_rows! {
-    temp_at_stop_fatal_listing_alone: (false, false, false, false, false, false),
-    other_root_has_a_test: (true, false, false, false, false, false),
-    temp_at_stop_pending_listing_alone: (false, true, false, false, false, false),
-    told_stop_before_the_meeting: (false, false, true, false, false, false),
-    told_stop_after_the_listing: (true, false, false, true, false, false),
-    another_listing_stop_names_the_fault: (true, false, false, false, false, true),
-    pending_listing_with_tests_drops_them: (false, true, false, false, true, false),
+    temp_at_stop_fatal_listing_alone: (false, false, false, false, false, false, false),
+    other_root_has_a_test: (true, false, false, false, false, false, false),
+    temp_at_stop_pending_listing_alone: (false, true, false, false, false, false, false),
+    told_stop_before_the_meeting: (false, false, true, false, false, false, false),
+    told_stop_after_the_listing: (true, false, false, true, false, false, false),
+    another_listing_stop_names_the_fault: (true, false, false, false, false, true, false),
+    pending_listing_with_tests_drops_them: (false, true, false, false, true, false, false),
+    unkept_earlier_fault_is_named_before_temp_ending: (false, true, false, false, false, false, true),
 }
 
 fn feedback_root_no_temp_folder((stop, changed): (Option<StopKind>, bool)) {
@@ -164,7 +186,7 @@ fn feedback_root_no_temp_folder((stop, changed): (Option<StopKind>, bool)) {
     repo.with_world(|world| {
         let runners = Faulting {
             inner: world.runners, root: "top/test_loose.py", pending: true, request_stop: stop.is_some(),
-            pending_tests: false, stop, changed: changed.then(|| "top/test_loose.py".into()),
+            pending_tests: false, stop, changed: changed.then(|| "top/test_loose.py".into()), mixed: false,
         };
         let world = World { runners: &runners, ..*world };
         let ask = Ask { level: "zut".into(), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };

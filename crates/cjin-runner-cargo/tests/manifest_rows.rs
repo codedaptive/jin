@@ -53,6 +53,8 @@ fn manifest_and_config_rows_make_the_result_stale() {
         let workspace_dir = top.join(workspace);
         let home = dir.join("cargo-home");
         fs::create_dir_all(package.join("src")).unwrap();
+        fs::create_dir_all(top.join(".cargo")).unwrap();
+        fs::create_dir_all(outer.join(".cargo")).unwrap();
         fs::create_dir_all(top.join("target")).unwrap();
         fs::create_dir_all(&home).unwrap();
         fs::write(package.join("Cargo.toml"), "[package]\nname = 'a'\nversion = '0.1.0'\n").unwrap();

@@ -4,7 +4,7 @@ use crate::{clearing, DamagedRecord, Observation, RecordTime, Recorded, Unusable
 #[test]
 fn clearing_checks_every_read_record_and_no_damaged_one() {
     let record = |id: &str, time, outcome: &str| Recorded::Read(Observation {
-        id: id.into(), time: RecordTime::At(time), outcome: outcome.into(), cjin: None, reason: None,
+        id: id.into(), time: RecordTime::At(time), outcome: outcome.into(), cjin: None, reason: None, duration_ms: None,
     });
     let damaged = Recorded::Damaged(DamagedRecord {
         time: RecordTime::At(2), id: "damaged".into(), reason: "unknown outcome".into(),

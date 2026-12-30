@@ -3,7 +3,7 @@ use super::recorded_parts;
 use crate::{DamagedRecord, Observation, RecordTime, Recorded};
 
 fn row(id: &str, time: i64) -> Observation {
-    Observation { id: id.into(), outcome: "pass".into(), time: RecordTime::At(time), cjin: None, reason: None }
+    Observation { id: id.into(), outcome: "pass".into(), time: RecordTime::At(time), cjin: None, reason: None, duration_ms: None }
 }
 
 fn read(id: &str, time: i64) -> Recorded {

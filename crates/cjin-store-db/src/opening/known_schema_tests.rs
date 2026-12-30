@@ -26,8 +26,9 @@ fn every_schema_number_has_one_fate() {
         (12, Fate::Unknown),
         (18, Fate::Unknown),
         (20, Fate::SetAside),
-        (21, Fate::Kept),
-        (22, Fate::Unknown),
+        (21, Fate::SetAside),
+        (22, Fate::Kept),
+        (23, Fate::Unknown),
         (100, Fate::Unknown),
     ] {
         let actual = known_schema(version);

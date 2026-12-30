@@ -8,9 +8,9 @@ use store_memory::Memory;
 fn observations_checked_by_store_state() {
     let stored = Memory::default();
     stored.save_run(&SavedRun {
-        test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
+        test: "t", key: "k", rows: &[], duration_ms: Some(1), platform: "local",
         outcome: "pass", reason: None, output: "", caller: "", group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     let expired = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
     for (label, memory, ids, unusable) in [
         ("usable store", &stored, Some(vec![String::from("1")]), false),

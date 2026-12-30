@@ -32,7 +32,7 @@ fn records_by_key() {
     let outputs: HashMap<_, _> = (1..=9)
         .map(|serial| (serial, StorageRow::from_pairs([("text", Text("log".into()))]))).collect();
     let read = |id: &str, time, outcome: &str, cjin: Option<&str>| Recorded::Read(Observation {
-        id: id.into(), time: At(time), outcome: outcome.into(), cjin: cjin.map(String::from), reason: None,
+        id: id.into(), time: At(time), outcome: outcome.into(), cjin: cjin.map(String::from), reason: None, duration_ms: None,
     });
     let bad = |id: &str, time, reason: &str| Recorded::Damaged(DamagedRecord { time, id: id.into(), reason: reason.into() });
     let first = || read("idx1", 10, "pass", None);

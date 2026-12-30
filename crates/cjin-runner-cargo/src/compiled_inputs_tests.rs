@@ -21,7 +21,7 @@ impl RowSource for Source {
     ) -> ReadRows {
         ReadRows { rows: vec![], untracked: vec![], outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { None }
 }
 
 #[test]

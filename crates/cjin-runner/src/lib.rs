@@ -111,6 +111,9 @@ mod protected_untraced;
 mod test_run; mod ending; mod unknown_message; mod run_error; mod fatal_reach;
 mod before_start; mod listing_error;
 mod untracked_detail;
+mod unkept;
+#[cfg(test)] mod unkept_tests;
+mod unowned_ms;
 pub use self::{discovery::Discovery, test_file_roles::test_file_roles};
 pub use self::{
     before_start::before_start, own_limit_fault::own_limit_fault, step_fault::StepFault,
@@ -139,6 +142,6 @@ pub use self::{
     take_held_open_line::take_held_open_line, test_deadline::test_deadline, test_run::TestRun,
     ting_wait_end::ting_wait_end,
     ting_failed_name::ting_failed_name, ting_passed_over::ting_passed_over, told_to_stop::told_to_stop,
-    uncollected::Uncollected, uncollected_build::UncollectedBuild, unknown_message::UnknownMessage, untracked_detail::untracked_detail, version_question::version_question, wait_end::WaitEnd,
+    uncollected::Uncollected, uncollected_build::UncollectedBuild, unknown_message::UnknownMessage, unowned_ms::unowned_ms, unkept::Unkept, untracked_detail::untracked_detail, version_question::version_question, wait_end::WaitEnd,
 };
 pub use procio::{first_reached, take_removals as take_removal_lines, Holder, RunFault, StopCause, StopKind};

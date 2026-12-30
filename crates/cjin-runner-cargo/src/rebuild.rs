@@ -12,7 +12,7 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 impl Cargo<'_> {
     pub(super) fn compile(&self, workspace: &Path, manifest: &str, meta: &Value, packages: &[String], reason: &str,
         listing_roots: (&[String], bool))
-        -> Result<(String, super::units_untracked::UnitsUntracked), StepFault> {
+        -> Result<(String, super::units_untracked::UnitsUntracked, Option<std::sync::Arc<cjin_rows::RunEvidence>>), StepFault> {
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
             "--message-format=json", "--manifest-path", manifest].map(String::from).to_vec();
         if self.listing_only {

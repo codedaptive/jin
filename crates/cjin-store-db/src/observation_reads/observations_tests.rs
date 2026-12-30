@@ -9,8 +9,8 @@ const SKIP: &str = "the runner did not run exactly one test: 1 skipped";
 
 fn errors_with_zero_output(db: &Database) -> (String, String) {
     let save = |test| db.save_run(&SavedRun {
-        test, key: "k", outcome: "error", rows: &[], duration_ms: 1, platform: "p", output: "log", caller: "t", group: None, reason: None,
-    }).unwrap();
+        test, key: "k", outcome: "error", rows: &[], duration_ms: Some(1), platform: "p", output: "log", caller: "t", group: None, reason: None,
+    }, &[]).unwrap();
     let readable = save("p:readable");
     let damaged = save("p:damaged");
     db.0.write(|store| {

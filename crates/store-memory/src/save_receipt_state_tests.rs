@@ -30,7 +30,7 @@ fn held_result_lookup_stays_within_its_test() {
         let mut state = State::default();
         for (test, id, outcome, serial) in [("t0", "", "pass", 1), ("t2", "", "pass", 2),
             ("t2", "run", "pass", 3), ("t2", "failure", "fail", 4)] {
-            let obs = Observation { time: RecordTime::At(serial), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
+            let obs = Observation { time: RecordTime::At(serial), id: id.into(), outcome: outcome.into(), cjin: None, reason: None, duration_ms: None };
             state.add_run((test.into(), "code".into()), (obs, false, "output".into(), None, serial));
         }
         let receipt = Receipt::new("node".into(), "zut".into(), "code".into(), Default::default(), Default::default(),

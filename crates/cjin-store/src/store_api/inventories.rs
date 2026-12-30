@@ -7,6 +7,7 @@ pub trait Inventories {
     fn save_inventory_needing(
         &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
         needs_features: Option<&BTreeMap<String, String>>,
+        test_files: &[(String, String)],
     ) -> Result<(), String>;
     fn save_failed_inventory(
         &self, source: &str, key: &str, rows: &[Row], failure: &str,

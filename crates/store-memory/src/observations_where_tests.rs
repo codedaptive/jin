@@ -8,7 +8,7 @@ fn active_records_keep_their_own_damage_when_inputs_are_lost() {
     let mut state = State::default();
     let key: Key = ("t".into(), "k".into());
     let obs = |id: &str, time| Observation {
-        time: RecordTime::At(time), id: id.into(), outcome: "fail".into(), cjin: None, reason: Some(Reason::Exit(3)),
+        time: RecordTime::At(time), id: id.into(), outcome: "fail".into(), cjin: None, reason: Some(Reason::Exit(3)), duration_ms: None,
     };
     for run in [
         (obs("bad", 2), false, String::new(), None, 2),

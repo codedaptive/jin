@@ -9,6 +9,7 @@ fn gone_tests_are_those_whose_own_read_file_is_absent_now() {
     let runner = runner_fake::Fake::default();
     let inventory = |rows: Vec<Row>, tests: &[&str]| StoredInventory {
         key: "k".into(), rows, tests: tests.iter().map(|t| t.to_string()).collect(), ignored: Vec::new(), needs_features: None, failure: None,
+        test_files: tests.iter().map(|id| (id.to_string(), "p/test_a.py".into())).collect(),
     };
     for (name, rows, now, expected) in [
         ("own file deleted", vec![Row::new(WT, "p/test_a.py", "1")], "-", vec!["py:p/test_a.py::t"]),

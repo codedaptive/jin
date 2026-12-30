@@ -14,7 +14,7 @@ fn stored_answer_case(
 ) {
     let seen: Vec<Observation> = (start..).zip(observations).map(|(i, (id, outcome))| Observation {
         time: RecordTime::At(if tied { start } else { i }),
-        id: (*id).into(), outcome: (*outcome).into(), cjin: None, reason: None,
+        id: (*id).into(), outcome: (*outcome).into(), cjin: None, reason: None, duration_ms: None,
     }).collect();
     let result = stored_answer("py:a/test_x.py", &seen, cut, |id| {
         if let Some((_, error)) = failures.iter().find(|(failed_id, _)| *failed_id == id) {

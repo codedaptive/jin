@@ -20,10 +20,10 @@ fn saves_swift_skip_output_by_configured_runner_kind() {
             db.save_runs_made_with(
                 &[SavedRun {
                     test: &test, key: "k", rows: &[cjin_rows::Row::new("wt", "t.rs", "hash")],
-                    duration_ms: 1, platform: "p", outcome: "error", reason: None,
+                    duration_ms: Some(1), platform: "p", outcome: "error", reason: None,
                     output: "the test was skipped when run, so it proves nothing", caller: "test", group: None,
                 }],
-                runner, "root", &[("tool".into(), "1".into())],
+                runner, "root", &[("tool".into(), "1".into())], &[],
             ).unwrap();
             drop(db);
             let plain = open_store(

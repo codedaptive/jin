@@ -23,7 +23,7 @@ impl RowSource for Files<'_> {
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
         _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { unreachable!() }
 }
 
 struct Store {

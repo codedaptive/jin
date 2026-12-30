@@ -127,7 +127,7 @@ fn after_restoring_file(check: impl FnOnce(&Swift<'_>, &TestCase, &RunnerConfig,
         ting.calls.load(Ordering::SeqCst),
     );
     assert_eq!(calls(), (1, 1));
-    assert!(matches!(runner.run_file(&[&case]), Err(RunError { ending: Ending::Pending { changed: Some(_), .. }, .. })));
+    assert!(matches!(runner.run_file(&[&case]), Err(RunError { ending: Ending::Pending { unkept: Some(cjin_runner::Unkept::Changed(_)), .. }, .. })));
     assert_eq!(builds(), 1);
     fs::write(top.join(root), "test A\n").unwrap();
     ctx.evaluator.forget();

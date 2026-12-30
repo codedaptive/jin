@@ -26,11 +26,11 @@ fn per_file_listing_names_stranded_tests_from_the_whole_roots_inventory() {
             let rows = [Row::new(WT, gone, "old"), Row::new(WT, "a/test_broken.py", "1")];
             let inventory_rows = [rows[0].clone(), rows[1].clone(), Row::new(LIST, inventory_root, "old")];
             repo.store.save_inventory_needing(inventory_source, "stored", &inventory_rows,
-                std::slice::from_ref(&test), &[], None).unwrap();
+                std::slice::from_ref(&test), &[], None, &[(test.clone(), "a/test_broken.py".into())]).unwrap();
             repo.store.save_run(&SavedRun {
-                test: &test, key: "stored", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+                test: &test, key: "stored", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "pass",
                 output: "", caller: "prove", reason: None, group: None,
-            }).unwrap();
+            }, &[]).unwrap();
             repo.uncollected = vec![("py:a/test_broken.py".into(), "a/test_broken.py".into(), false)];
 
             let (report, result) = repo.prove("zit", None, false, false);
@@ -77,19 +77,20 @@ fn readable_uncollected_reports_stranded_tests() {
                 if picked || per_file {
                     candidate.declared.push(("a/test_broken.py".into(), "zut".into()));
                 }
-                let mut tests = vec![stand_ins::id("a/test_broken.py")];
+                let mut files = vec!["a/test_broken.py"];
                 if collected {
-                    tests.push(stand_ins::id("a/test_one.py"));
+                    files.push("a/test_one.py");
                 }
+                let (tests, test_files) = stand_ins::py_listing(&files);
                 let rows = [Row::new(WT, "a/src.py", "old")];
                 let stored_at = if per_file { "py:a/test_broken.py" } else { "py:a" };
-                candidate.store.save_inventory_needing(stored_at, "stored", &rows, &tests, &[], None).unwrap();
+                candidate.store.save_inventory_needing(stored_at, "stored", &rows, &tests, &[], None, &test_files).unwrap();
                 let run_rows = if folder_reader { [Row::new(LIST, "a", "old")] } else { rows };
                 for test in &tests {
                     candidate.store.save_run(&SavedRun {
-                        test, key: "stored", rows: &run_rows, duration_ms: 1, platform: "test", outcome: "pass",
+                        test, key: "stored", rows: &run_rows, duration_ms: Some(1), platform: "test", outcome: "pass",
                         output: "", caller: "prove", reason: None, group: None,
-                    }).unwrap();
+                    }, &[]).unwrap();
                 }
             }
             let source = if per_file { "py:a/test_broken.py" } else { "py:a" };
@@ -152,13 +153,13 @@ fn picked_uncollected_file_is_repicked_without_held_results() {
                 assert!(before.tests.iter().any(|held| held.test == test && held.outcome == "pass"));
             } else {
                 repo.store.save_run(&SavedRun {
-                    test: &test, key: "stored", rows: &[Row::new(WT, "a/src.py", "old")], duration_ms: 1,
+                    test: &test, key: "stored", rows: &[Row::new(WT, "a/src.py", "old")], duration_ms: Some(1),
                     platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-                }).unwrap();
+                }, &[]).unwrap();
                 assert!(repo.store.latest_receipt("repo", "zut").unwrap().is_none());
             }
             repo.store.save_inventory_needing("py:a/test_broken.py", "stored", &[Row::new(WT, "a/src.py", "old")],
-                std::slice::from_ref(&test), &[], None).unwrap();
+                std::slice::from_ref(&test), &[], None, &[(test.clone(), "a/test_broken.py".into())]).unwrap();
             repo.states.remove("a/src.py");
             repo.outcomes.remove(&test);
             repo.uncollected = vec![("py:a/test_broken.py".into(), "a/test_broken.py".into(), false)];
@@ -211,11 +212,11 @@ fn uncollected_file_is_left_out_once_its_read_matches_base() {
                 candidate.edit("a/test_broken.py", "1");
                 candidate.declared.push(("a/test_broken.py".into(), "zut".into()));
                 candidate.store.save_inventory_needing("py:a", "stored", &[Row::new(WT, "a/src.py", "old")],
-                    std::slice::from_ref(&test), &[], None).unwrap();
+                    std::slice::from_ref(&test), &[], None, &[(test.clone(), "a/test_broken.py".into())]).unwrap();
                 candidate.store.save_run(&SavedRun {
-                    test: &test, key: "stored", rows: &[Row::new(WT, "a/src.py", "old")], duration_ms: 1,
+                    test: &test, key: "stored", rows: &[Row::new(WT, "a/src.py", "old")], duration_ms: Some(1),
                     platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-                }).unwrap();
+                }, &[]).unwrap();
                 candidate.states.remove("a/src.py");
             }
             repo.uncollected = vec![("py:a".into(), "a/test_broken.py".into(), false)];

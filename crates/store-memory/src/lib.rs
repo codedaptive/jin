@@ -60,6 +60,8 @@ mod sweep_builds;
 #[cfg(test)] mod sweep_builds_tests;
 mod sweep_history;
 #[cfg(test)] mod sweep_history_tests;
+mod tie_latest_runs;
+#[cfg(test)] mod tie_latest_runs_tests;
 mod unsettled;
 mod version;
 mod deadline;

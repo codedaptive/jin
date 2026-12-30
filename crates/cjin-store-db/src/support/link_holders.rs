@@ -1,6 +1,6 @@
 use super::{among::among, among_ints::among_ints, chunk::CHUNK, input_owners::InputOwners, input_row::input_row};
 use super::{link_identity::link_identity, owner_words::owner_words, predicates::all_eq, ranked_owner::ranked_owner};
-use super::registered_keys::registered_keys;
+use super::held_keys::held_keys;
 use crate::calls::{readable_call::TypedRow, unmet::{unread_input, Unmet}};
 use ccsrv_db::{persistence_kit::{Column, RowStore, StoragePredicate, TypedValue}, Db, DbError};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -9,7 +9,6 @@ mod include;
 mod include_listed;
 mod include_missing;
 
-const LINK_COLUMNS: [&str; 4] = ["scope", "owner", "key", "digest"];
 type Holders = BTreeSet<(String, String, String)>;
 type Damage = (Vec<Option<TypedValue>>, String);
 type DamagedRows = HashMap<i64, Option<Damage>>;
@@ -39,7 +38,8 @@ pub(super) fn link_holders(
     let digests: Vec<&str> = index.digests.iter().map(String::as_str).collect();
     let reached = digests.chunks(CHUNK).map(|chunk| among("input_links", "digest", chunk));
     for which in reached.chain(non_text_digests("input_links")) {
-        for link in store.query_projected("input_links", &LINK_COLUMNS, Some(&which), &[], None, None).map_err(Db::kit)? {
+        for link in store.query_projected("input_links", InputOwners::LINK_COLUMNS, Some(&which), &[], None, None)
+            .map_err(Db::kit)? {
             let (scope, owner, key, digest, damage) = link_identity(&link)?;
             unread.extend(damage);
             if let Some(positions) = digest.as_ref().and_then(|id| index.damaged_by_digest.get(id)) {
@@ -78,14 +78,6 @@ fn name_damaged(named: BTreeMap<i64, Attribution>, index: &IndexedDigests, unrea
             Attribution::Fallback => InputOwners::FALLBACK.into(),
         };
         unread.push(unread_input("input_rows", identity.clone(), &words, reason));
-    }
-}
-
-fn held_keys(store: &dyn RowStore, scope: &str, owner: &str, key: Option<String>) -> Result<BTreeSet<String>, DbError> {
-    match key {
-        Some(key) => Ok([key].into()),
-        None if scope == "test" => registered_keys(store, owner),
-        None => Ok(BTreeSet::new()),
     }
 }
 

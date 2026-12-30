@@ -26,7 +26,7 @@ impl Cargo<'_> {
             args.extend(["-p".into(), id.clone()]);
         }
         args.push("--bins".into());
-        let (out, _) = self.compile_args(workspace, &manifest, &meta, args, reason, (&wanted, false))?;
+        let (out, _, _) = self.compile_args(workspace, &manifest, &meta, args, reason, (&wanted, false))?;
         let compiled = compiled_inputs(&out, workspace, target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, &wanted)?;

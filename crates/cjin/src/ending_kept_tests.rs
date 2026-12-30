@@ -32,9 +32,9 @@ fn ending_kept_tracks_finished_work_not_the_stop_mark() {
     ] {
         let result = |node: &str, outcome: &str, result_id: &str| Ran {
             case: TestCase { id: format!("py:{node}"), runner: "py".into(), kind: TestKind::Pytest { node: node.into() } },
-            outcome: outcome.into(), reason: None, why_error: String::new(), seconds: 0.0,
+            outcome: outcome.into(), reason: None, why_error: String::new(), seconds: Some(0.0),
             result_id: result_id.into(),
-            output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+            output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
         };
         let ran = run.into_iter().map(|(outcome, id)| result("test_a", outcome, id)).collect();
         let faults = if fault { vec![ToolFault::new(STORE_NOT_READY, "retry")] } else { vec![] };

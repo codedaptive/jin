@@ -28,10 +28,9 @@ fn overlapping_workers_see_cache_creation_without_counting_bytecode_as_an_edit()
     for name in ["lib/__pycache__", "lib/__pycache__/pool.pyc", "lib/pool.py"] {
         changes.handle_event(Ok(Event::new(EventKind::Any).add_path(top.join(name))));
     }
-    let snapshot = changes.since(start);
-    assert_eq!(snapshot.written, ["lib/__pycache__".into(), "lib/pool.py".into()].into());
-    assert!(!snapshot.lost);
-    let drained = changes.take();
-    assert_eq!(drained.written, ["lib/pool.py".into()].into());
-    assert!(!drained.lost);
+    for _ in 0..2 {
+        let snapshot = changes.since(start);
+        assert_eq!(snapshot.written, ["lib/__pycache__".into(), "lib/pool.py".into()].into());
+        assert!(!snapshot.lost);
+    }
 }

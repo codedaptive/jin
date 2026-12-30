@@ -26,7 +26,8 @@ impl Walk {
         &mut self, store: &dyn RowStore, cursor: &[String], phase: &str, after: &[String],
     ) -> Result<Option<Vec<String>>, DbError> {
         let (tail, next) = match phase {
-            "orphans" => (sweep_orphans(store, after, &mut self.unread)?, "blocks"),
+            "orphans" => (sweep_orphans(store, after, &mut self.unread)?, "file_times"),
+            "file_times" => (super::sweep_file_times::sweep_file_times(store, after, &mut self.unread)?, "blocks"),
             "blocks" => (sweep_blocks(store, after, &mut self.unread)?, "rows"),
             "rows" => (sweep_rows(store, after, &mut self.unread)?, "groups"),
             "groups" => (sweep_groups(store, after, &mut self.unread)?, "row_hashes"),

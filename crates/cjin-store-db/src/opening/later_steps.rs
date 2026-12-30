@@ -18,6 +18,14 @@ pub(super) fn later_steps(version: i32, tables: &mut Vec<TableDeclaration>, indi
         holds.push(C::int("serial"));
         indices.push(index("holds_serial", "holds", &["serial"]).unique());
     }
+    if version >= super::schema_versions::DURATION {
+        tables.push(t("inventory_files", vec![C::text("source"), C::text("key"), C::text("files")], &["source", "key"]));
+        tables.push(t("file_times", vec![
+            C::text("id"), C::text("source"), C::text("file"), C::int("duration_ms"), C::int("serial"),
+        ], &["id"]));
+        indices.push(index("file_times_file", "file_times", &["source", "file"]));
+        indices.push(index("file_times_serial", "file_times", &["serial"]).unique());
+    }
     tables.push(t("holds", holds, &item));
     tables.push(t("prune_cursor", vec![C::int("slot"), C::text("cursor")], &["slot"]));
     indices.push(index("version_sets_tools", "version_sets", &["runner", "tools"]));

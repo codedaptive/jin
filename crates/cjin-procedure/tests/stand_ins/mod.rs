@@ -7,7 +7,7 @@ use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
 use cjin_procedure::{prove, Ask, DefaultBase, Proved, Runners, World};
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_report::Report;
-use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence, LIST, OUT, STAT, WT};
 use cjin_runner::{Allowance, Budget, Guard, Permit};
 use cjin_runner::{Chain, Discovery, Ending, ListingError, RunError, RunFault, Runner, StopKind, TestRun, Uncollected};
 use cjin_ting::{Note, Reach, TestFile};
@@ -25,6 +25,14 @@ pub const TESTS: [(&str, &str); 5] = [
 pub fn id(file: &str) -> String {
     let name = file.rsplit('/').next().unwrap().trim_end_matches(".py");
     format!("py:{file}::{name}")
+}
+
+#[allow(dead_code)]
+pub fn py_listing(files: &[&str]) -> (Vec<String>, Vec<(String, String)>) {
+    files.iter().map(|&file| {
+        let test = id(file);
+        (test.clone(), (test, file.into()))
+    }).unzip()
 }
 
 #[allow(dead_code)]
@@ -624,7 +632,7 @@ impl Repo {
             });
             let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(),
                 why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
-                duration_ms: self.run_ms.get(test).copied().unwrap_or(5), rows, group, reason: None, fault: None,
+                duration_ms: Some(self.run_ms.get(test).copied().unwrap_or(5)), file_duration_ms: None, rows, group, reason: None, fault: None,
                 untracked: self.untracked_reads.get(test).cloned().unwrap_or_default() };
             (test.clone(), Ok(run))
         }).collect();
@@ -1142,7 +1150,7 @@ impl Runner for Fakes<'_> {
             return Err(ListingError::Failed { message: format!("{root} does not compile"), reads });
         }
         if listing_matches(&self.failing, &key) {
-            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_reason: None, tests: Vec::new(), stop: None, fault: None, changed: None });
+            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_reason: None, tests: Vec::new(), stop: None, faults: vec![], unkept: None });
         }
         if self.broken.contains(&format!("4:{key}")) {
             return Err(ListingError::Fatal(format!("{root} listing was stopped at the 360 s deadline, with every process it started.\n\
@@ -1173,7 +1181,7 @@ impl Runner for Fakes<'_> {
             }
             cjin_runner::note_run_end();
             return Err(ListingError::Pending {
-                message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_reason: None, tests: Vec::new(), stop: Some(StopKind::Ended), fault: None, changed: None,
+                message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_reason: None, tests: Vec::new(), stop: Some(StopKind::Ended), faults: vec![], unkept: None,
             });
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
@@ -1186,7 +1194,7 @@ impl Runner for Fakes<'_> {
             })
         }).cloned().collect();
         if first && self.untraced_once.contains(&key) {
-            return Err(ListingError::Pending { message: "listing pending".into(), tracer_reason: Some("listing pending".into()), tests, stop: None, fault: None, changed: None });
+            return Err(ListingError::Pending { message: "listing pending".into(), tracer_reason: Some("listing pending".into()), tests, stop: None, faults: vec![], unkept: None });
         }
         let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
         let folders: Vec<Row> = rows.iter().map(|row| Row::new(cjin_rows::LIST, row.name.rsplit_once('/').map_or(".", |(f, _)| f), "-")).collect();
@@ -1355,7 +1363,7 @@ impl RowSource for States<'_> {
     ) -> ReadRows {
         ReadRows { rows: Vec::new(), untracked: Vec::new(), outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> {
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&RunEvidence>) -> Option<String> {
         None
     }
 }

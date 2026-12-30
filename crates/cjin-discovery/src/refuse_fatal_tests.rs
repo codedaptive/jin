@@ -30,20 +30,20 @@ fn refuse_fatal_rows() {
     for (name, error) in rows {
         let db = Memory::default();
         let (runner, root, inventory) = match name {
-            "build_gone" => ("r", "p", Some(("r:p", "p/a.py", "r:p/t.py::t"))),
-            "per-file root chain" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/x.py::test_x"))),
-            "per-folder root chain" => ("py", "a/sub", Some(("py:a", "a/src.py", "py:a/sub/t.py::test_x"))),
-            "nested root reads only its own" => ("py", "a/sub/x.py", Some(("py:a", "a/src.py", "py:a/sub/x.py::test_x"))),
-            "other file's test named" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/y.py::test_y"))),
+            "build_gone" => ("r", "p", Some(("r:p", "p/a.py", "r:p/t.py::t", "p/t.py"))),
+            "per-file root chain" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/x.py::test_x", "a/x.py"))),
+            "per-folder root chain" => ("py", "a/sub", Some(("py:a", "a/src.py", "py:a/sub/t.py::test_x", "a/sub/t.py"))),
+            "nested root reads only its own" => ("py", "a/sub/x.py", Some(("py:a", "a/src.py", "py:a/sub/x.py::test_x", "a/sub/x.py"))),
+            "other file's test named" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/y.py::test_y", "a/y.py"))),
             _ => ("py", "a", None),
         };
-        if let Some((folder, path, test)) = inventory {
+        if let Some((folder, path, test, file)) = inventory {
             let rows = [Row::new(WT, path, "old")];
-            db.save_inventory_needing(folder, "k", &rows, &[test.into()], &[], None).unwrap();
+            db.save_inventory_needing(folder, "k", &rows, &[test.into()], &[], None, &[(test.into(), file.into())]).unwrap();
             db.save_run(&SavedRun {
-                test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+                test, key: "k", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "pass",
                 output: "", caller: "test", group: None, reason: None,
-            }).unwrap();
+            }, &[]).unwrap();
         }
         let mut refused = Refused::default();
         let config = cjin_cases::RunnerConfig {

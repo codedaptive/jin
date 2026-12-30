@@ -78,28 +78,28 @@ impl Observations for Database {
             .map_err(|e| self.failure("observation_of", e))
     }
 
-    fn save_run(&self, run: &SavedRun) -> Result<String, String> {
+    fn save_run(&self, run: &SavedRun, files: &[FileTime<'_>]) -> Result<String, String> {
         self.refuse_read_only("save_run")?;
-        self.save_runs(std::slice::from_ref(run))?.pop().ok_or_else(|| "missing result id".into())
+        self.save_runs(std::slice::from_ref(run), files)?.pop().ok_or_else(|| "missing result id".into())
     }
 
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
+    fn save_runs(&self, runs: &[SavedRun], files: &[FileTime<'_>]) -> Result<Vec<String>, String> {
         self.refuse_read_only("save_runs")?;
-        self.save_runs_forgetting(runs, "", "", &[], &[], &[])
+        self.save_runs_forgetting(runs, "", "", &[], &[], &[], files)
     }
 
-    fn save_runs_made_with(
-        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
-    ) -> Result<Vec<String>, String> {
+    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
+        files: &[FileTime<'_>]) -> Result<Vec<String>, String> {
         self.refuse_read_only("save_runs_made_with")?;
-        self.save_runs_forgetting(runs, runner, root, tools, &[], &[])
+        self.save_runs_forgetting(runs, runner, root, tools, &[], &[], files)
     }
 
     fn save_runs_replacing(
-        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], replaced: &[(String, Vec<String>)], kept: &[String],
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
+        replaced: &[(String, Vec<String>)], kept: &[String], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
         self.refuse_read_only("save_runs_replacing")?;
-        self.save_runs_forgetting(runs, runner, root, tools, replaced, kept)
+        self.save_runs_forgetting(runs, runner, root, tools, replaced, kept, files)
     }
 
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {

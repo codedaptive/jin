@@ -16,7 +16,7 @@ fn observations_report_readable_times_on_both_stores() {
     for (case, db, connection) in [("memory", &memory as &dyn Store, None), ("database", &database as &dyn Store, Some(&sql))] {
         let mut times = Vec::new();
         for (key, outcome) in [("first", "pass"), ("second", "fail")] {
-            let id = db.save_run(&run(key, outcome, &[])).unwrap();
+            let id = db.save_run(&run(key, outcome, &[]), &[]).unwrap();
             let all = db.observations_of(&["a".into()]).unwrap();
             let observations = read(&all[&("a".into(), key.into())]);
             assert_eq!(observations.len(), 1, "{case}: {key}");
@@ -41,8 +41,8 @@ fn damaged_database_observations_name_each_record() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-        let first = db.save_run(&run("key", "pass", &[])).unwrap();
-        let id = db.save_run(&run("key", "pass", &[])).unwrap();
+        let first = db.save_run(&run("key", "pass", &[]), &[]).unwrap();
+        let id = db.save_run(&run("key", "pass", &[]), &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=1, outcome='bad' WHERE id=?1", [&first]).unwrap(), 1);
         assert_eq!(sql.execute(statement, [&id]).unwrap(), 1, "{case}");
@@ -62,10 +62,10 @@ fn prune_keeps_output_of_pass_with_unreadable_time() {
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let mut older = run("older", "pass", &[]);
     older.output = "older output";
-    let older_id = db.save_run(&older).unwrap();
+    let older_id = db.save_run(&older, &[]).unwrap();
     let mut newer = run("newer", "pass", &[]);
     newer.output = "newer output";
-    let newer_id = db.save_run(&newer).unwrap();
+    let newer_id = db.save_run(&newer, &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE registrations SET time=1 WHERE test='a' AND key='older'", []).unwrap(), 1, "older registration");
     assert_eq!(sql.execute("UPDATE registrations SET time=2 WHERE test='a' AND key='newer'", []).unwrap(), 1, "newer registration");
@@ -79,7 +79,7 @@ fn prune_keeps_output_of_pass_with_unreadable_time() {
 fn counted_treats_unreadable_times_as_tied() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let ids = db.save_runs(&[run("k", "fail", &[]), run("k", "fail", &[])]).unwrap();
+    let ids = db.save_runs(&[run("k", "fail", &[]), run("k", "fail", &[])], &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for id in &ids {
         assert_eq!(sql.execute("UPDATE observations SET time='never' WHERE id=?1", [id]).unwrap(), 1);
@@ -88,7 +88,7 @@ fn counted_treats_unreadable_times_as_tied() {
     let rows: Vec<_> = ids.iter().map(|id| {
         let stored = db.observation_of(id).unwrap().unwrap();
         assert_eq!(stored.time, RecordTime::Unreadable);
-        Observation { id: stored.id, time: stored.time, outcome: "fail".into(), cjin: None, reason: None }
+        Observation { id: stored.id, time: stored.time, outcome: "fail".into(), cjin: None, reason: None, duration_ms: Some(42) }
     }).collect();
     for (case, seen) in [
         ("kept then damaged", vec![&rows[0], &rows[1]]),
@@ -105,10 +105,10 @@ fn forget_test_leaves_older_unreadable_output() {
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let mut older = run("k", "error", &[]);
     older.output = "old";
-    let older_id = db.save_run(&older).unwrap();
+    let older_id = db.save_run(&older, &[]).unwrap();
     let mut newer = run("k", "pass", &[]);
     newer.output = "new";
-    let newer_id = db.save_run(&newer).unwrap();
+    let newer_id = db.save_run(&newer, &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=1 WHERE id=?1", [&older_id]).unwrap(), 1, "older time");
     assert_eq!(sql.execute("UPDATE observations SET time=2 WHERE id=?1", [&newer_id]).unwrap(), 1, "newer time");

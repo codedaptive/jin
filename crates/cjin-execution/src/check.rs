@@ -1,4 +1,4 @@
-use cjin_runner::{Ending, RunError};
+use cjin_runner::{Ending, RunError, Unkept};
 
 pub(super) fn observations(
     id: &str,
@@ -6,7 +6,7 @@ pub(super) fn observations(
     program: &str,
     unseen: &[&str],
     scans: Option<String>,
-    edited: Option<&str>,
+    unkept: Option<Unkept>,
     refusal: Option<String>,
 ) -> (Option<String>, Option<RunError>) {
     let unseen: Vec<_> = unseen.iter().copied().filter(|entry| cjin_tracer::protected_program(entry).is_none()).collect();
@@ -23,12 +23,9 @@ pub(super) fn observations(
         reasons.push(format!("{id}: the trace of {program} could not be read: {error}. Its reads are unknown."));
     }
     let untraced = (!reasons.is_empty()).then(|| reasons.join(" "));
-    let message = match (edited, refusal) {
-        (Some(file), _) => Some(cjin_rows::changed_while(file, cjin_rows::Ran::Test { id, tests_left: ids })),
-        (None, refusal) => refusal,
-    };
+    let message = unkept.as_ref().map(|reason| reason.message(cjin_rows::Ran::Test { id, tests_left: ids })).or(refusal);
     let held = message.map(|message| RunError::from(Ending::Pending {
-        message, fault: None, tracer_fault: false, changed: edited.map(str::to_owned), retry_on_change: None, reads: Vec::new(),
+        message, fault: None, tracer_fault: false, unkept, retry_on_change: None, reads: Vec::new(),
     }));
     (untraced, held)
 }

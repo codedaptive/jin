@@ -119,14 +119,14 @@ fn failed_pytest_listing_is_kept_only_with_reliable_reads() {
                 (Kept(want), Some(ListingError::Failed { message, reads }))
                     if message == *want && reads.iter().any(|row| row.kind == cjin_rows::WT && row.name == "sample/conftest.py") => {}
                 (Fatal(want), Some(ListingError::Fatal(message))) if message == *want => {}
-                (Changed(want), Some(ListingError::Pending { message, changed: Some(_), .. })) if message == *want => {}
+                (Changed(want), Some(ListingError::Pending { message, unkept: Some(cjin_runner::Unkept::Changed(_)), .. })) if message == *want => {}
                 (ListingIncomplete(why), Some(ListingError::Pending {
-                    message, fault: Some(met), stop: None, changed: None, tracer_reason: None, tests,
+                    message, faults, stop: None, unkept: None, tracer_reason: None, tests,
                 })) if {
                     let python = fixture::PYTHON;
                     let cause = format!("{python}: {python} --collect-only sample: {why}");
-                    message == &met.cause && met.cause == cause && tests.is_empty()
-                        && met.fault == cjin_cases::ToolFault::listing_incomplete()
+                    matches!(faults.as_slice(), [met] if message == &met.cause && met.cause == cause && tests.is_empty()
+                        && met.fault == cjin_cases::ToolFault::listing_incomplete())
                 } => {}
                 _ => failures.push(format!("{name}: expected {expected:?}, got {error:?}")),
             }
@@ -161,8 +161,8 @@ fn pytest_listing_without_an_exit_or_a_signal_is_a_tool_fault() {
             let error = Pytest::new(Execution { tracer: &tracer, ..ctx }).list(&ctx.config.runners[0], "sample").err();
             let cause = format!("{python}: {python} --collect-only sample: {why}");
             match &error {
-                Some(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. })
-                    if *message == cause && met.cause == cause && met.fault.reason == reason => {}
+                Some(ListingError::Pending { message, faults, stop: None, unkept: None, tracer_reason: None, .. })
+                    if *message == cause && matches!(faults.as_slice(), [met] if met.cause == cause && met.fault.reason == reason) => {}
                 _ => failures.push(format!("{name}: expected a {reason} fault with {cause:?}, got {error:?}")),
             }
         }

@@ -216,13 +216,15 @@ fn holding_keys_places_lacking_chain_rows() {
                 repo.states.insert(plain.into(), "1".into());
                 repo.base.insert(plain.into(), "1".into());
                 let runner = if label == "unzoned cargo unit folder" { "rs:top" } else if node == "repo" { "py:top" } else { "rs:a" };
-                cjin_store::Inventories::save_inventory_needing(&repo.store, runner, "listed", &[], &[test.into()], &[], None).unwrap();
+                cjin_store::Inventories::save_inventory_needing(&repo.store, runner, "listed", &[],
+                    &[test.into()], &[], None, &[(test.into(), repo.inline[test].clone())]).unwrap();
             }
             if label == "undeclared cargo test folder" {
                 repo.undeclared.push("a/tests/plain_tests.rs".into());
                 repo.states.insert("a/tests/plain_tests.rs".into(), "1".into());
                 repo.base.insert("a/tests/plain_tests.rs".into(), "1".into());
-                cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "listed", &[], &[test.into()], &[], None).unwrap();
+                cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "listed", &[],
+                    &[test.into()], &[], None, &[(test.into(), repo.inline[test].clone())]).unwrap();
             }
             let manifest = if node == "repo" { "top/Cargo.toml" } else { MANIFEST };
             repo.states.insert(manifest.into(), "2".into());
@@ -273,9 +275,9 @@ fn holding_keys_places_lacking_chain_rows() {
             let rows = [Row::new(WT, file, "1")];
             let key = format!("{}seeded-failure", cjin_store::CARGO_EVIDENCE);
             cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-                test, key: &key, rows: &rows, duration_ms: 1, platform: "",
+                test, key: &key, rows: &rows, duration_ms: Some(1), platform: "",
                 outcome: "fail", output: "", caller: "", group: None, reason: None,
-            }]).unwrap();
+            }], &[]).unwrap();
             repo.file_of_error = file_of_error.map(|text| cjin_runner::RunFault::Failed(text.to_owned()));
             let keys = repo.with_world(|world| {
                 let states = world.repo.file_states(world.top).unwrap();
@@ -337,9 +339,9 @@ fn holding_keys_rejects_a_changed_root_manifest_recorded_as_a_read() {
     repo.chains.insert(TEST.into(), Chain::Rows(vec![Row::new(WT, manifest, "2")]));
     let rows = [Row::new(WT, file, "1"), Row::new(WT, manifest, "1")];
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test: TEST, key: &key, rows: &rows, duration_ms: 1, platform: "",
+        test: TEST, key: &key, rows: &rows, duration_ms: Some(1), platform: "",
         outcome: "pass", output: "", caller: "", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     let files = repo.states.iter().filter(|(path, _)| path.starts_with("a/"))
         .map(|(path, state)| (path.clone(), state.clone())).collect();
     let receipt = cjin_store::Receipt::new("zone:a".into(), "zut".into(), "place".into(), files,
@@ -365,9 +367,9 @@ fn unlisted_level_holds_unchanged_plain_failure() {
     repo.chains.insert(TEST.into(), Chain::NoChain);
     let rows = [Row::new(WT, file, "1")];
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test: TEST, key: &key, rows: &rows, duration_ms: 1, platform: "",
+        test: TEST, key: &key, rows: &rows, duration_ms: Some(1), platform: "",
         outcome: "fail", output: "", caller: "", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     repo.with_world(|world| {
         let states = world.repo.file_states(world.top).unwrap();
         let holding = cjin_procedure::holding_keys(world.config, world.top, world.repo, &states,
@@ -401,7 +403,8 @@ fn placeless_holding_and_clearable_keys() {
             } else {
                 repo.inline.insert(test.into(), "top/src/".into());
                 repo.undeclared.push(file.into());
-                cjin_store::Inventories::save_inventory_needing(&repo.store, "py:top", "listed", &[], &[test.into()], &[], None).unwrap();
+                cjin_store::Inventories::save_inventory_needing(&repo.store, "py:top", "listed", &[],
+                    &[test.into()], &[], None, &[(test.into(), repo.inline[test].clone())]).unwrap();
             }
             repo.states.insert(file.into(), "1".into());
             repo.base.insert(file.into(), "1".into());
@@ -409,9 +412,9 @@ fn placeless_holding_and_clearable_keys() {
             repo.chains.insert(test.into(), if chained { Chain::Rows(rows.to_vec()) } else { Chain::NoChain });
             for outcome in outcomes {
                 cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-                    test, key, rows: &rows, duration_ms: 1, platform: "",
+                    test, key, rows: &rows, duration_ms: Some(1), platform: "",
                     outcome, output: "", caller: "", group: None, reason: None,
-                }]).unwrap();
+                }], &[]).unwrap();
             }
             repo.with_world(|world| {
                 let states = world.repo.file_states(world.top).unwrap();
@@ -453,13 +456,14 @@ fn older_chain_without_receipt() {
             repo.listing_rows = true;
             repo.outcomes.insert(TEST.into(), "fail".into());
             repo.chains.insert(TEST.into(), chain);
-            cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "listed", &[], &[TEST.into()], &[], None).unwrap();
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "listed", &[],
+                &[TEST.into()], &[], None, &[(TEST.into(), repo.inline[TEST].clone())]).unwrap();
             let rows = [Row::new(WT, "a/one_tests.rs", "1")];
             let key = format!("{}seeded-failure", cjin_store::CARGO_EVIDENCE);
             cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-                test: TEST, key: &key, rows: &rows, duration_ms: 1, platform: "",
+                test: TEST, key: &key, rows: &rows, duration_ms: Some(1), platform: "",
                 outcome: "fail", output: "", caller: "", group: None, reason: None,
-            }]).unwrap();
+            }], &[]).unwrap();
             let keys = repo.with_world(|world| {
                 assert!(world.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{label}");
                 let states = world.repo.file_states(world.top).unwrap();

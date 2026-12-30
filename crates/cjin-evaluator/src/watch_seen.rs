@@ -17,6 +17,8 @@ impl super::Changes {
                 .map(|(path, _)| path.clone())
                 .collect(),
             lost: self.lost.load(Ordering::SeqCst),
+            late: self.late.load(Ordering::SeqCst),
+            mark_error: self.mark_error.get().cloned(),
         }
     }
 }

@@ -27,7 +27,7 @@ fn saved_output_is_cut_on_character_boundaries_after_classifying_the_whole() {
         both_kinds(|_, db| {
             let store_name = if store.replace(1) == 0 { "memory" } else { "database" };
             let saved = SavedRun { test: "sw:a", output: text, ..run(name, outcome, &[]) };
-            let id = db.save_runs_made_with(&[saved], "swift-run", "", &[("tool".into(), "1".into())]).unwrap().remove(0);
+            let id = db.save_runs_made_with(&[saved], "swift-run", "", &[("tool".into(), "1".into())], &[]).unwrap().remove(0);
             if db.output_for(&id).unwrap().as_deref() != Some(expected.as_str()) {
                 failures.borrow_mut().push((name, store_name, "output"));
             }
@@ -52,7 +52,7 @@ fn saved_output_is_cut_on_character_boundaries_after_classifying_the_whole() {
             ("multibyte", format!("{head}abc{tail}"), format!("{head}\n[jin: 3 characters cut]\n{tail}"), Some(3)),
         ] {
             both(|db| {
-                let id = db.save_run(&SavedRun { output: &input, ..run(name, outcome, &[]) }).unwrap();
+                let id = db.save_run(&SavedRun { output: &input, ..run(name, outcome, &[]) }, &[]).unwrap();
                 let saved = db.output_for(&id).unwrap().unwrap();
                 assert_eq!(saved, expected, "{outcome} {name}");
                 assert_eq!(cut_count(&saved), count, "{outcome} {name}");
@@ -74,7 +74,7 @@ fn cut_error_with_skip_head_remains_a_result() {
             let mut saved = run("control", "error", &[]);
             saved.test = test;
             saved.output = output;
-            db.save_runs_made_with(&[saved], "cargo-run", "", &[("tool".into(), "1".into())]).unwrap();
+            db.save_runs_made_with(&[saved], "cargo-run", "", &[("tool".into(), "1".into())], &[]).unwrap();
             if db.unsettled_among(&[test.into()]).unwrap().contains(test) != unsettled {
                 failures.borrow_mut().push((store_name, test));
             }
@@ -84,7 +84,7 @@ fn cut_error_with_skip_head_remains_a_result() {
             ("sw:real error", "real error", "error"),
         ] {
             db.save_runs_made_with(&[SavedRun { test, output, ..run("key", "error", &[]) }],
-                "swift-run", "", &[("tool".into(), "1".into())]).unwrap();
+                "swift-run", "", &[("tool".into(), "1".into())], &[]).unwrap();
             let seen = db.observations_of(&[test.into()]).unwrap();
             assert_eq!(read(&seen[&(test.into(), "key".into())])[0].outcome, expected, "{store_name} {test}");
         }
@@ -93,7 +93,7 @@ fn cut_error_with_skip_head_remains_a_result() {
             "x".repeat(40_000), "x".repeat(40_000),
         );
         let saved = SavedRun { test: "rs:a", output: &text, ..run("cut error", "error", &[]) };
-        let id = db.save_run(&saved).unwrap();
+        let id = db.save_run(&saved, &[]).unwrap();
         let seen = db.observations_of(&["rs:a".into()]).unwrap();
         if read(&seen[&("rs:a".into(), "cut error".into())])[0].outcome != "error" {
             failures.borrow_mut().push((store_name, "stored outcome"));
@@ -115,7 +115,7 @@ fn cut_error_with_skip_head_remains_a_result() {
 fn database_old_style_skip_survives_prune_whole_memory_has_no_old_rows() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let id = db.save_run(&run("old", "error", &[])).unwrap();
+    let id = db.save_run(&run("old", "error", &[]), &[]).unwrap();
     let text = format!("the runner did not run exactly one test: 1 skipped\n{}", "z".repeat(70_000));
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE outputs SET text=?1 WHERE id=?2", params![text, id]).unwrap(), 1);
@@ -133,7 +133,7 @@ fn prune_keeps_an_already_cut_error_output() {
     let text = format!("{head}{}{tail}", "m".repeat(134495));
     let expected = format!("{head}\n[jin: 134495 characters cut]\n{tail}");
     both(|store| {
-        let id = store.save_run(&SavedRun { output: &text, ..run("key", "error", &[]) }).unwrap();
+        let id = store.save_run(&SavedRun { output: &text, ..run("key", "error", &[]) }, &[]).unwrap();
         store.prune(&prune()).unwrap();
         assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
         assert_eq!(cut_count(&store.output_for(&id).unwrap().unwrap()), Some(134495));
@@ -155,7 +155,7 @@ fn pruning_does_not_reclassify_a_cut_real_error_from_its_head() {
     for all in [false, true] {
         both_kinds(|_, store| {
             let saved = SavedRun { test: "rs:a", output: &text, ..run("key", "error", &[]) };
-            let id = store.save_runs_made_with(&[saved], "cargo-run", "", &[("tool".into(), "1".into())]).unwrap().remove(0);
+            let id = store.save_runs_made_with(&[saved], "cargo-run", "", &[("tool".into(), "1".into())], &[]).unwrap().remove(0);
             let key = ("rs:a".into(), "key".into());
             assert_eq!(read(&store.observations_of(&["rs:a".into()]).unwrap()[&key])[0].outcome, "error");
             assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
@@ -163,7 +163,7 @@ fn pruning_does_not_reclassify_a_cut_real_error_from_its_head() {
             assert_eq!(read(&store.observations_of(&["rs:a".into()]).unwrap()[&key])[0].outcome, "error");
             assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
             let lone = SavedRun { test: "rs:a", output: &head, ..run("head only", "error", &[]) };
-            store.save_runs_made_with(&[lone], "cargo-run", "", &[("tool".into(), "1".into())]).unwrap();
+            store.save_runs_made_with(&[lone], "cargo-run", "", &[("tool".into(), "1".into())], &[]).unwrap();
             let seen = store.observations_of(&["rs:a".into()]).unwrap();
             assert_eq!(read(&seen[&("rs:a".into(), "head only".into())])[0].outcome, SKIPPED);
         });
@@ -180,7 +180,7 @@ fn database_unsettled_among_includes_tests_with_missing_output_rows() {
         ("error", "error", "real error"),
         ("skip", "error", "the test was skipped when run, so it proves nothing"),
     ] {
-        store.save_run(&SavedRun { test, output, ..run("key", outcome, &[]) }).unwrap();
+        store.save_run(&SavedRun { test, output, ..run("key", outcome, &[]) }, &[]).unwrap();
     }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("DELETE FROM outputs", []).unwrap(), 4);

@@ -10,9 +10,12 @@ use cjin_rows::Row;
 use cjin_store::Held;
 
 impl Database {
-    pub(super) fn save_listed(&self, call: &str, source: &str, key: &str, rows: &[Row], listed: &str) -> Result<(), String> {
+    pub(super) fn save_listed(
+        &self, call: &str, source: &str, key: &str, rows: &[Row], listed: &str, test_files: &[(String, String)],
+    ) -> Result<(), String> {
         self.refuse_read_only(call)?;
         self.marked()?;
+        let files = serde_json::to_string(test_files).map_err(|e| self.failure(call, e))?;
         let identity = keys(&["source", "key"]);
         self.publish(call, std::time::Instant::now(), || rows.to_vec(), |inputs| {
             inputs.link("inventory", source, key, rows)?;
@@ -27,6 +30,12 @@ impl Database {
         }, |store, inventory, replaced| {
             store.delete("inventory_rows", &all_eq("inventory_rows", &[("source", source), ("key", key)])).map_err(Db::kit)?;
             store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
+            if test_files.is_empty() {
+                store.delete("inventory_files", &all_eq("inventory_files", &[("source", source), ("key", key)])).map_err(Db::kit)?;
+            } else {
+                let associations = values(&[("source", source), ("key", key), ("files", &files)], &[]);
+                store.upsert("inventory_files", associations, &identity).map_err(Db::kit)?;
+            }
             let mut unread = vec![];
             let swept = crate::pruning::sweep_sets::sweep_sets(store, replaced.clone(), &mut unread);
             self.meet(unread);

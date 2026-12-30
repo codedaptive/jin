@@ -5,6 +5,26 @@ use cjin_rows::{Reason, Row, CLAIM, LIST, STAT, WT};
 use store_memory::Memory;
 
 #[test]
+fn saved_preserves_measured_and_unmeasured_duration() {
+    let case = TestCase {
+        id: "p:pair.py::A".into(), runner: "p".into(),
+        kind: TestKind::Pytest { node: "pair.py::A".into() },
+    };
+    for (duration, file_duration, expected) in [
+        (None, Some(12000), None),
+        (Some(0), None, Some(0)),
+        (Some(1500), None, Some(1500)),
+    ] {
+        let done = Completed { case: &case, why: &[], run: TestRun {
+            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+            leftovers: vec![], duration_ms: duration, file_duration_ms: file_duration,
+            rows: vec![], group: None, untracked: Vec::new(), fault: None,
+        } };
+        assert_eq!(done.saved("host", "key").duration_ms, expected);
+    }
+}
+
+#[test]
 fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads() {
     let [a, b] = ["A", "B"].map(|name| TestCase {
         id: format!("p:pair.py::{name}"), runner: "p".into(),
@@ -40,7 +60,7 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
                 } else { (vec![row], None) };
                 Completed { case, why: &[], run: TestRun {
                     reason: if case == &a { reason.clone() } else { None }, input_gap: 0, outcome: if case == &a || outcome != "skipped" { outcome } else { "pass" }.into(), why: String::new(), output: if case == &a { output } else { "" }.into(),
-                    leftovers: vec![], duration_ms: 1, rows, group,
+                    leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows, group,
                     untracked: Vec::new(), fault: None,
                 } }
             }).collect();
@@ -88,7 +108,7 @@ fn record_stores_a_skip_as_the_newest_record_over_a_pass_on_the_same_code() {
     for outcome in ["pass", "skipped"] {
         let run = TestRun {
             reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
-            leftovers: vec![], duration_ms: 1, rows: vec![Row::new(WT, "pair.py", "hash")],
+            leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "pair.py", "hash")],
             group: None, untracked: Vec::new(), fault: None,
         };
         record(&launch, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
@@ -125,7 +145,7 @@ fn record_reports_skip_text_only_under_the_cases_runner_kind() {
         let runs = vec![Completed { case: &case, why: &[], run: TestRun {
             reason: Some(Reason::Exit(1)), input_gap: 0, outcome: "error".into(), why: String::new(),
             output: "the test was skipped when run, so it proves nothing".into(),
-            leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: Vec::new(), fault: None,
+            leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: Vec::new(), fault: None,
         } }];
         record(&launch, &db, "host", &mut report, runs, &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)),&|_| (".".to_string(), None));
         assert_eq!(report.ran.len(), 1, "{kind}: count");
@@ -147,7 +167,7 @@ fn record_leaves_out_a_skip_that_read_a_left_out_path() {
     let mut omitted = Vec::new();
     let run = TestRun {
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")],
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
         group: None, untracked: Vec::new(), fault: None,
     };
     record(&launch, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
@@ -158,7 +178,7 @@ fn record_leaves_out_a_skip_that_read_a_left_out_path() {
     let mut omitted = Vec::new();
     let run = TestRun {
         reason: Some(Reason::Reported), input_gap: 0, outcome: "skipped".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")],
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
         group: None, untracked: Vec::new(), fault: None,
     };
     record(&launch, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],

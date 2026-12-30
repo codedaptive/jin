@@ -3,7 +3,12 @@
 
 use crate::interpreter::interpreter;
 use cjin_store::{Observations, Recorded, RegistrationIndex};
-use std::{fs, os::unix::fs::PermissionsExt, process::{Command, Output}};
+use std::{fs, io::{Read, Write}, os::unix::fs::PermissionsExt, process::{Command, Output}};
+
+const LATE: [&str; 2] = [
+    "py:z: the system’s reports of changes during Listing z came late (past 5 seconds); not kept, left to run: py:z/test_a.py::test_a. Repeat the same command.",
+    "the system’s reports of changes during py:z/test_a.py::test_a came late (past 5 seconds); not kept, left to run: py:z/test_a.py::test_a. Repeat the same command.",
+];
 
 struct Fixture {
     repo: tempfile::TempDir,
@@ -19,7 +24,7 @@ impl Fixture {
         fs::create_dir_all(top.join("z")).unwrap();
         fs::create_dir(state.path().join("home")).unwrap();
         fs::write(top.join("jin.toml"), format!(
-            "levels = [\"zut\", \"zit\", \"rit\"]\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = {}\nroots = [\"z\"]\n[[zone]]\nname = \"z\"\npaths = [\"z\"]\n", serde_json::to_string(&interpreter()).unwrap()
+            "watch = true\nlevels = [\"zut\", \"zit\", \"rit\"]\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = {}\nroots = [\"z\"]\n[[zone]]\nname = \"z\"\npaths = [\"z\"]\n", serde_json::to_string(&interpreter()).unwrap()
         )).unwrap();
         fs::write(top.join("z/__init__.py"), "").unwrap();
         fs::write(top.join(".gitignore"), ".ccting/\n__pycache__/\n").unwrap();
@@ -77,7 +82,13 @@ fn a_name_added_in_a_tracked_folder_during_a_run_is_not_kept() {
     let out = f.prove();
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(0), "{label}: stdout={stdout}\nstderr={stderr}");
+    let last = stdout.lines().rfind(|line| !line.trim().is_empty()).unwrap_or_default();
+    println!("{label}, unchanged run: exit={:?} last={last} edit made=false", out.status.code());
+    let late = out.status.code() == Some(5) && LATE.contains(&last);
+    assert!(late || out.status.code() == Some(0), "{label}: stdout={stdout}\nstderr={stderr}");
+    if late {
+        assert_eq!(stdout.lines().filter(|line| line.contains("came late")).collect::<Vec<_>>(), [last], "{label}: stdout={stdout}\nstderr={stderr}");
+    }
     let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id.expect("fixture repository has a commit");
     let open = || cjin_store_db::open_store(f.state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let test = "py:z/test_a.py::test_a";
@@ -90,9 +101,11 @@ fn a_name_added_in_a_tracked_folder_during_a_run_is_not_kept() {
     };
     let db = open();
     let before = passes(&db);
-    assert_eq!(before.len(), 1, "{label}: passes={before:?}\nstdout={stdout}\nstderr={stderr}");
-    let rows = db.rows_of(test, &before[0].0).unwrap();
-    assert!(rows.iter().any(|row| row.kind == cjin_rows::LIST && row.name == folder), "{label}: folder listing not traced; rows={rows:?}\nstdout={stdout}\nstderr={stderr}");
+    assert_eq!(before.len(), usize::from(!late), "{label}: passes={before:?}\nstdout={stdout}\nstderr={stderr}");
+    if !late {
+        let rows = db.rows_of(test, &before[0].0).unwrap();
+        assert!(rows.iter().any(|row| row.kind == cjin_rows::LIST && row.name == folder), "{label}: folder listing not traced; rows={rows:?}\nstdout={stdout}\nstderr={stderr}");
+    }
     drop(db);
     let (listed, edited) = (f.state.path().join("listed"), f.state.path().join("edited"));
     for fifo in [&listed, &edited] {
@@ -104,20 +117,35 @@ fn a_name_added_in_a_tracked_folder_during_a_run_is_not_kept() {
     ));
     f.commit();
     let added = dir.join("added.toml");
+    let (from_test, to_test) = (listed.clone(), edited.clone());
     let editor = std::thread::spawn(move || {
-        fs::read(&listed).unwrap();
+        let mut word = [0; 6];
+        fs::File::open(&from_test).unwrap().read_exact(&mut word).unwrap();
+        if word != *b"listed" {
+            return false;
+        }
         fs::write(&added, "x").unwrap();
         fs::remove_file(&added).unwrap();
-        fs::write(&edited, "edited").unwrap();
+        fs::write(&to_test, "edited").unwrap();
+        true
     });
     let out = f.prove();
+    let [mut cancel, _reader] = [&listed, &edited].map(|fifo| fs::OpenOptions::new().read(true).write(true).open(fifo).unwrap());
+    cancel.write_all(b"cancel").unwrap();
+    let edit_made = editor.join().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(out.status.code(), Some(5), "{label}: stdout={stdout}\nstderr={stderr}");
     let last = stdout.lines().rfind(|line| !line.trim().is_empty()).unwrap_or_default();
-    assert!(last.starts_with(&format!("{folder} changed while {test} ran; tests left: {test} (1).")) && last.ends_with("Repeat the same command."),
-        "{label}: stdout={stdout}\nstderr={stderr}");
-    assert_eq!(stdout.lines().filter(|line| line.contains(&format!("{folder} changed while"))).collect::<Vec<_>>(), [last], "{label}: stdout={stdout}\nstderr={stderr}");
+    println!("{label}, changed run: exit={:?} last={last} edit made={edit_made}", out.status.code());
+    assert_eq!(out.status.code(), Some(5), "{label}: stdout={stdout}\nstderr={stderr}");
+    let changed = format!("{folder} changed while");
+    let reason = if last == LATE[usize::from(edit_made)] {
+        "came late"
+    } else {
+        assert!(edit_made && last.starts_with(&format!("{changed} {test} ran; tests left: {test} (1).")) && last.ends_with("Repeat the same command."),
+            "{label}: stdout={stdout}\nstderr={stderr}");
+        changed.as_str()
+    };
+    assert_eq!(stdout.lines().filter(|line| line.contains(reason)).collect::<Vec<_>>(), [last], "{label}: stdout={stdout}\nstderr={stderr}");
     assert_eq!(passes(&open()), before, "{label}: stdout={stdout}\nstderr={stderr}");
-    editor.join().unwrap();
 }

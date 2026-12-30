@@ -89,15 +89,15 @@ fn caller_env_unchanged() {
 #[test]
 fn delete() {
     both(|db| {
-        let result = db.save_run(&run("k", "pass", &[])).unwrap();
+        let result = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
         let receipt = proof(&result);
         let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
         assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
-        db.save_runs(&[run("k", "fail", &[])]).unwrap();
+        db.save_runs(&[run("k", "fail", &[])], &[]).unwrap();
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
         db.forget_test("a", &["k".into()], None).unwrap();
-        db.save_runs(&[run("k", "pass", &[])]).unwrap();
+        db.save_runs(&[run("k", "pass", &[])], &[]).unwrap();
         assert_eq!(db.save_receipt(&receipt), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
     });

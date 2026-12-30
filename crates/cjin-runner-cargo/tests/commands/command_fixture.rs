@@ -50,7 +50,9 @@ pub(super) fn fixture() -> Option<std::path::PathBuf> {
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
         return None;
     };
-    Some(dir.into())
+    let dir = std::path::PathBuf::from(dir);
+    fs::create_dir_all(dir.join("work/.cargo")).unwrap();
+    Some(dir)
 }
 
 pub(super) fn cached(store: &Memory, first: &Traced, second: &Traced, runs: impl FnOnce(&str) -> Vec<Traced>) -> Vec<Traced> {
@@ -86,6 +88,8 @@ pub(super) fn workspace(top: &Path, name: &str, target: &Path) -> (String, Trace
     fs::write(root.join("main.rs"), "source").unwrap();
     fs::write(root.join("lib.rs"), "library source").unwrap();
     fs::write(root.join("examples/demo.rs"), "example").unwrap();
+    fs::write(root.join("check.rs"), "source").unwrap();
+    tracer_fake::settle(top, None);
     for file in [&suite, &bin, &debug.join(format!("libsample{}", std::env::consts::DLL_SUFFIX)), &debug.join("examples/demo"), &debug.join("build/b/abc/out/the-program"),
         &debug.join("deps/stale.data"), &target.join("release/the-program"), &target.join("tmp/scratch")] {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -112,6 +116,7 @@ pub(super) fn run_fixture(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path
 pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, &Path, &Path, &tracer_fake::Fake), reports: impl FnOnce(&Path, &Path, &Memory, &str, [&Traced; 2]) -> Vec<Traced>) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
+    fs::create_dir_all(top.join("sdk/include")).unwrap();
     let first = template(&dir, "a");
     let outside = dir.join("outside");
     fs::create_dir_all(&outside).unwrap();

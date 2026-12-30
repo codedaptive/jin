@@ -6,8 +6,8 @@ use cjin_report::{Ran, Report};
 fn ran((outcome, result_id): (&str, &str)) -> Ran {
     Ran {
         case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
-        outcome: outcome.into(), reason: None, why_error: String::new(), seconds: 0.0, result_id: result_id.into(),
-        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+        outcome: outcome.into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: result_id.into(),
+        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
     }
 }
 

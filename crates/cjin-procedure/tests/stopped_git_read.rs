@@ -24,7 +24,8 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         }
         if earlier == "failing" {
             let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "1"), cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "-")];
-            cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows, &[stand_ins::id("a/test_old.py")], &[], None).unwrap();
+            let (tests, test_files) = stand_ins::py_listing(&["a/test_old.py"]);
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows, &tests, &[], None, &test_files).unwrap();
         }
         let (report, proved) = repo.prove("zut", None, false, false);
         assert_eq!(*repo.listed.lock().unwrap(), listed, "{name}");
@@ -58,11 +59,12 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     let mut repo = Repo::new();
     repo.broken.push("1:py:a".into());
     repo.stopping.push("py:b".into());
-    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[], None).unwrap();
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows,
+        std::slice::from_ref(&test), &[], None, &[(test.clone(), "a/test_old.py".into())]).unwrap();
     cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
-        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", reason: None,
+        test: &test, key: "old", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "pass", reason: None,
         output: "", caller: "prove", group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (report, proved) = repo.prove("zut", None, false, false);

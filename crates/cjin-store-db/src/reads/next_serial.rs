@@ -11,7 +11,7 @@ pub(crate) fn next_serial(store: &dyn RowStore, tables: &[&str], unread: &mut Ve
     for &table in tables {
         last = highest_readable(store, table, unread)?.map_or(last, |serial| last.max(serial));
     }
-    Ok(last + 1)
+    last.checked_add(1).ok_or_else(|| DbError::Backend("no serial remains".into()))
 }
 
 fn highest_readable(store: &dyn RowStore, table: &str, unread: &mut Vec<Unmet>) -> Result<Option<i64>, DbError> {
@@ -36,6 +36,7 @@ fn highest_readable(store: &dyn RowStore, table: &str, unread: &mut Vec<Unmet>) 
 
 fn named_columns(table: &str) -> &'static [&'static str] {
     match table {
+        "file_times" => &["id", "source", "file", "serial"],
         "holds" => &["holder", "name", "what", "id", "serial"],
         "observations" => &["id", "test", "serial"],
         _ => &["id", "serial"],
@@ -43,6 +44,9 @@ fn named_columns(table: &str) -> &'static [&'static str] {
 }
 
 fn unread_serial(store: &dyn RowStore, table: &str, row: &StorageRow, reason: &str) -> Result<Unmet, DbError> {
+    if table == "file_times" {
+        return Ok(crate::support::file_time_row::FileTimeRow::damage(row, MISSING, reason));
+    }
     if table == "holds" {
         return Ok(unread_hold(row, reason));
     }

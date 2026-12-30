@@ -5,7 +5,7 @@ use cjin_store::{DamagedRecord, Observation, RecordTime::{At, Unreadable}, Recor
 #[test]
 fn newer_reads_survive_the_newest_damage() {
     let read = |id: &str, time| Recorded::Read(Observation {
-        time, id: id.into(), outcome: "fail".into(), cjin: None, reason: None,
+        time, id: id.into(), outcome: "fail".into(), cjin: None, reason: None, duration_ms: None,
     });
     let damage = |time| Recorded::Damaged(DamagedRecord {
         time, id: "damaged".into(), reason: "unknown outcome".into(),

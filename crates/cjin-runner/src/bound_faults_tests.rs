@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::{BoundFaults, Ending, ListingError, MetFault, RunError, StopKind::{Bound, Ended}};
+use crate::{BoundFaults, Ending, ListingError, MetFault, RunError, StopKind::{Bound, Ended}, Unkept};
 use std::time::{Duration, Instant};
 
 const BOUND: &str = "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.";
@@ -131,19 +131,24 @@ fn keep_moves_the_fault_out_of_the_ended_process() {
 #[test]
 fn attach_listing_adds_the_keys_fault_to_a_bound_cut_without_one() {
     let met = Instant::now();
-    let pending = |stop, fault, changed: Option<&str>| ListingError::Pending {
-        message: BOUND.into(), tracer_reason: Some("tracer lost input".into()), tests: vec!["t".into()], stop, fault, changed: changed.map(str::to_owned),
+    let pending = |stop, faults, unkept| ListingError::Pending {
+        message: BOUND.into(), tracer_reason: Some("tracer lost input".into()), tests: vec!["t".into()], stop, faults, unkept,
     };
-    let recorded = Some(fault("recorded", met));
-    let own = Some(fault("own", met));
+    let recorded = fault("recorded", met);
+    let own = fault("own", met);
+    let later = fault("later mark", met + Duration::from_secs(1));
+    let changed = Some(Unkept::Changed("src/a.rs".into()));
     for (name, key, error, expected, left) in [
-        ("at the bound, unchanged", "a", pending(Some(Bound), None, None), pending(Some(Bound), recorded.clone(), None), None),
-        ("at the bound, changed", "a", pending(Some(Bound), None, Some("src/a.rs")), pending(Some(Bound), recorded.clone(), Some("src/a.rs")), None),
-        ("at the bound with its own fault", "a", pending(Some(Bound), own.clone(), None), pending(Some(Bound), own, None), recorded.clone()),
-        ("at the bound under another key", "b", pending(Some(Bound), None, None), pending(Some(Bound), None, None), recorded.clone()),
-        ("told to stop", "a", pending(Some(Ended), None, None), pending(Some(Ended), None, None), recorded.clone()),
-        ("not stopped", "a", pending(None, None, None), pending(None, None, None), recorded.clone()),
-        ("fatal", "a", ListingError::Fatal(BOUND.into()), ListingError::Fatal(BOUND.into()), recorded.clone()),
+        ("at the bound, unchanged", "a", pending(Some(Bound), vec![], None), pending(Some(Bound), vec![recorded.clone()], None), None),
+        ("at the bound, changed", "a", pending(Some(Bound), vec![], changed.clone()), pending(Some(Bound), vec![recorded.clone()], changed), None),
+        ("at the bound, late reports", "a", pending(Some(Bound), vec![], Some(Unkept::LateReports)), pending(Some(Bound), vec![recorded.clone()], Some(Unkept::LateReports)), None),
+        ("at the bound with its own fault", "a", pending(Some(Bound), vec![own.clone()], None), pending(Some(Bound), vec![own.clone()], None), Some(recorded.clone())),
+        ("at the bound with two faults", "a", pending(Some(Bound), vec![own.clone(), later.clone()], None),
+            pending(Some(Bound), vec![own, later], None), Some(recorded.clone())),
+        ("at the bound under another key", "b", pending(Some(Bound), vec![], None), pending(Some(Bound), vec![], None), Some(recorded.clone())),
+        ("told to stop", "a", pending(Some(Ended), vec![], None), pending(Some(Ended), vec![], None), Some(recorded.clone())),
+        ("not stopped", "a", pending(None, vec![], None), pending(None, vec![], None), Some(recorded.clone())),
+        ("fatal", "a", ListingError::Fatal(BOUND.into()), ListingError::Fatal(BOUND.into()), Some(recorded)),
     ] {
         let faults = BoundFaults::default();
         faults.record("a", fault("recorded", met));

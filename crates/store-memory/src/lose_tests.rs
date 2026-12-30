@@ -14,9 +14,9 @@ fn lose_marks_existing_inputs_and_save_restores_them() {
         let memory = Memory::default();
         if expected {
             memory.save_runs(&[SavedRun {
-                test: "t", key: "k", rows: &[], duration_ms: 0, platform: "",
+                test: "t", key: "k", rows: &[], duration_ms: Some(0), platform: "",
                 outcome: "pass", reason: None, output: "", caller: "", group: None,
-            }]).unwrap();
+            }], &[]).unwrap();
         }
         assert_eq!(memory.lose(damage), Ok(expected));
         let lost = memory.0.lock().unwrap().lost.clone();
@@ -25,14 +25,14 @@ fn lose_marks_existing_inputs_and_save_restores_them() {
 
     let memory = Memory::default();
     memory.save_runs(&[SavedRun {
-        test: "t", key: "k", rows: &[], duration_ms: 0, platform: "",
+        test: "t", key: "k", rows: &[], duration_ms: Some(0), platform: "",
         outcome: "pass", reason: None, output: "", caller: "", group: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     assert_eq!(memory.lose(Damage::SetGone { test: "t".into(), key: "k".into() }), Ok(true));
     memory.save_runs(&[SavedRun {
-        test: "t", key: "k", rows: &[], duration_ms: 0, platform: "",
+        test: "t", key: "k", rows: &[], duration_ms: Some(0), platform: "",
         outcome: "pass", reason: None, output: "", caller: "", group: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     assert_eq!(memory.0.lock().unwrap().lost, BTreeSet::new());
 }
 
@@ -41,9 +41,9 @@ fn lose_marks_an_id_unreadable_only_for_a_saved_record() {
     for held in [false, true] {
         let memory = Memory::default();
         let saved = memory.save_run(&SavedRun {
-            test: "t", key: "k", rows: &[], duration_ms: 0, platform: "",
+            test: "t", key: "k", rows: &[], duration_ms: Some(0), platform: "",
             outcome: "pass", reason: None, output: "", caller: "", group: None,
-        }).unwrap();
+        }, &[]).unwrap();
         let id = if held { saved.as_str() } else { "missing" };
         assert_eq!(memory.lose(Damage::IdUnreadable { id: id.into() }), Ok(held));
         let history = memory.observations_of(&["t".into()]).unwrap();
@@ -60,9 +60,9 @@ fn lose_marks_an_id_unreadable_only_for_a_saved_record() {
 fn lose_marks_only_a_saved_record_unreadable() {
     let memory = Memory::default();
     let saved = memory.save_run(&SavedRun {
-        test: "t", key: "k", rows: &[], duration_ms: 0, platform: "",
+        test: "t", key: "k", rows: &[], duration_ms: Some(0), platform: "",
         outcome: "fail", reason: Some(Reason::Exit(3)), output: "", caller: "", group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     assert_eq!(memory.observation_of(&saved).unwrap().unwrap().reason, Some(Reason::Exit(3)));
     for (id, expected) in [("missing", false), (saved.as_str(), true)] {
         assert_eq!(memory.lose(Damage::Unreadable { id: id.into(), reason: "bad reason".into() }), Ok(expected));

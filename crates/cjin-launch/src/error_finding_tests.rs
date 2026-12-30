@@ -15,7 +15,7 @@ fn error_finding_names_the_runners_file_of_an_errored_case() {
     ] {
         let run = TestRun {
             reason: None, input_gap: 0, outcome: outcome.into(), why: "did not build".into(), output: String::new(),
-            leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: Vec::new(), fault: None,
+            leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: Vec::new(), fault: None,
         };
         let found = error_finding(&launch, &case, &run).map(|finding| match finding {
             Finding::Event { kind: "error", test, files, message } => (test, files, message),

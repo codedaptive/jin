@@ -28,9 +28,9 @@ fn save_made_with_preserves_order_and_scopes_versions_to_runner_and_root() {
     ] {
         let db = Memory::default();
         let runs = cases.iter().map(|(case, ..)| (case, SavedRun {
-            test: &case.id, key: "key", rows: &[], duration_ms: 1, platform: "host",
+            test: &case.id, key: "key", rows: &[], duration_ms: Some(1), platform: "host",
             outcome: "pass", reason: None, output: "", caller: "cjin", group: None,
-        }));
+        }, None));
         let ids = save_made_with(&db, runs, (&crate::Latch::default(),&cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)),&|case| {
             let (_, root, version) = cases.iter().find(|(c, ..)| c.id == case.id).unwrap();
             ((*root).into(), version.map(|version| vec![("compiler".into(), version.into())]))

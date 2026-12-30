@@ -17,7 +17,7 @@ fn matching_listing_excludes_failures_and_stale_reads() {
             if failed {
                 db.save_failed_inventory("py:a", "key", &rows, "1:collection failed").unwrap();
             } else {
-                db.save_inventory_needing("py:a", "key", &rows, &[], &[], None).unwrap();
+                db.save_inventory_needing("py:a", "key", &rows, &[], &[], None, &[]).unwrap();
             }
             let found = matching_listing(&db, "py:a", &|_| current.into()).unwrap();
             assert_eq!(found.as_ref().map(|inventory| inventory.key.as_str()), expected);
@@ -33,7 +33,7 @@ fn matching_listing_excludes_failures_and_stale_reads() {
         let result = std::panic::catch_unwind(|| {
             let db = Memory::default();
             db.save_failed_inventory("py:a", failed_key, &[Row::new(WT, "a/x.py", "1")], "1:collection failed").unwrap();
-            db.save_inventory_needing("py:a", ok_key, &[Row::new(WT, "a/x.py", "1"), Row::new(WT, "a/y.py", "1")], &[], &[], None).unwrap();
+            db.save_inventory_needing("py:a", ok_key, &[Row::new(WT, "a/x.py", "1"), Row::new(WT, "a/y.py", "1")], &[], &[], None, &[]).unwrap();
             let found = crate::matching_inventory(&db, "py:a", &|_| "1".into()).unwrap().unwrap();
             assert_eq!(found.failure.as_deref(), Some("1:collection failed"));
             assert!(matching_listing(&db, "py:a", &|_| "1".into()).unwrap().is_none());

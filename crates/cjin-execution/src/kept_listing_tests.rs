@@ -1,6 +1,6 @@
 use crate::Execution;
 use cjin_rows::{ReadRows, Row, RowSource, ENV, LIST, WT};
-use cjin_runner::{Discovery, ListingError};
+use cjin_runner::{Discovery, ListingError, Unkept};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -10,6 +10,7 @@ use tracer_fake::Fake;
 struct Source {
     changed: Option<String>,
     seen: Mutex<Vec<Vec<Row>>>,
+    evidence: Mutex<Vec<Option<cjin_rows::RunEvidence>>>,
     top: PathBuf,
 }
 
@@ -22,7 +23,8 @@ impl RowSource for Source {
     fn current(&self, row: &Row) -> String { row.hash.clone() }
     fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
-    fn changed_since(&self, rows: &[Row], _: SystemTime) -> Option<String> {
+    fn changed_since(&self, rows: &[Row], _: SystemTime, evidence: Option<&cjin_rows::RunEvidence>) -> Option<String> {
+        self.evidence.lock().unwrap().push(evidence.cloned());
         self.seen.lock().unwrap().push(rows.to_vec());
         self.changed.clone()
     }
@@ -35,26 +37,53 @@ fn check(label: &str, changed: Option<&str>, events: Option<&str>, lost: bool, h
     let ignored = vec!["r:ignored".to_string()];
     let roles = cjin_cases::FileRoles([("src/a.rs".to_string(), cjin_cases::FileRole::ProductWithTests)].into());
     let discovery = Discovery { rows: rows.clone(), tests: tests.clone(), ignored: ignored.clone(), uncollected: vec![], roles: roles.clone() };
-    let source = Source { changed: changed.map(str::to_owned), seen: Mutex::new(Vec::new()), top: top.to_path_buf() };
+    let source = Source { changed: changed.map(str::to_owned), seen: Mutex::new(Vec::new()),
+        evidence: Mutex::new(Vec::new()), top: top.to_path_buf() };
+    let evidence = cjin_rows::RunEvidence {
+        created: [PathBuf::from("/repo/created")].into(),
+        removed: [PathBuf::from("/repo/removed")].into(),
+        renamed: [(PathBuf::from("/repo/to"), PathBuf::from("/repo/from"))].into(),
+        unresolved: [PathBuf::from("/repo/from")].into(),
+    };
+    let supplied = (label == "with evidence").then_some(&evidence);
     let tracer = Fake::new([]);
+    const MARK_ERROR: &str = "cannot write or remove a mark in /tmp/jin-mark-list: read-only file system";
     let event_fn = |_| cjin_rows::WatchedChanges {
         written: events.into_iter().map(str::to_owned).collect(),
         named: if label == "named child" { events.into_iter().map(str::to_owned).collect() } else { Default::default() },
-        lost,
+        lost, late: matches!(label, "late reports" | "late reports with changed row"),
+        mark_error: (label == "mark error").then(|| MARK_ERROR.into()),
     };
     let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
         state: Path::new("/state"), tracer: &tracer, tools: None,
         events: if has_events { Some(&event_fn) } else { None },
         permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
-    match (ctx.kept_listing(started, "sample", discovery), expected) {
+    match (ctx.kept_listing(started, "sample", discovery, supplied), expected) {
+        (Err(ListingError::Pending { message, tracer_reason: None, unkept: Some(Unkept::LateReports),
+            tests: found, stop: None, faults }), None) if label == "late reports" && faults.is_empty() => {
+            assert_eq!(found, tests, "{label}");
+            assert!(message.contains("during Listing sample came late"), "{message}");
+            assert!(message.ends_with("left to run: r:sample::test."), "{message}");
+            return;
+        }
+        (Err(ListingError::Pending { message, tracer_reason: None, unkept: None, tests: found, stop: None, faults }), None)
+            if label == "mark error" => {
+            let [met] = faults.as_slice() else { panic!("{label}: {faults:?}") };
+            assert_eq!(message, MARK_ERROR, "{label}");
+            assert_eq!(found, tests, "{label}");
+            assert_eq!(met.fault.reason, cjin_cases::NO_TEMP_FOLDER, "{label}");
+            assert_eq!(met.cause, MARK_ERROR, "{label}");
+            return;
+        }
+        (Ok(_), None) if matches!(label, "late reports" | "mark error") => panic!("{label}: listing kept"),
         (Ok(found), None) => {
             assert_eq!(found.rows, rows, "{label}");
             assert_eq!(found.tests, tests, "{label}");
             assert_eq!(found.ignored, ignored, "{label}");
             assert_eq!(found.roles, roles, "{label}");
         }
-        (Err(ListingError::Pending { message, tracer_reason: None, changed: Some(changed), tests: found, stop: None, fault: None }), Some(file)) => {
-            assert_eq!(changed, file, "{label}");
+        (Err(ListingError::Pending { message, tracer_reason: None, unkept, tests: found, stop: None, faults }), Some(file)) if faults.is_empty() => {
+            assert_eq!(unkept, Some(Unkept::Changed(file.into())), "{label}");
             assert_eq!(message, format!("{file} changed while Listing sample ran; tests left: r:sample::test (1)."), "{label}");
             assert_eq!(found, tests, "{label}");
         }
@@ -63,6 +92,7 @@ fn check(label: &str, changed: Option<&str>, events: Option<&str>, lost: bool, h
     }
     if !lost && events.is_none() {
         assert_eq!(*source.seen.lock().unwrap(), vec![rows], "{label}");
+        assert_eq!(*source.evidence.lock().unwrap(), vec![supplied.cloned()], "{label}");
     }
 }
 
@@ -71,7 +101,12 @@ fn kept_listing_judges_the_returned_rows() {
     let mut failed = Vec::new();
     for (label, changed, lost, has_events, expected) in [
         ("changed", Some("src/a.rs"), false, true, Some("src/a.rs")),
+        ("file named LateReports", Some("LateReports"), false, true, Some("LateReports")),
         ("unchanged", None, false, true, None),
+        ("with evidence", None, false, true, None),
+        ("late reports", None, false, true, None),
+        ("late reports with changed row", Some("src/a.rs"), false, true, Some("src/a.rs")),
+        ("mark error", None, false, true, None),
         ("lost", None, true, true, Some("the worktree (a file event was lost)")),
         ("no events unchanged", None, false, false, None),
         ("no events changed", Some("src/a.rs"), false, false, Some("src/a.rs")),

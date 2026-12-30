@@ -7,6 +7,7 @@ pub fn read_record(
     outcome: Option<&str>,
     build: impl FnOnce() -> Result<Option<String>, String>,
     reason: impl FnOnce() -> Result<Option<cjin_rows::Reason>, String>,
+    duration: impl FnOnce() -> Result<Option<i64>, String>,
     output: impl FnOnce() -> Result<(), String>,
 ) -> Result<Observation, String> {
     if forgotten != Some(0) {
@@ -20,8 +21,9 @@ pub fn read_record(
     }
     let cjin = build()?;
     let reason = reason()?;
+    let duration_ms = duration()?;
     output()?;
-    Ok(Observation { time: RecordTime::At(time), id: id.into(), outcome: outcome.into(), cjin, reason })
+    Ok(Observation { time: RecordTime::At(time), id: id.into(), outcome: outcome.into(), cjin, reason, duration_ms })
 }
 
 #[cfg(test)]

@@ -24,7 +24,7 @@ fn pruning_does_not_use_an_unreadable_legacy_row_kind() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     for key in ["old", "middle", "new"] {
-        store.save_run(&run(key, "pass", &[])).unwrap();
+        store.save_run(&run(key, "pass", &[]), &[]).unwrap();
     }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for (key, time) in [("old", 1), ("middle", 2), ("new", 3)] {
@@ -45,7 +45,7 @@ fn pruning_skips_an_unreadable_legacy_group_parent() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let members = [Row::new(WT, "member", "v")];
-    store.save_run(&SavedRun { group: Some(("dead", "h", &members)), ..run("k", "pass", &[]) }).unwrap();
+    store.save_run(&SavedRun { group: Some(("dead", "h", &members)), ..run("k", "pass", &[]) }, &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute("INSERT INTO groups VALUES (X'ff','parent-hash','group','dead','h')", []).unwrap();
     store.prune(&prune()).unwrap();
@@ -61,14 +61,14 @@ macro_rules! startup_group_with_unreadable_holder {
             let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
             let rows = [Row::new(GROUP, "cargo:startup", "h")];
             let members = [Row::new(WT, "member", "v")];
-            store.save_run(&SavedRun { group: Some(("cargo:startup", "h", &members)), ..run("k", "pass", &rows) }).unwrap();
+            store.save_run(&SavedRun { group: Some(("cargo:startup", "h", &members)), ..run("k", "pass", &rows) }, &[]).unwrap();
             if $kept {
-                store.save_run(&SavedRun { test: "b", ..run("kept", "pass", &rows) }).unwrap();
+                store.save_run(&SavedRun { test: "b", ..run("kept", "pass", &rows) }, &[]).unwrap();
             }
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             let digest = plant_set(&sql, 1_000_000, Row::new(GROUP, "cargo:startup", "h"));
             sql.execute("INSERT INTO input_links VALUES ('group',X'ff','parent-hash',?1)", [&digest]).unwrap();
-            store.save_run(&run("k", "pass", &[Row::new(WT, "new", "v")])).unwrap();
+            store.save_run(&run("k", "pass", &[Row::new(WT, "new", "v")]), &[]).unwrap();
             assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='cargo:startup' AND key='h'", [], |r| r.get(0)).unwrap(), i64::from($kept));
             if $kept {
                 assert!(store.unread_calls().is_empty());
@@ -94,7 +94,7 @@ fn pruning_names_an_unreadable_test_link_digest() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     for key in ["old", "middle", "new"] {
-        store.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
+        store.save_run(&run(key, "pass", &[Row::new(WT, key, key)]), &[]).unwrap();
     }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for (key, time) in [("old", 1), ("middle", 2), ("new", 3)] {
@@ -113,11 +113,11 @@ fn pruning_names_an_unreadable_test_link_digest() {
 fn sweeping_does_not_use_an_unreadable_group_link_digest() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    store.save_run(&run("k", "pass", &[Row::new(GROUP, "runner:startup", "h")])).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(GROUP, "runner:startup", "h")]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("INSERT INTO input_sets VALUES ('','[]');
         INSERT INTO input_links VALUES ('group','runner:startup','h',CAST('raw-leak-marker' AS BLOB));").unwrap();
-    store.save_run(&run("k", "pass", &[Row::new(WT, "new", "v")])).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(WT, "new", "v")]), &[]).unwrap();
     assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets WHERE digest=''", [], |r| r.get(0)).unwrap(), 1);
     assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='runner:startup' AND key='h'", [], |r| r.get(0)).unwrap(), 0);
     assert_unread_input(&store, "the startup inputs of runner");
@@ -160,7 +160,7 @@ fn pruning_keeps_a_group_when_its_liveness_membership_is_unreadable() {
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let members = [Row::new(WT, "member", "v")];
     let rows = [Row::new(GROUP, "a", "h")];
-    store.save_run(&SavedRun { group: Some(("a", "h", &members)), ..run("kept", "pass", &rows) }).unwrap();
+    store.save_run(&SavedRun { group: Some(("a", "h", &members)), ..run("kept", "pass", &rows) }, &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     plant_set(&sql, 1_000_000, Row::new(GROUP, "a", "h"));
     assert_eq!(sql.execute("UPDATE input_members SET digest=X'ff' WHERE digest=(SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='kept') AND position=(SELECT position FROM input_rows WHERE kind='group' AND name='a' AND hash='h')", []).unwrap(), 1);
@@ -173,9 +173,9 @@ fn pruning_keeps_a_group_when_its_liveness_membership_is_unreadable() {
 fn pruning_does_not_rank_an_unreadable_registration_key() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let old = store.save_run(&run("old", "pass", &[])).unwrap();
+    let old = store.save_run(&run("old", "pass", &[]), &[]).unwrap();
     for key in ["new", "damaged"] {
-        store.save_run(&run(key, "pass", &[])).unwrap();
+        store.save_run(&run(key, "pass", &[]), &[]).unwrap();
     }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for (key, time) in [("old", 1), ("new", 2), ("damaged", 3)] {
@@ -194,8 +194,8 @@ fn pruning_judges_an_unreadable_version_root_as_an_unreadable_result() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let tools = [("compiler".into(), "1".into())];
-    let damaged = store.save_runs_made_with(&[run("older", "pass", &[])], "cargo", "root", &tools).unwrap().remove(0);
-    let newer = store.save_run(&run("newer", "pass", &[])).unwrap();
+    let damaged = store.save_runs_made_with(&[run("older", "pass", &[])], "cargo", "root", &tools, &[]).unwrap().remove(0);
+    let newer = store.save_run(&run("newer", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for (key, time) in [("older", 1), ("newer", 2)] {
         for table in ["registrations", "observations"] {
@@ -224,8 +224,8 @@ fn pruning_judges_an_observation_with_text_versions_as_an_unreadable_result() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let tools = [("compiler".into(), "1".into())];
-    let damaged = store.save_runs_made_with(&[run("same", "pass", &[])], "cargo", "root", &tools).unwrap().remove(0);
-    let newer = store.save_run(&run("same", "pass", &[])).unwrap();
+    let damaged = store.save_runs_made_with(&[run("same", "pass", &[])], "cargo", "root", &tools, &[]).unwrap().remove(0);
+    let newer = store.save_run(&run("same", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for (id, time) in [(&damaged, 1), (&newer, 2)] {
         assert_eq!(sql.execute("UPDATE observations SET time=?1 WHERE id=?2", rusqlite::params![time, id]).unwrap(), 1);
@@ -245,8 +245,8 @@ fn pruning_judges_an_observation_with_text_versions_as_an_unreadable_result() {
 fn pruning_names_each_reason_of_a_kept_unreadable_result_once_across_calls() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let older = store.save_run(&run("same", "pass", &[])).unwrap();
-    let damaged = store.save_run(&run("same", "pass", &[])).unwrap();
+    let older = store.save_run(&run("same", "pass", &[]), &[]).unwrap();
+    let damaged = store.save_run(&run("same", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=1 WHERE id=?1", [&older]).unwrap(), 1);
     assert_eq!(sql.execute("UPDATE observations SET time='broken', versions='broken' WHERE id=?1", [&damaged]).unwrap(), 1);
@@ -271,7 +271,7 @@ fn pruning_names_each_reason_of_a_kept_unreadable_result_once_across_calls() {
 fn pruning_removes_dead_group_link_sharing_a_kept_result_set() {
     let check = |store: &dyn Store| {
         let rows = [Row::new(WT, "member", "v")];
-        store.save_run(&SavedRun { group: Some(("dead", "h", &rows)), ..run("k", "pass", &rows) }).unwrap();
+        store.save_run(&SavedRun { group: Some(("dead", "h", &rows)), ..run("k", "pass", &rows) }, &[]).unwrap();
         store.prune(&prune()).unwrap();
         assert!(store.groups_of(&[("dead".into(), "h".into())]).unwrap().is_empty());
         assert_eq!(store.rows_of("a", "k").unwrap(), rows);
@@ -294,7 +294,7 @@ fn built_from_ignores_legacy_rows_shadowed_by_group_link_database_only_as_memory
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let rows = [Row::new(GROUP, "g", "v")];
     let members = [Row::new(WT, "member", "m")];
-    store.save_run(&SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) }).unwrap();
+    store.save_run(&SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) }, &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute("INSERT INTO groups VALUES ('g','v','wt','legacy','l')", []).unwrap();
     assert!(store.built_from(WT, "legacy", None).unwrap().is_empty());
@@ -305,7 +305,7 @@ fn built_from_ignores_legacy_rows_shadowed_by_group_link_database_only_as_memory
 fn pruning_sweeps_unreferenced_input_rows_and_row_hashes() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("INSERT INTO input_rows VALUES (999999,'wt','orphan','h');
         INSERT INTO row_hashes VALUES ('wt','orphan','h');
@@ -324,7 +324,7 @@ fn pruning_sweeps_unreferenced_input_rows_and_row_hashes() {
 fn pruning_resumes_sweeping_more_than_one_chunk_of_input_rows() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for id in 1_000_000..1_000_450 {
         sql.execute("INSERT INTO input_rows VALUES (?1,'wt','orphan','h')", [id]).unwrap();
@@ -349,7 +349,7 @@ fn pruning_resumes_sweeping_more_than_one_chunk_of_input_rows() {
 fn pruning_empties_legacy_blocks_without_reimporting_them() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute("INSERT INTO input_blocks VALUES (0, ?1)", ["[[\"wt\",\"orphan\",\"h\"]]"]).unwrap();
     store.prune(&prune()).unwrap();
@@ -364,8 +364,8 @@ fn pruning_empties_legacy_blocks_without_reimporting_them() {
 fn pruning_sweeps_only_unreached_legacy_groups() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    store.save_run(&run("k", "pass", &[Row::new(GROUP, "input", "h")])).unwrap();
-    store.save_inventory_needing("py", "listing", &[Row::new(WT, "inventory", "v")], &[], &[], None).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(GROUP, "input", "h")]), &[]).unwrap();
+    store.save_inventory_needing("py", "listing", &[Row::new(WT, "inventory", "v")], &[], &[], None, &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for name in ["input", "path", "registration", "inventory", "parent", "child", "orphan"] {
         sql.execute("INSERT INTO groups VALUES (?1,'h','wt','member','v')", [name]).unwrap();
@@ -396,7 +396,7 @@ fn every_prune_drops_legacy_rows_of_a_linked_group_and_reads_its_members_through
         let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
         let members = [Row::new(WT, "member", "m")];
         let rows = [Row::new(WT, "module", "one"), Row::new(GROUP, "g", "v")];
-        store.save_run(&SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) }).unwrap();
+        store.save_run(&SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) }, &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         let count = |query: &str| sql.query_row::<i64, _, _>(query, [], |r| r.get(0)).unwrap();
         assert_eq!(count("SELECT count(*) FROM input_links WHERE scope='group' AND owner='g' AND key='v'"), 1, "{entry}");
@@ -411,7 +411,7 @@ fn every_prune_drops_legacy_rows_of_a_linked_group_and_reads_its_members_through
 #[test]
 fn pruning_removes_programs_only_for_tests_without_registrations() {
     both(|store| {
-        store.save_run(&run("k", "pass", &[])).unwrap();
+        store.save_run(&run("k", "pass", &[]), &[]).unwrap();
         store.learn_program("a", "kept").unwrap();
         store.learn_program("orphan", "removed").unwrap();
         store.prune(&prune()).unwrap();
@@ -539,9 +539,9 @@ fn pruning_removes_unlinked_input_sets_and_their_groups() {
         let rows = [Row::new(GROUP, "discarded", "h")];
         let members = [Row::new(WT, "member", "v")];
         store.save_runs_made_with(&[SavedRun { group: Some(("discarded", "h", &members)),
-            ..run("old", "pass", &rows) }], "cargo", "crates/a", &old).unwrap();
+            ..run("old", "pass", &rows) }], "cargo", "crates/a", &old, &[]).unwrap();
         for key in ["new1", "new2", "new3", "new4"] {
-            store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &current).unwrap();
+            store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &current, &[]).unwrap();
         }
         assert_eq!(store.groups_of(&[("discarded".into(), "h".into())]).unwrap()[&("discarded".into(), "h".into())], members);
         store.prune(&cjin_store::Prune { versions: vec![(("cargo".into(), "crates/a".into()), current.to_vec())], ..prune() }).unwrap();
@@ -551,7 +551,7 @@ fn pruning_removes_unlinked_input_sets_and_their_groups() {
 
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     plant_set(&sql, 1_000_000, Row::new(WT, "orphan", "h"));
     plant_set(&sql, 1_000_001, Row::new(GROUP, "orphan-group", "h"));
@@ -575,8 +575,8 @@ fn pruning_keeps_input_sets_named_by_results_listings_and_groups() {
     let check = |store: &dyn Store, sql: Option<&Connection>| {
         let rows = [Row::new(WT, "result", "r"), Row::new(GROUP, "g", "h")];
         let members = [Row::new(WT, "member", "m")];
-        store.save_run(&SavedRun { group: Some(("g", "h", &members)), ..run("k", "pass", &rows) }).unwrap();
-        store.save_inventory_needing("py", "listing", &[Row::new(WT, "inventory", "i")], &["test".into()], &[], None).unwrap();
+        store.save_run(&SavedRun { group: Some(("g", "h", &members)), ..run("k", "pass", &rows) }, &[]).unwrap();
+        store.save_inventory_needing("py", "listing", &[Row::new(WT, "inventory", "i")], &["test".into()], &[], None, &[("test".into(), "tests/test.py".into())]).unwrap();
         if let Some(sql) = sql {
             let position: i64 = sql.query_row("SELECT position FROM input_rows WHERE kind='group' AND name='g' AND hash='h'", [], |r| r.get(0)).unwrap();
             let members = serde_json::to_string(&vec![usize::try_from(position).unwrap()]).unwrap();
@@ -627,7 +627,7 @@ fn pruning_keeps_groups_only_where_a_reader_reaches_a_legacy_row() {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-            store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+            store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")]), &[]).unwrap();
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             let group = plant_set(&sql, 1_000_000, Row::new(WT, "member", "h"));
             sql.execute("INSERT INTO input_links VALUES ('group','legacy','h',?1)", [&group]).unwrap();
@@ -674,17 +674,17 @@ fn pruning_keeps_only_groups_reached_from_kept_results() {
                 };
                 for (name, members) in &groups {
                     store.save_run(&SavedRun { test: "seed", group: Some((name, "h", members)),
-                        ..run(name, "pass", &[]) }).unwrap();
+                        ..run(name, "pass", &[]) }, &[]).unwrap();
                 }
                 let old = [("compiler".into(), "1".into())];
                 let current = [("compiler".into(), "2".into())];
-                store.save_runs_made_with(&[run("root", "pass", &roots)], "cargo", "crates/a", &old).unwrap();
+                store.save_runs_made_with(&[run("root", "pass", &roots)], "cargo", "crates/a", &old, &[]).unwrap();
                 if case == "same prune chain" {
-                    store.save_runs_made_with(&[run("z-child", "pass", std::slice::from_ref(&c))], "cargo", "crates/a", &old).unwrap();
+                    store.save_runs_made_with(&[run("z-child", "pass", std::slice::from_ref(&c))], "cargo", "crates/a", &old, &[]).unwrap();
                 }
                 if discard {
                     for key in ["new1", "new2", "new3", "new4"] {
-                        store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &current).unwrap();
+                        store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &current, &[]).unwrap();
                     }
                 }
                 let versions = if discard { current.to_vec() } else { old.to_vec() };
@@ -712,9 +712,9 @@ fn pruning_drops_legacy_groups_without_a_readable_reference() {
             if case == "same prune legacy chain" {
                 let old = [("compiler".into(), "1".into())];
                 let current = [("compiler".into(), "2".into())];
-                store.save_runs_made_with(&[run("old", "pass", &[Row::new(GROUP, "z-parent", "h")])], "cargo", "crates/a", &old).unwrap();
+                store.save_runs_made_with(&[run("old", "pass", &[Row::new(GROUP, "z-parent", "h")])], "cargo", "crates/a", &old, &[]).unwrap();
                 for key in ["new1", "new2", "new3", "new4"] {
-                    store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &current).unwrap();
+                    store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &current, &[]).unwrap();
                 }
                 let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
                 sql.execute_batch("INSERT INTO groups VALUES ('z-parent','h','group','a-child','h');
@@ -726,9 +726,9 @@ fn pruning_drops_legacy_groups_without_a_readable_reference() {
                 }
                 return;
             }
-            store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+            store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")]), &[]).unwrap();
             if case == "missing inventory set" {
-                store.save_inventory_needing("py", "listing", &[Row::new(WT, "listed", "h")], &[], &[], None).unwrap();
+                store.save_inventory_needing("py", "listing", &[Row::new(WT, "listed", "h")], &[], &[], None, &[]).unwrap();
             }
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             sql.execute("INSERT INTO groups VALUES ('legacy','h','wt','member','v')", []).unwrap();
@@ -758,7 +758,7 @@ fn relisting_replaces_earlier_format_inventory_rows() {
     sql.execute_batch("INSERT INTO inventory VALUES ('py','listing','[[\"old\"],[]]',1);
         INSERT INTO inventory_rows VALUES ('py','listing','wt','old','h');").unwrap();
     let rows = [Row::new(WT, "new", "v")];
-    store.save_inventory_needing("py", "listing", &rows, &["new-test".into()], &[], None).unwrap();
+    store.save_inventory_needing("py", "listing", &rows, &["new-test".into()], &[], None, &[("new-test".into(), "tests/new-test.py".into())]).unwrap();
     let listings = store.inventories_of("py").unwrap();
     assert_eq!(listings.len(), 1);
     assert_eq!(listings[0].key, "listing");
@@ -771,7 +771,7 @@ fn relisting_replaces_earlier_format_inventory_rows() {
 fn pruning_resumes_orphan_sets_and_group_cascades_after_deadline() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for position in 1_000_000..1_000_450 {
         plant_set(&sql, position, Row::new(WT, "orphan", "h"));

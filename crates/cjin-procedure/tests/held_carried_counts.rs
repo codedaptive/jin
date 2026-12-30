@@ -39,9 +39,9 @@ fn carried_receipt_tests_count_as_answered() {
                 let observation = repo.store.observation_of(previous_result).unwrap().unwrap();
                 let rows = repo.store.rows_of(&test, &observation.key).unwrap();
                 let saved = repo.store.save_run(&SavedRun {
-                    test: &test, key: &observation.key, rows: &rows, duration_ms: 1, platform: "test",
+                    test: &test, key: &observation.key, rows: &rows, duration_ms: Some(1), platform: "test",
                     outcome: "pass", output: "newer pass", caller: "prove", reason: None, group: None,
-                }).unwrap();
+                }, &[]).unwrap();
                 assert_ne!(&saved, previous_result, "{name}");
                 Some(saved)
             } else {

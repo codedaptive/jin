@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_evaluator::Evaluator;
-use cjin_rows::{Row, RowSource, OUT};
+use cjin_rows::{Row, RowSource, RunEvidence, OUT};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
@@ -47,6 +47,9 @@ fn a_name_added_at_any_depth_under_a_declared_folder_is_a_change() {
             settle(path);
         }
         let started = SystemTime::now();
+        let rows = folder_rows(&evaluator, &file, &name);
+        assert_eq!(rows.len(), 1, "{label}: folder row");
+        assert!(rows[0].hash.starts_with("names:"), "{label}: {:?}", rows[0]);
         match action {
             "add_folder" => std::fs::create_dir(ext.join("a/c")).unwrap(),
             "remove_file" => std::fs::remove_file(&file).unwrap(),
@@ -57,12 +60,28 @@ fn a_name_added_at_any_depth_under_a_declared_folder_is_a_change() {
                 std::fs::write(path, "cache").unwrap();
             }
         }
-        let rows = folder_rows(&evaluator, &file, &name);
-        assert_eq!(rows.len(), 1, "{label}: folder row");
-        assert!(rows[0].hash.starts_with("names:"), "{label}: {:?}", rows[0]);
         let expected = if changed { Some(name) } else { None };
-        assert_eq!(evaluator.changed_since(&rows, started), expected, "{label}");
+        assert_eq!(evaluator.changed_since(&rows, started, None), expected, "{label}");
     }
+}
+
+#[test]
+fn a_declared_folder_with_identical_names_and_empty_evidence_holds() {
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let ext = outside.path().canonicalize().unwrap();
+    let name = ext.to_string_lossy().into_owned();
+    let file = ext.join("f.bin");
+    std::fs::write(&file, "data").unwrap();
+    let evaluator = Evaluator::new(&top).with_outside(&[name.clone()], None);
+    let rows = folder_rows(&evaluator, &file, &name);
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].hash.starts_with("names:"));
+    let transient = ext.join("transient");
+    std::fs::write(&transient, "data").unwrap();
+    std::fs::remove_file(transient).unwrap();
+    assert_eq!(evaluator.changed_since(&rows, SystemTime::UNIX_EPOCH, Some(&RunEvidence::default())), None);
 }
 
 #[cfg(unix)]
@@ -89,15 +108,15 @@ fn a_link_under_a_declared_folder_is_kept_with_its_target() {
         settle(&ext);
         settle(&ext.join("sub"));
         let started = SystemTime::now();
+        let rows = folder_rows(&evaluator, &ext.join("t1"), &name);
+        assert_eq!(rows.len(), 1, "{label}: folder row");
+        assert!(rows[0].hash.starts_with("names:"), "{label}: {:?}", rows[0]);
         if !loop_link {
             std::fs::remove_file(&link).unwrap();
             symlink(ext.join("t2"), &link).unwrap();
         }
-        let rows = folder_rows(&evaluator, &ext.join("t1"), &name);
-        assert_eq!(rows.len(), 1, "{label}: folder row");
-        assert!(rows[0].hash.starts_with("names:"), "{label}: {:?}", rows[0]);
         let expected = if loop_link { None } else { Some(name) };
-        assert_eq!(evaluator.changed_since(&rows, started), expected, "{label}");
+        assert_eq!(evaluator.changed_since(&rows, started, None), expected, "{label}");
     }
 }
 
@@ -197,7 +216,10 @@ fn declared_link_with_two_parent_spellings_is_unchanged() {
     let row_private = evaluator.now(OUT, &private_spelling);
     assert!(row_tmp.hash.starts_with("names:"), "{:?}", row_tmp);
     assert!(row_private.hash.starts_with("names:"), "{:?}", row_private);
-    assert_eq!(evaluator.changed_since(&[row_tmp, row_private], std::time::SystemTime::now()), None);
+    settle(&real);
+    settle(&real.join("f"));
+    let started = SystemTime::now();
+    assert_eq!(evaluator.changed_since(&[row_tmp, row_private], started, None), None);
 }
 
 #[cfg(unix)]

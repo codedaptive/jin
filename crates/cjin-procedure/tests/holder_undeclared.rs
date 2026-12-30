@@ -205,12 +205,13 @@ fn a_folder_test_whose_holder_declares_no_level_is_not_spared_with_its_folder() 
     repo.holders.insert(lost.into(), holder.into());
     let rows = [Row::new(WT, "a/stable.txt", "1")];
     for (source, tests) in [("rs:a", vec![sibling.into(), lost.into()]), ("py:a", vec![])] {
-        repo.store.save_inventory_needing(source, "listing", &rows, &tests, &[], None).unwrap();
+        repo.store.save_inventory_needing(source, "listing", &rows, &tests, &[], None,
+            &tests.iter().cloned().map(|test| (test, folder.into())).collect::<Vec<_>>()).unwrap();
     }
     repo.store.save_run(&SavedRun {
-        test: sibling, key: "pass", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", output: "",
+        test: sibling, key: "pass", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "pass", output: "",
         caller: "prove", group: None, reason: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.reaches.insert("a/src.py".into(), vec![folder.into()]);
     repo.uncertain.push(folder.into());
     repo.edit("a/src.py", "2");
@@ -280,9 +281,9 @@ fn a_stored_failure_of_an_undeclared_test_is_picked_where_its_file_belongs() {
             }
             let rows = [Row::new(WT, holder, "1")];
             repo.store.save_run(&SavedRun {
-                test, key: "failure", rows: &rows, duration_ms: 1, platform: "test", outcome: "fail", output: "",
+                test, key: "failure", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "fail", output: "",
                 caller: "prove", group: None, reason: None,
-            }).unwrap();
+            }, &[]).unwrap();
             let (report, proved) = repo.prove("rit", None, false, false);
             let text = report.text();
             proved.unwrap_or_else(|e| panic!("{row}: {e:?} {text}"));

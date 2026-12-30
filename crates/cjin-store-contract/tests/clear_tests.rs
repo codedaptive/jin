@@ -19,8 +19,8 @@ fn clear_tests_clears_each_outcome_and_key() {
         ("multiple keys and outcomes", vec![("k1", "pass"), ("k2", "fail"), ("", "error")], 3),
     ] {
         both(|store| {
-            let ids: Vec<_> = records.iter().map(|(key, outcome)| store.save_run(&run(key, outcome, &[])).unwrap()).collect();
-            let other = store.save_run(&SavedRun { test: "b", ..run("k", "fail", &[]) }).unwrap();
+            let ids: Vec<_> = records.iter().map(|(key, outcome)| store.save_run(&run(key, outcome, &[]), &[]).unwrap()).collect();
+            let other = store.save_run(&SavedRun { test: "b", ..run("k", "fail", &[]) }, &[]).unwrap();
             assert_eq!(store.clear_tests(&["a".into()]).unwrap(), count, "{case}");
             assert_eq!(store.clear_tests(&["a".into()]).unwrap(), 0, "{case}: repeat");
             assert!(store.observations_of(&["a".into()]).unwrap().is_empty(), "{case}");
@@ -34,9 +34,9 @@ fn clear_tests_clears_each_outcome_and_key() {
         });
     }
     both(|store| {
-        store.save_run(&run("k", "pass", &[])).unwrap();
-        store.save_run(&SavedRun { test: "b", ..run("k", "error", &[]) }).unwrap();
-        let kept = store.save_run(&SavedRun { test: "c", ..run("k", "fail", &[]) }).unwrap();
+        store.save_run(&run("k", "pass", &[]), &[]).unwrap();
+        store.save_run(&SavedRun { test: "b", ..run("k", "error", &[]) }, &[]).unwrap();
+        let kept = store.save_run(&SavedRun { test: "c", ..run("k", "fail", &[]) }, &[]).unwrap();
         assert_eq!(store.clear_tests(&["a".into(), "b".into()]).unwrap(), 2, "multiple tests");
         assert_eq!(store.clear_tests(&["a".into(), "b".into()]).unwrap(), 0, "multiple tests: repeat");
         assert!(store.observations_of(&["a".into(), "b".into()]).unwrap().is_empty());
@@ -48,9 +48,9 @@ fn clear_tests_clears_each_outcome_and_key() {
 #[test]
 fn clear_tests_counts_only_newly_cleared_records() {
     both(|store| {
-        let first = store.save_run(&run("old", "pass", &[])).unwrap();
+        let first = store.save_run(&run("old", "pass", &[]), &[]).unwrap();
         assert_eq!(store.clear_tests(&["a".into()]).unwrap(), 1);
-        let second = store.save_run(&run("new", "error", &[])).unwrap();
+        let second = store.save_run(&run("new", "error", &[]), &[]).unwrap();
         assert_eq!(store.clear_tests(&["a".into()]).unwrap(), 1);
         assert_eq!(store.clear_tests(&["a".into()]).unwrap(), 0);
         assert!(store.observation_of(&first).unwrap().is_none());
@@ -64,9 +64,9 @@ fn clear_tests_clears_a_lost_key() {
     for (case, outcome, count) in [("lost pass", "pass", 2), ("lost error", "error", 2)] {
         damaged(case, OpenMode::Write, |store| {
             let inputs = [Row::new(WT, "source", "one")];
-            store.save_run(&run("lost", outcome, &inputs)).unwrap();
-            store.save_run(&run("other", "fail", &[])).unwrap();
-            store.save_run(&SavedRun { test: "b", ..run("k", "pass", &[]) }).unwrap();
+            store.save_run(&run("lost", outcome, &inputs), &[]).unwrap();
+            store.save_run(&run("other", "fail", &[]), &[]).unwrap();
+            store.save_run(&SavedRun { test: "b", ..run("k", "pass", &[]) }, &[]).unwrap();
         }, &[Damage::SetGone { test: "a".into(), key: "lost".into() }], |store| {
             let before = store.observations_of(&["b".into()]).unwrap();
             assert_eq!(store.clear_tests(&["a".into()]).unwrap(), count, "{case}");
@@ -82,8 +82,8 @@ fn clear_tests_clears_a_lost_key() {
 fn clear_tests_clears_an_unreadable_record() {
     for (case, outcome, count) in [("unreadable pass", "pass", 1), ("unreadable error", "error", 1)] {
         both_with_damage(|store, damage, _| {
-            let bad = store.save_run(&run("k", outcome, &[])).unwrap();
-            let other = store.save_run(&SavedRun { test: "b", ..run("k", "pass", &[]) }).unwrap();
+            let bad = store.save_run(&run("k", outcome, &[]), &[]).unwrap();
+            let other = store.save_run(&SavedRun { test: "b", ..run("k", "pass", &[]) }, &[]).unwrap();
             damage(&bad);
             assert_eq!(store.clear_tests(&["a".into()]).unwrap(), count, "{case}");
             assert_eq!(store.clear_tests(&["a".into()]).unwrap(), 0, "{case}: repeat");
@@ -105,8 +105,8 @@ fn clear_tests_clears_database_rows_that_cannot_be_decoded() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-        let bad = db.save_run(&run("k", "error", &[])).unwrap();
-        let other = db.save_run(&SavedRun { test: "b", ..run("k", "pass", &[]) }).unwrap();
+        let bad = db.save_run(&run("k", "error", &[]), &[]).unwrap();
+        let other = db.save_run(&SavedRun { test: "b", ..run("k", "pass", &[]) }, &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         assert_eq!(sql.execute(damage, [&bad]).unwrap(), 1, "{case}");
         assert_eq!(db.clear_tests(&["a".into()]).unwrap(), count, "{case}");

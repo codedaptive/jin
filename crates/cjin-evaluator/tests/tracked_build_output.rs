@@ -5,6 +5,7 @@ use cjin_tree::CommitTree;
 use notify::{event::{Event, EventKind}, EventHandler};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 #[test]
 fn tracked_build_output_is_a_worktree_row_but_untracked_build_output_is_ignored() {
@@ -39,11 +40,12 @@ fn watch_reports_only_tracked_changes_in_build_output() {
     for (path, _, watched) in cases {
         let file = top.join(path);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let start = SystemTime::now();
         std::fs::write(&file, "data").unwrap();
         let mut changes = Changes::new(&top).unwrap().tracking(&tracked);
         changes.handle_event(Ok(Event::new(EventKind::Any).add_path(file)));
         let expected: BTreeSet<String> = if watched { [path.to_string()].into() } else { BTreeSet::new() };
-        let actual = changes.take();
+        let actual = changes.since(start);
         assert_eq!(actual.written, expected, "{path}");
         assert!(!actual.lost, "{path}");
     }
@@ -56,10 +58,11 @@ fn watch_without_tracking_passes_over_untracked_swift_build_output() {
     let path = "Pkg/.build/keep.txt";
     let file = top.join(path);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let start = SystemTime::now();
     std::fs::write(&file, "data").unwrap();
     let mut changes = Changes::new(&top).unwrap();
     changes.handle_event(Ok(Event::new(EventKind::Any).add_path(file)));
-    let actual = changes.take();
+    let actual = changes.since(start);
     assert_eq!(actual.written, BTreeSet::new(), "{path}");
     assert!(!actual.lost, "{path}");
 }

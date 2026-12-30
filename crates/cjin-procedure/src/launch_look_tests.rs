@@ -21,24 +21,28 @@ fn launch_look_uses_zero_need_only_before_the_first_grant() {
     }, vec![]));
     let a = &cases[0].0;
     let second = Some(Duration::from_secs(1));
-    for (granted, left, a_ms, b_ms, same_file, expected) in [
-        (false, second, 5000, 5000, false, true),
-        (false, None, 5000, 5000, false, false),
-        (true, second, 5000, 5000, false, false),
-        (true, second, 5000, 500, false, true),
-        (true, second, 600, 600, true, false),
-        (true, second, 600, 600, false, true),
+    for (granted, left, a_ms, b_ms, same_file, file_ms, expected) in [
+        (false, second, 5000, 5000, false, None, true),
+        (false, None, 5000, 5000, false, None, false),
+        (true, second, 5000, 5000, false, None, false),
+        (true, second, 5000, 500, false, None, true),
+        (true, second, 600, 600, true, None, false),
+        (true, second, 600, 600, false, None, true),
+        (true, second, 5000, 500, false, Some(501), false),
     ] {
         let budget = TimeLeft(left);
         let permit = Allowance::new(&budget, &ChecksPassed);
-        permit.open(&[(a.id.clone(), a_ms), (cases[1].0.id.clone(), b_ms)].into());
+        let launch = cjin_launch::Launch {
+            durations: [(a.id.clone(), a_ms), (cases[1].0.id.clone(), b_ms)].into(),
+            files: [(a.id.clone(), "a.py".into()), (cases[1].0.id.clone(), if same_file { "a.py" } else { "b.py" }.into())].into(),
+            file_durations: file_ms.into_iter().map(|ms| ("b.py".into(), ms)).collect(),
+            ..Default::default()
+        };
+        permit.open(&launch.durations, &launch.file_durations, &launch.files);
         if granted {
             permit.head(&[a]);
             permit.start(&[a]).unwrap();
         }
-        let mut launch = cjin_launch::Launch::default();
-        launch.files.insert(a.id.clone(), "a.py".into());
-        launch.files.insert(cases[1].0.id.clone(), if same_file { "a.py" } else { "b.py" }.into());
-        assert_eq!(launch_look(&permit, &launch, &cases), expected, "{granted} {left:?} {a_ms} {b_ms} {same_file}");
+        assert_eq!(launch_look(&permit, &launch, &cases), expected, "{granted} {left:?} {a_ms} {b_ms} {same_file} {file_ms:?}");
     }
 }

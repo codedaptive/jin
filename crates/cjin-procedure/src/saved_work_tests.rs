@@ -17,14 +17,15 @@ macro_rules! saved_work_rows {
                 outcome: outcome.into(),
                 why_error: String::new(),
                 reason: None,
-                seconds: 0.0,
+                seconds: Some(0.0),
                 result_id: result_id.into(),
                 output: String::new(),
                 rows: vec![],
                 reads: vec![],
                 compiled: BTreeSet::new(),
                 why: vec![],
-                duration_ms: 0,
+                duration_ms: Some(0),
+                file_duration_ms: None,
             }).collect::<Vec<_>>();
             assert_eq!(saved_work($listings, &ran), $expected);
         })+

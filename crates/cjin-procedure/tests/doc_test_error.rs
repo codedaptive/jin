@@ -78,9 +78,9 @@ fn holding_keys_do_not_place_an_unzoned_product_doc_test_at_the_repository() {
     repo.texts.insert(file.into(), "plain body\n".into());
     let rows = [cjin_rows::Row::new(cjin_rows::WT, file, "1")];
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test, key: &key, rows: &rows, duration_ms: 1, platform: "",
+        test, key: &key, rows: &rows, duration_ms: Some(1), platform: "",
         outcome: "pass", output: "", caller: "", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
 
     let keys = repo.with_world(|world| {
         let registrations = world.store.registrations_of(&[test.into()]).unwrap();

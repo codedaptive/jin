@@ -4,7 +4,7 @@ use crate::{Forgetting, RunnerKinds, SavedRun, SKIPPED};
 #[test]
 fn forgets() {
     let run = |test, key, outcome| SavedRun {
-        test, outcome, key, rows: &[], duration_ms: 0, platform: "", output: "", caller: "", group: None, reason: None,
+        test, outcome, key, rows: &[], duration_ms: Some(0), platform: "", output: "", caller: "", group: None, reason: None,
     };
     let kept = ["kept".into()];
     let all = Forgetting::all();
@@ -68,7 +68,7 @@ fn forgets() {
 #[test]
 fn forgets_unkept() {
     let skip = SavedRun {
-        test: "a", key: "k", outcome: SKIPPED, rows: &[], duration_ms: 0, platform: "", output: "", caller: "", group: None, reason: None,
+        test: "a", key: "k", outcome: SKIPPED, rows: &[], duration_ms: Some(0), platform: "", output: "", caller: "", group: None, reason: None,
     };
     for (label, policy, expected) in [
         ("all", Forgetting::all(), [true, true, false]),

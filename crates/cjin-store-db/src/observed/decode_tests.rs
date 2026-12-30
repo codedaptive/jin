@@ -31,7 +31,7 @@ fn decode_cases() {
         ].into() };
         row.values.extend(own.map(|own| (String::from("build"), own)));
         let expected = expected.map(|build| Observation {
-            id: "id".into(), time: RecordTime::At(7), outcome: "pass".into(), cjin: build.map(str::to_string), reason: None,
+            id: "id".into(), time: RecordTime::At(7), outcome: "pass".into(), cjin: build.map(str::to_string), reason: None, duration_ms: None,
         }).map_err(str::to_string);
         let output = StorageRow::from_pairs([("text", Text("log".into()))]);
         assert_eq!(decode(&row, builds, Some(&output)), expected, "{label}");
@@ -55,7 +55,7 @@ fn decode_reason_and_output() {
         ]);
         let output = output.map(|text| StorageRow::from_pairs([("text", text)]));
         let expected = expected.map(|reason| Observation {
-            id: "id".into(), time: RecordTime::At(7), outcome: "fail".into(), cjin: None, reason,
+            id: "id".into(), time: RecordTime::At(7), outcome: "fail".into(), cjin: None, reason, duration_ms: None,
         }).map_err(str::to_string);
         assert_eq!(decode(&row, None, output.as_ref()), expected, "{label}");
     }

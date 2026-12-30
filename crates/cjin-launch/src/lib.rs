@@ -32,7 +32,7 @@ mod watch_slow;
 
 use cjin_cases::TestCase;
 use cjin_report::Report;
-use cjin_runner::{Permit, RunError, TestRun};
+use cjin_runner::{met_in_order, FatalReach, MetFault, Permit, RunError, TestRun};
 use cjin_store::*;
 use latch::Latch;
 use learn_programs::learn_programs;
@@ -48,10 +48,12 @@ pub struct Launch {
     pub candidates: BTreeSet<String>,
     pub exclusive: BTreeSet<String>,
     pub durations: BTreeMap<String, i64>,
+    pub file_durations: BTreeMap<String, i64>,
     pub left_out: BTreeSet<String>,
     pub left_out_folders: BTreeSet<String>,
     pub read_left_out: Vec<(TestCase, String)>,
     pub faults: Faults,
+    pub pending_faults: Vec<MetFault>,
     pub tracer_fault: bool,
     pub launched: usize,
     pub stopped: usize,
@@ -61,25 +63,27 @@ pub struct Launch {
 type Versions<'a> = dyn Fn(&TestCase) -> (String, Option<Vec<(String, String)>>) + Sync + 'a;
 
 type WriteGate<'a> = (&'a Latch, &'a dyn Permit);
-
 const LEARNING: usize = 4;
 
 impl Launch {
     #[allow(clippy::too_many_arguments)]
     pub fn run(
         &mut self,
-        db: &(dyn Store + Sync),
-        platform: &str,
-        cases: &[(TestCase, Vec<String>)],
-        report: &mut Report,
-        jobs: usize,
-        permit: &dyn Permit,
+        db: &(dyn Store + Sync), platform: &str,
+        cases: &[(TestCase, Vec<String>)], report: &mut Report,
+        jobs: usize, permit: &dyn Permit,
         versions: impl Fn(&TestCase) -> (String, Option<Vec<(String, String)>>) + Sync,
         run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     ) -> Result<(), cjin_runner::RunFault> {
         self.end = None;
+        if report.faults.iter().any(|fault| FatalReach::of(&fault.line()) == FatalReach::EveryLaunch) {
+            permit.halt();
+            report.pending.extend_from_slice(cases);
+            report.remaining = report.pending.len();
+            return Ok(());
+        }
         let (starts, units): (Vec<_>, Vec<_>) = self.units(cases).into_iter().unzip();
-        permit.open(&self.durations);
+        permit.open(&self.durations, &self.file_durations, &self.files);
         let before = permit.count();
         let mut left = outcome::Left::default();
         let mut handled = vec![false; cases.len()];
@@ -87,9 +91,7 @@ impl Launch {
         let this = &*self;
         let latch = Latch::default();
         let learn = |unit: &[&TestCase], programs: &[String]| {
-            for case in unit {
-                learn_programs(db, case, programs, (&latch, permit));
-            }
+            for case in unit { learn_programs(db, case, programs, (&latch, permit)); }
         };
         let met = left.stop.clone();
         let failed = failed_roots::FailedRoots::new(&this.roots);
@@ -132,14 +134,13 @@ impl Launch {
             record::record(this, db, platform, report, completed, &mut read_left_out, (&latch, permit), &versions);
             go_on && left.result.is_ok()
         });
-        left.launched = permit.count().saturating_sub(before);
+        self.launched += permit.count().saturating_sub(before);
         report.pending.extend(cases.iter().zip(&handled).filter(|(_, done)| !**done).map(|(case, _)| case.clone()));
         report.remaining = report.pending.len();
-        self.read_left_out.extend(read_left_out);
-        self.read_left_out.extend(left.read_left_out);
+        self.read_left_out.extend(read_left_out.into_iter().chain(left.read_left_out));
         self.faults.extend(left.faults);
+        self.pending_faults = met_in_order(&left.pending_faults).into_iter().cloned().collect();
         self.tracer_fault |= left.tracer_fault;
-        self.launched += left.launched;
         self.stopped += left.stopped;
         if let Some(line) = latch.unusable.into_inner() { outcome::Left::finding(report, line); }
         let failures = failures::failures(left.result.err().into_iter().chain(left.scoped).collect(), latch.refused.into_inner(), permit.shut_at(), left.build_failed);

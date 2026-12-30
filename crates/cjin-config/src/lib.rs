@@ -7,6 +7,8 @@ pub use detected::detected_runners;
 mod manifest_probe;
 mod runners;
 mod template_for;
+#[cfg(test)]
+mod watch_key_tests;
 pub use template_for::template_for;
 use cjin_cases::JinConfig;
 use std::path::Path;

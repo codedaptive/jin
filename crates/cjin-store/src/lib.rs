@@ -18,6 +18,7 @@ pub use records::REFUSED_RECEIPT;
 mod store_api;
 pub use store_api::{BuildReads, Finding, History, Inventories, Invocation, Paths, RegistrationIndex};
 pub use store_api::{FirstCommit, Registrations, SavedRun, SetAside, Store, StoredInventory};
+pub use store_api::{lists_file, FileTime, LatestDuration};
 mod time;
 pub use time::{build_time_after, build_times, history_cutoff, hold_times, known_commit, now_ms, standing_time};
 pub use time::{timed_unread, RecordTime};

@@ -14,12 +14,12 @@ impl Runner for Fake {
         self.0.fetch_add(1, Ordering::SeqCst);
         cjin_runner::bound_invocation(Instant::now());
         cjin_runner::request_stop();
-        Err(ListingError::Pending { fault: Some(self.1.clone()),
+        Err(ListingError::Pending { faults: vec![self.1.clone()],
             message: "swift listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into(),
             tracer_reason: None,
             tests: vec![],
             stop: Some(StopKind::Bound),
-            changed: None,
+            unkept: None,
         })
     }
 

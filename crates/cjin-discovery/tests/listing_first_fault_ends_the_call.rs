@@ -26,7 +26,7 @@ impl Runner for PendingAfterFault {
     fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         match root {
             "a" => Err(ListingError::Fatal("a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into())),
-            "b" => Err(ListingError::Pending { fault: None, message: "boom".into(), tracer_reason: None, tests: vec![], stop: None, changed: None }),
+            "b" => Err(ListingError::Pending { faults: vec![], message: "boom".into(), tracer_reason: None, tests: vec![], stop: None, unkept: None }),
             _ => unreachable!(),
         }
     }
@@ -129,11 +129,11 @@ fn picked_gone_stop_outranks_an_earlier_untagged_fault() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let rows = [Row::new(WT, "b/a.py", "old")];
-    db.save_inventory_needing("s:b", "k", &rows, &["s:t".into()], &[], None).unwrap();
+    db.save_inventory_needing("s:b", "k", &rows, &["s:t".into()], &[], None, &[("s:t".into(), "b/Tests/T.swift".into())]).unwrap();
     db.save_run(&SavedRun {
-        test: "s:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+        test: "s:t", key: "k", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "pass",
         output: "", caller: "test", group: None, reason: None,
-    }).unwrap();
+    }, &[]).unwrap();
     let (_, _, _, refused) = discover_picked(
         &configs, &|_| &PendingAfterFault, &|_| {}, &|_| ABSENT.into(), &db, &|test| test == "s:t",
     ).unwrap();
@@ -150,7 +150,7 @@ fn picked_gone_stop_after_an_earlier_stop_keeps_its_own_line() {
         fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
             match root {
                 "a" => Err(ListingError::Fatal("1:a does not compile".into())),
-                "b" => Err(ListingError::Pending { fault: None, message: "boom".into(), tracer_reason: None, tests: vec![], stop: None, changed: None }),
+                "b" => Err(ListingError::Pending { faults: vec![], message: "boom".into(), tracer_reason: None, tests: vec![], stop: None, unkept: None }),
                 _ => unreachable!(),
             }
         }
@@ -162,11 +162,11 @@ fn picked_gone_stop_after_an_earlier_stop_keeps_its_own_line() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let rows = [Row::new(WT, "b/a.py", "old")];
-    db.save_inventory_needing("s:b", "k", &rows, &["s:t".into()], &[], None).unwrap();
+    db.save_inventory_needing("s:b", "k", &rows, &["s:t".into()], &[], None, &[("s:t".into(), "b/Tests/T.swift".into())]).unwrap();
     db.save_run(&SavedRun {
-        test: "s:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+        test: "s:t", key: "k", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "pass",
         output: "", caller: "test", group: None, reason: None,
-    }).unwrap();
+    }, &[]).unwrap();
     let (_, _, _, refused) = discover_picked(
         &configs, &|_| &PendingAfterStop, &|_| {}, &|_| ABSENT.into(), &db, &|test| test == "s:t",
     ).unwrap();

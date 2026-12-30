@@ -1,8 +1,8 @@
 use crate::bounded_listing::bounded_listing;
 use crate::{fresh_listing, matching_inventory, MissingStore, Refused, UncollectedFile};
-use cjin_cases::{RunnerConfig, TestCase};
+use cjin_cases::{RunnerConfig, TestCase, ToolFault};
 use cjin_rows::{registration_key, Row, UNREADABLE, WT};
-use cjin_runner::{Discovery, Runner, Uncollected};
+use cjin_runner::{Discovery, ListingError, RunFault, Runner, Uncollected};
 use cjin_store::{History, Inventories, Store};
 use crate::uncollected_look::UncollectedLook;
 
@@ -53,14 +53,19 @@ pub fn discover_picked<'a>(
                 None => {
                     let look = UncollectedLook { root: &root.path, runner, source: &source, db, current, picked };
                     let mut named = Vec::new();
+                    let mut test_files = Vec::new();
                     let list = || match &root.failed {
-                        Some(text) => Err(Box::new(cjin_runner::ListingError::Fatal(text.clone()))),
-                        None => select(&runner.kind).list(runner, &root.path)
-                            .map(|mut found| {
-                                named = std::mem::take(&mut found.uncollected);
-                                found
-                            })
-                            .map_err(Box::new),
+                        Some(text) => Err(Box::new(ListingError::Fatal(text.clone()))),
+                        None => {
+                            let tool = select(&runner.kind);
+                            tool.list(runner, &root.path)
+                                .and_then(|mut found| {
+                                    named = std::mem::take(&mut found.uncollected);
+                                    test_files = files_of(&found.tests, runner, tool)?;
+                                    Ok(found)
+                                })
+                                .map_err(Box::new)
+                        }
                     };
                     let mut found = match fresh_listing::fresh_listing(&mut refused, &source, list) {
                         None => break 'walk,
@@ -74,7 +79,7 @@ pub fn discover_picked<'a>(
                     refused.roles.insert(source.clone(), std::mem::take(&mut found.roles));
                     if !carry_uncollected(&look, &mut found, named, &mut refused)? {
                         let key = registration_key(&found.rows);
-                        db.save_inventory_needing(&source, &key, &found.rows, &found.tests, &found.ignored, None)?;
+                        db.save_inventory_needing(&source, &key, &found.rows, &found.tests, &found.ignored, None, &test_files)?;
                         refused.inventory_keys.insert(source.clone(), key);
                         relisted.push(source);
                     }
@@ -86,6 +91,21 @@ pub fn discover_picked<'a>(
         }
     }
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
+}
+
+fn files_of(ids: &[String], runner: &RunnerConfig, tool: &dyn Runner) -> Result<Vec<(String, String)>, ListingError> {
+    ids.iter().map(|id| {
+        let incomplete = |why: &str| ListingError::Fatal(ToolFault::listing_incomplete().error(&format!("{id}: {why}")));
+        let case = TestCase::parse(id, runner).ok_or_else(|| incomplete("not a test id of this runner"))?;
+        match tool.file_of(&case) {
+            Ok(file) => Ok((id.clone(), file)),
+            Err(RunFault::Failed(why)) => {
+                let cause = ToolFault::from_text(&why).and_then(|_| ToolFault::cause(&why));
+                Err(incomplete(cause.as_deref().unwrap_or(&why)))
+            }
+            Err(stopped) => Err(stopped.into()),
+        }
+    }).collect()
 }
 
 fn carry_uncollected(

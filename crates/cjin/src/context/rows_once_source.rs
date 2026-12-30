@@ -1,6 +1,6 @@
 use super::RowsOnce;
 use cjin_evaluator::Evaluator;
-use cjin_rows::{ReadRows, Row, RowSource};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -76,7 +76,7 @@ impl RowSource for RowsOnce {
         rows(self).rows_from_reads(reads, kinds, failed_reads, tracked, created)
     }
 
-    fn changed_since(&self, rows_now: &[Row], started: SystemTime) -> Option<String> {
-        rows(self).changed_since(rows_now, started)
+    fn changed_since(&self, rows_now: &[Row], started: SystemTime, evidence: Option<&RunEvidence>) -> Option<String> {
+        rows(self).changed_since(rows_now, started, evidence)
     }
 }

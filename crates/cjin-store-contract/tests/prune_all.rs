@@ -56,7 +56,7 @@ fn prune_all_removes_unkept_records_and_reports_counts() {
         let stored = format!("{head}\n[jin: 200053 characters cut]\n{tail}");
         let mut results = Vec::new();
         for key in ["k1", "k2", "k3", "k4", "k5", "k6", "k7"] {
-            results.push(store.save_run(&SavedRun { output: &text, ..run(key, "pass", &[]) }).unwrap());
+            results.push(store.save_run(&SavedRun { output: &text, ..run(key, "pass", &[]) }, &[]).unwrap());
         }
         let mut receipts = Vec::new();
         for code in ["c1", "c2", "c3", "c4", "c5", "c6"] {
@@ -87,8 +87,8 @@ fn prune_all_removes_unkept_records_and_reports_counts() {
 #[test]
 fn prune_all_keeps_an_older_pass_readable_after_emptying_its_output() {
     both(|store| {
-        let older = store.save_run(&run("key", "pass", &[])).unwrap();
-        store.save_run(&run("key", "pass", &[])).unwrap();
+        let older = store.save_run(&run("key", "pass", &[]), &[]).unwrap();
+        store.save_run(&run("key", "pass", &[]), &[]).unwrap();
         let first = store.prune_all(&prune()).unwrap();
         assert_eq!((first.results, first.outputs), (0, 1));
         assert_eq!(store.observation_of(&older).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
@@ -104,7 +104,7 @@ fn prune_all_keeps_an_older_pass_readable_after_emptying_its_output() {
 fn prune_all_cleans_receipt_tests() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let result = store.save_run(&run("k", "pass", &[])).unwrap();
+    let result = store.save_run(&run("k", "pass", &[]), &[]).unwrap();
     let held = HeldTest { test: "a".into(), result, outcome: "pass".into() };
     let id = store.save_receipt(&receipt("c1", vec![held])).unwrap();
     for code in ["c2", "c3", "c4", "c5", "c6"] { store.save_receipt(&receipt(code, vec![])).unwrap(); }
@@ -120,8 +120,8 @@ fn prune_all_keeps_the_newest_failure() {
     both(|store| {
         let old = [("compiler".into(), "1".into())];
         let new = [("compiler".into(), "2".into())];
-        let pass = store.save_runs_made_with(&[run("previous", "pass", &[])], "cargo", "crates/a", &old).unwrap().remove(0);
-        let id = store.save_runs_made_with(&[run("old", "fail", &[])], "cargo", "crates/a", &old).unwrap().remove(0);
+        let pass = store.save_runs_made_with(&[run("previous", "pass", &[])], "cargo", "crates/a", &old, &[]).unwrap().remove(0);
+        let id = store.save_runs_made_with(&[run("old", "fail", &[])], "cargo", "crates/a", &old, &[]).unwrap().remove(0);
         store.prune_all(&Prune { versions: vec![(("cargo".into(), "crates/a".into()), new.to_vec())], ..prune() }).unwrap();
         assert_eq!(store.output_for(&pass).unwrap(), None);
         assert_eq!(store.output_for(&id).unwrap().as_deref(), Some("log"));
@@ -131,9 +131,9 @@ fn prune_all_keeps_the_newest_failure() {
 #[test]
 fn prune_all_removes_a_replaced_failure() {
     both(|store| {
-        store.save_run(&run("key", "fail", &[])).unwrap();
+        store.save_run(&run("key", "fail", &[]), &[]).unwrap();
         store.save_runs_replacing(&[run("key", "pass", &[])], "cargo", "crates/a", &[],
-            &[("a".into(), vec!["key".into()])], &[]).unwrap();
+            &[("a".into(), vec!["key".into()])], &[], &[]).unwrap();
         assert_eq!(store.prune_all(&prune()).unwrap().results, 1);
     });
 }
@@ -163,7 +163,7 @@ fn a_prune_all_meeting_a_held_prune_lock_removes_nothing() {
     let first = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let second = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let ids: Vec<_> = ["k1", "k2", "k3", "k4", "k5", "k6", "k7"].iter()
-        .map(|key| first.save_run(&run(key, "pass", &[])).unwrap()).collect();
+        .map(|key| first.save_run(&run(key, "pass", &[]), &[]).unwrap()).collect();
     let lock = std::fs::File::create(cjin_store_db::store_path(dir.path(), "proof").with_extension("prune-lock")).unwrap();
     lock.try_lock().unwrap();
     let result = second.prune_all(&prune());
@@ -185,7 +185,7 @@ fn a_prune_all_meeting_a_held_prune_lock_removes_nothing() {
 fn prune_all_keeps_old_uncut_skip_whole() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let id = db.save_run(&run("old", "error", &[])).unwrap();
+    let id = db.save_run(&run("old", "error", &[]), &[]).unwrap();
     let text = format!("the runner did not run exactly one test: 1 skipped\n{}", "z".repeat(70_000));
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE outputs SET text=?1 WHERE id=?2", rusqlite::params![text, id]).unwrap(), 1);
@@ -201,9 +201,9 @@ fn prune_walk_keeps_newest_listings_per_root() {
     for all in [false, true] {
         both(|store| {
             for key in ["k1", "k2", "k3", "k4"] {
-                store.save_inventory_needing("a", key, &[Row::new(WT, "file", key)], &[], &[], None).unwrap();
+                store.save_inventory_needing("a", key, &[Row::new(WT, "file", key)], &[], &[], None, &[]).unwrap();
             }
-            store.save_inventory_needing("b", "other", &[Row::new(WT, "file", "other")], &[], &[], None).unwrap();
+            store.save_inventory_needing("b", "other", &[Row::new(WT, "file", "other")], &[], &[], None, &[]).unwrap();
             if all { store.prune_all(&prune()).unwrap(); } else { store.prune(&prune()).unwrap(); }
             let mut a: Vec<_> = store.inventories_of("a").unwrap().into_iter().map(|row| row.key).collect();
             a.sort();

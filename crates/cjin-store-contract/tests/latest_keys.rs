@@ -13,12 +13,12 @@ use support::{both, damaged, run};
 fn latest_keys_returns_only_the_newest_keys_for_requested_tests() {
     both(|db| {
         let rows = [Row::new(WT, "module", "one")];
-        db.save_run(&run("old", "pass", &[])).unwrap();
+        db.save_run(&run("old", "pass", &[]), &[]).unwrap();
         db.save_runs(&[
             run("new", "pass", &[]),
             SavedRun { test: "b", ..run("with-rows", "pass", &rows) },
             SavedRun { test: "other", ..run("unasked", "pass", &rows) },
-        ]).unwrap();
+        ], &[]).unwrap();
         let tests = ["a".into(), "b".into(), "absent".into()];
         let latest = db.latest_keys(&tests).unwrap();
         assert_eq!(latest, db.registrations_of(&tests).unwrap().latest_key);
@@ -38,9 +38,9 @@ fn a_key_with_registrations_but_no_standing_observation_is_never_newest() {
     ] {
         both(|store| {
             if older {
-                store.save_run(&run("old", "pass", &[])).unwrap();
+                store.save_run(&run("old", "pass", &[]), &[]).unwrap();
             }
-            store.save_run(&run("k", "error", &[])).unwrap();
+            store.save_run(&run("k", "error", &[]), &[]).unwrap();
             assert_eq!(store.forget_test("a", &["k".into()], None).unwrap(), 1, "{case}");
             let tests = ["a".into()];
             assert_eq!(store.latest_keys(&tests).unwrap(), expected, "{case}");
@@ -65,16 +65,16 @@ fn latest_keys_never_falls_back_from_an_unusable_newest_key() {
     ] {
         let missing: Vec<(&str, &str)> = missing.into_iter().map(|key| (key, UNREADABLE_INPUTS)).collect();
         damaged(case, ReadOnly, |db| {
-            db.save_run(&run("first", "pass", &[Row::new(WT, "zero", "zero")])).unwrap();
-            db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
-            db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
+            db.save_run(&run("first", "pass", &[Row::new(WT, "zero", "zero")]), &[]).unwrap();
+            db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")]), &[]).unwrap();
+            db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")]), &[]).unwrap();
         }, &damage, |db| {
             let tests = ["a".into()];
             let latest = HashMap::from([("a".into(), expected.clone())]);
             assert_eq!(db.latest_keys(&tests).unwrap(), latest, "{case}: latest_keys");
             let registrations = db.registrations_of(&tests).unwrap();
             assert_eq!(registrations.latest_key, latest, "{case}: registrations latest_key");
-            assert_eq!(registrations.duration_ms.get("a"), Some(&42), "{case}: duration");
+            assert_eq!(registrations.duration_ms.get("a"), Some(&Some(42)), "{case}: duration");
             let mut actual: Vec<&str> = registrations.by_test.get("a").into_iter().flat_map(|v| v.keys().map(String::as_str)).collect();
             actual.sort_unstable();
             assert_eq!(actual, keys, "{case}: usable keys");
@@ -105,7 +105,7 @@ fn a_key_is_timed_by_its_newest_observation_not_its_registration_against_a_keyle
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-        db.save_runs(&[run("K", "pass", &[]), run("other", "pass", &[])]).unwrap();
+        db.save_runs(&[run("K", "pass", &[]), run("other", "pass", &[])], &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         assert_eq!(sql.execute("UPDATE registrations SET time=30 WHERE test='a' AND key='K'", []).unwrap(), 1, "{case}");
         assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE test='a' AND key='K'", []).unwrap(), 1, "{case}");
@@ -125,7 +125,7 @@ fn a_key_made_missing_by_a_keyless_record_answers_unusable_in_database() {
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         for (key, time) in [("k", keyed), ("other", keyless)] {
-            let id = db.save_run(&run(key, "pass", &[])).unwrap();
+            let id = db.save_run(&run(key, "pass", &[]), &[]).unwrap();
             assert_eq!(sql.execute("UPDATE observations SET time=?1 WHERE id=?2", (time, &id)).unwrap(), 1, "{case}");
         }
         check_keyless(&db, &sql, case, newest);
@@ -142,7 +142,7 @@ fn a_key_whose_newest_record_was_forgotten_is_timed_by_its_standing_record_again
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         let save = |key: &str, outcome: &str, time: i64| {
-            let id = db.save_run(&run(key, outcome, &[])).unwrap();
+            let id = db.save_run(&run(key, outcome, &[]), &[]).unwrap();
             assert_eq!(sql.execute("UPDATE observations SET time=?1 WHERE id=?2", (time, &id)).unwrap(), 1, "{case}");
             id
         };
@@ -158,9 +158,9 @@ fn a_key_whose_newest_record_was_forgotten_is_timed_by_its_standing_record_again
 #[test]
 fn a_cleared_result_does_not_make_its_key_the_latest() {
     both(|db| {
-        db.save_run(&run("first", "fail", &[])).unwrap();
-        db.save_run(&run("second", "pass", &[])).unwrap();
-        db.save_run(&run("first", "pass", &[])).unwrap();
+        db.save_run(&run("first", "fail", &[]), &[]).unwrap();
+        db.save_run(&run("second", "pass", &[]), &[]).unwrap();
+        db.save_run(&run("first", "pass", &[]), &[]).unwrap();
         assert_eq!(db.forget_test("a", &["first".into()], None), Ok(2));
         let tests = ["a".into()];
         let expected = HashMap::from([("a".into(), Newest::Usable("second".into()))]);
@@ -183,9 +183,9 @@ fn a_key_whose_records_were_all_forgotten_is_not_made_missing_by_another_keys_un
         let damage: Vec<_> = gone.iter().map(|key| SetGone { test: "a".into(), key: (*key).into() }).collect();
         damaged(case, Write, |db| {
             for saved in order {
-                db.save_run(saved).unwrap();
+                db.save_run(saved, &[]).unwrap();
                 if saved.key == "k" {
-                    db.save_run(&run("k", "fail", &k_inputs)).unwrap();
+                    db.save_run(&run("k", "fail", &k_inputs), &[]).unwrap();
                 }
             }
             assert_eq!(db.forget_test("a", &["k".into()], None).unwrap(), 2, "{case}");
@@ -210,7 +210,7 @@ fn tied_unusable_newest_key_in_database() {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         for key in saved {
-            db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
+            db.save_run(&run(key, "pass", &[Row::new(WT, key, key)]), &[]).unwrap();
         }
         drop(db);
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -241,7 +241,7 @@ fn a_record_whose_time_cannot_be_read_is_unusable_and_counts_as_newest_in_databa
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         for key in ["first", "old", "new"] {
-            db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
+            db.save_run(&run(key, "pass", &[Row::new(WT, key, key)]), &[]).unwrap();
         }
         drop(db);
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -265,9 +265,9 @@ fn a_record_whose_time_cannot_be_read_is_unusable_and_counts_as_newest_in_databa
 #[test]
 fn a_skipped_newest_with_intact_inputs_is_usable_and_settled() {
     both(|db| {
-        db.save_run(&run("old", "skipped", &[Row::new(WT, "one", "one")])).unwrap();
-        db.save_run(&run("new", "skipped", &[Row::new(WT, "two", "two")])).unwrap();
-        db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
+        db.save_run(&run("old", "skipped", &[Row::new(WT, "one", "one")]), &[]).unwrap();
+        db.save_run(&run("new", "skipped", &[Row::new(WT, "two", "two")]), &[]).unwrap();
+        db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }, &[]).unwrap();
         let tests = ["a".into()];
         let expected = HashMap::from([("a".into(), Newest::Usable("new".into()))]);
         assert_eq!(db.latest_keys(&tests).unwrap(), expected);
@@ -279,9 +279,9 @@ fn a_skipped_newest_with_intact_inputs_is_usable_and_settled() {
 #[test]
 fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_passed() {
     both(|db| {
-        db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
-        db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
-        db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
+        db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")]), &[]).unwrap();
+        db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")]), &[]).unwrap();
+        db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }, &[]).unwrap();
         assert_eq!(db.unsettled_among(&["".into()]).unwrap(), BTreeSet::new(), "usable newest");
     });
 
@@ -296,9 +296,9 @@ fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_pas
         ("new set gone, b prefix", "pass", vec![set("new")], false, "b", BTreeSet::new()),
     ] {
         damaged(case, ReadOnly, |db| {
-            db.save_run(&run("old", outcome, &[Row::new(WT, "one", "one")])).unwrap();
-            db.save_run(&run("new", outcome, &[Row::new(WT, "two", "two")])).unwrap();
-            db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
+            db.save_run(&run("old", outcome, &[Row::new(WT, "one", "one")]), &[]).unwrap();
+            db.save_run(&run("new", outcome, &[Row::new(WT, "two", "two")]), &[]).unwrap();
+            db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }, &[]).unwrap();
             if forget {
                 assert_eq!(db.clear_tests(&["a".into()]).unwrap(), 2, "{case}");
             }
@@ -313,9 +313,9 @@ fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_pas
 fn tied_unusable_newest_is_unsettled_in_database() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
-    db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
-    db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
+    db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")]), &[]).unwrap();
+    db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")]), &[]).unwrap();
+    db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }, &[]).unwrap();
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for statement in ["UPDATE observations SET time = 1700000000000 WHERE test='a'", "DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='new')"] {
@@ -330,8 +330,8 @@ fn tied_unusable_newest_is_unsettled_in_database() {
 #[test]
 fn latest_keys_answers_a_repeated_test_name_with_its_newest_key() {
     both(|db| {
-        db.save_run(&run("old", "pass", &[])).unwrap();
-        db.save_run(&run("new", "pass", &[])).unwrap();
+        db.save_run(&run("old", "pass", &[]), &[]).unwrap();
+        db.save_run(&run("new", "pass", &[]), &[]).unwrap();
         let tests = ["a".into(), "a".into()];
         let newest = HashMap::from([("a".into(), Newest::Usable("new".into()))]);
         assert_eq!(db.latest_keys(&tests).unwrap(), newest);
@@ -358,7 +358,7 @@ fn a_damaged_set_owner_is_picked_for_any_path() {
             db.save_run(&SavedRun {
                 group: Some(("g", "v", &[Row::new(WT, "member", "m")])),
                 ..run("k", "pass", &[Row::new(GROUP, "g", "v")])
-            }).unwrap();
+            }, &[]).unwrap();
             drop(db);
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             for statement in &statements {

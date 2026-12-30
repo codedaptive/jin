@@ -3,7 +3,7 @@ use crate::outcome::Left;
 use cjin_cases::{TestCase, TestKind, ToolFault};
 use cjin_report::Report;
 use cjin_rows::Reason;
-use cjin_runner::{told_to_stop, Allowance, ChecksPassed, Ending, RunError, StopKind, TestRun, Unbounded};
+use cjin_runner::{told_to_stop, Allowance, ChecksPassed, Ending, RunError, StopKind, TestRun, Unbounded, Unkept};
 use crate::Latch;
 use store_memory::Memory;
 
@@ -32,7 +32,7 @@ fn take_pending_records_recognized_tool_faults(fault: &str, expected: Vec<ToolFa
     let latch = Latch::default();
     let error = RunError::from(Ending::Pending {
         message: "not run".into(), fault: Some(fault.into()), tracer_fault: false,
-        changed: None, retry_on_change: None, reads: Vec::new(),
+        unkept: None, retry_on_change: None, reads: Vec::new(),
     });
     let result = left.take(&db, &case, &[], Some(Err(error)), &mut report, (&latch, &Allowance::new(&Unbounded, &ChecksPassed)));
     assert_eq!(result, Ok(None));
@@ -59,16 +59,17 @@ pending_fault_cases! {
 #[test]
 fn take_leaves_the_unkept_line_to_the_batch() {
     let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
-    for message in [
-        "t.py changed while p:t ran. Prove again when nothing is editing the tree.",
-        "t.py changed after p:t was built. Prove again when nothing is editing the tree.",
+    for (message, reason) in [
+        ("t.py changed while p:t ran. Prove again when nothing is editing the tree.", Unkept::Changed("t.py".into())),
+        ("t.py changed after p:t was built. Prove again when nothing is editing the tree.", Unkept::Changed("t.py".into())),
+        ("late reports", Unkept::LateReports),
     ] {
         let mut report = Report::default();
         let mut left = Left::default();
         let db = Memory::default();
         let latch = Latch::default();
         let error = RunError::from(Ending::Pending {
-            message: message.into(), fault: None, tracer_fault: false, changed: Some("t.py".into()),
+            message: message.into(), fault: None, tracer_fault: false, unkept: Some(reason),
             retry_on_change: None, reads: Vec::new(),
         });
         for _ in 0..2 {
@@ -86,17 +87,17 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
 
     let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
     let kept = |output: &str| Some(TestRun {
-        reason: Some(Reason::Reported), outcome: "fail".into(), output: output.into(), duration_ms: 1,
+        reason: Some(Reason::Reported), outcome: "fail".into(), output: output.into(), duration_ms: Some(1), file_duration_ms: None,
         why: "assertion failed".into(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: Vec::new(), fault: None,
     });
     let pass = || Some(TestRun {
-        reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: 1,
+        reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: Vec::new(), fault: None,
     });
     let unknown = |reason| Some(TestRun {
-        reason: Some(reason), outcome: "error".into(), output: String::new(), duration_ms: 0,
+        reason: Some(reason), outcome: "error".into(), output: String::new(), duration_ms: None, file_duration_ms: None,
         why: "the runner gave no result for it, so it is an error and never a pass".into(),
         rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: Vec::new(), fault: None,
@@ -144,7 +145,7 @@ fn take_ranks_failed_wait_faults_and_leaves_unreported_cases_pending() {
     let fault = cjin_runner::MetFault::new("pytest", "pytest", "wait failed", "internal", std::time::Instant::now());
     let message = "pytest: pytest: wait failed: no result; the next call runs it";
     let run = TestRun {
-        reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: 1,
+        reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: vec![], fault: Some(fault.clone()),
     };
@@ -248,4 +249,63 @@ fn take_keeps_a_launch_tool_fault_for_its_runner_and_leaves_the_case_pending() {
     assert_eq!(left.result, Ok(()));
     assert_eq!(left.scoped, vec![expected]);
     assert_eq!(report.pending, vec![(case, why)]);
+}
+
+#[test]
+fn take_returns_a_pending_kept_failure_and_keeps_its_fault_context() {
+    use cjin_store::History;
+
+    let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
+    let at = std::time::Instant::now();
+    let marked = cjin_runner::MetFault::new("swift", "swift test", "wait failed", "tool-failed", at);
+    let carried = cjin_runner::MetFault::new("pytest", "pytest", "wait failed", "internal", at);
+    let failed = TestRun {
+        reason: Some(Reason::Reported), outcome: "fail".into(), output: "boom".into(), duration_ms: Some(1), file_duration_ms: None,
+        why: "assertion failed".into(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        untracked: vec![], fault: None,
+    };
+    let missing = "4:missing program in build folder\ntool fault: build-output-missing; slower path: the same command, which builds it again";
+    let rebuild = ToolFault::new("build-output-missing", "the same command, which builds it again");
+    for (label, unkept, fault, tracer_fault, mark, run_fault, faults, findings) in [
+        ("changed input", Some(Unkept::Changed("t.py".into())), None, false, None, None, vec![], vec![]),
+        ("late reports with a tool fault", Some(Unkept::LateReports), Some(missing), false, None, None, vec![rebuild], vec![]),
+        ("no unkept reason with a mark fault", None, None, true, Some(marked.clone()), None, vec![], vec!["not run".to_string()]),
+        ("the kept run carries a fault", Some(Unkept::LateReports), None, false, None, Some(carried.clone()),
+            vec![carried.fault.clone()], vec![carried.cause.clone()]),
+    ] {
+        let mut report = Report::default();
+        let mut left = Left::default();
+        let db = Memory::default();
+        let error = RunError::from(Ending::Pending {
+            message: "not run".into(), fault: fault.map(String::from), tracer_fault,
+            unkept, retry_on_change: Some(Vec::new()), reads: Vec::new(),
+        }).with_kept(vec![Some(TestRun { fault: run_fault, ..failed.clone() })]).with_fault(mark.clone());
+        let result = left.take(&db, &case, &[], Some(Err(error)), &mut report, (&Latch::default(), &Allowance::new(&Unbounded, &ChecksPassed)));
+        assert_eq!(result, Ok(Some(failed.clone())), "{label}");
+        assert!(report.pending.is_empty(), "{label}");
+        assert!(db.pending_of(&["p:t".into()]).unwrap().is_empty(), "{label}");
+        assert_eq!(report.faults_outrank(), !faults.is_empty(), "{label}");
+        assert_eq!(report.faults, faults, "{label}");
+        assert_eq!(report.findings, findings, "{label}");
+        assert_eq!(left.faults.get("p:t").map(String::as_str), fault, "{label}");
+        assert_eq!(left.pending_faults, mark.into_iter().collect::<Vec<_>>(), "{label}");
+        assert_eq!(left.tracer_fault, tracer_fault, "{label}");
+    }
+}
+
+#[test]
+fn take_saves_a_pending_with_no_kept_run_for_a_retry() {
+    use cjin_store::History;
+
+    let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
+    let mut report = Report::default();
+    let db = Memory::default();
+    let error = RunError::from(Ending::Pending {
+        message: "not run".into(), fault: None, tracer_fault: false,
+        unkept: Some(Unkept::LateReports), retry_on_change: Some(Vec::new()), reads: Vec::new(),
+    }).with_kept(vec![None]);
+    let result = Left::default().take(&db, &case, &[], Some(Err(error)), &mut report, (&Latch::default(), &Allowance::new(&Unbounded, &ChecksPassed)));
+    assert_eq!(result, Ok(None));
+    assert_eq!(report.pending, vec![(case, vec!["not run".into()])]);
+    assert!(!db.pending_of(&["p:t".into()]).unwrap().is_empty());
 }

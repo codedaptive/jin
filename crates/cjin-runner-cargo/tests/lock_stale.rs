@@ -71,7 +71,10 @@ fn refusal(message: &str, absent: bool) {
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let result = Cargo::new(ctx).list(&config.runners[0], "sample");
     let (text, met) = match result {
-        Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) => (message, met),
+        Err(ListingError::Pending { message, faults, stop: None, unkept: None, .. }) => {
+            let [met]: [_; 1] = faults.try_into().unwrap();
+            (message, met)
+        }
         Err(other) => panic!("expected a pending refusal: {other:?}"),
         Ok(_) => panic!("tracked lock did not cause a pending refusal"),
     };
@@ -117,8 +120,10 @@ fn lock_flow(tracked_lock: bool, present: bool, traced_build: bool, refuse_build
         format!("echo '{artifact}'")
     };
     script(&top.join("cargo"), &format!("echo \"$*\" >> calls\ncase \"$1\" in metadata) echo '{meta}' ;; build) {build} ;; test) : ;; esac"));
+    tracer_fake::settle(&top, None);
     script(&binary, "case \"$*\" in '--list --format terse') echo 'one: test' ;; '--list --ignored --format terse') : ;; *) echo 'test one ... ok'; echo 'test result: ok. 1 passed; 0 failed' ;; esac");
-    fs::write(binary.with_extension("d"), "suite: sample/src/lib.rs\n").unwrap();
+    fs::write(binary.with_extension("d"), format!("suite: {}\n", top.join("sample/src/lib.rs").display())).unwrap();
+    fs::write(top.join("calls"), "").unwrap();
     tracer_fake::settle(&dir, None);
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(&top).set_up().unwrap();
@@ -138,7 +143,10 @@ fn lock_flow(tracked_lock: bool, present: bool, traced_build: bool, refuse_build
     if refuse_build {
         let result = runner.list(&config.runners[0], "sample");
         let (text, met) = match result {
-            Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) => (message, met),
+            Err(ListingError::Pending { message, faults, stop: None, unkept: None, .. }) => {
+                let [met]: [_; 1] = faults.try_into().unwrap();
+                (message, met)
+            }
             Err(other) => panic!("expected a pending lock refusal: {other:?}"),
             Ok(_) => panic!("expected a pending lock refusal, got a listing"),
         };
@@ -198,7 +206,7 @@ mod clean_tracked_lock {
         fs::write(&manifest, "[package]\nname='sample'\nversion='0.1.0'\n").unwrap();
         fs::write(&lock, b"original lock\n").unwrap();
         fs::write(top.join("sample/src/lib.rs"), "source").unwrap();
-        let binary = top.join("suite");
+        let binary = top.join("target/suite");
         script(&binary, "case \"$*\" in '--list --format terse') echo 'one: test' ;; *) : ;; esac");
         let target = json!({"name":"sample", "kind":["lib"], "src_path":top.join("sample/src/lib.rs")});
         let meta = json!({"target_directory":top.join("target"), "workspace_members":["sample"], "packages":[
@@ -209,10 +217,11 @@ mod clean_tracked_lock {
         let action = if refuse {
             format!("echo 'error: the lock file {} needs to be updated but --locked was passed to prevent this' >&2; exit 101", lock.display())
         } else {
-            format!("echo 'suite: sample/src/lib.rs' > '{}'", binary.with_extension("d").display())
+            format!("echo 'suite: {}' > '{}'", top.join("sample/src/lib.rs").display(), binary.with_extension("d").display())
         };
         script(&top.join("rustc"), "echo 'host: test-target'");
         script(&top.join("cargo"), &format!("echo \"$*\" >> calls\ncase \"$1\" in metadata) echo '{meta}' ;; build) echo '{artifact}' ;; clean) {action} ;; test) : ;; esac"));
+        fs::write(top.join("calls"), "").unwrap();
         tracer_fake::settle(&dir, None);
         let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
         let evaluator = Evaluator::new(&top).set_up().unwrap();
@@ -225,7 +234,10 @@ mod clean_tracked_lock {
         assert!(clean[0].split_whitespace().any(|arg| arg == "--locked"), "{calls}");
         if refuse {
             let (text, met) = match result {
-                Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) => (message, met),
+                Err(ListingError::Pending { message, faults, stop: None, unkept: None, .. }) => {
+                    let [met]: [_; 1] = faults.try_into().unwrap();
+                    (message, met)
+                }
                 Err(other) => panic!("expected a pending lock refusal: {other:?}"),
                 Ok(_) => panic!("expected a pending lock refusal, got a listing"),
             };

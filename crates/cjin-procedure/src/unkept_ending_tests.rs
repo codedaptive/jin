@@ -169,8 +169,8 @@ fn a_disputed_receipt_after_a_told_or_bound_ending_is_the_stop_at_exit_1() {
 fn failing_run() -> cjin_report::Ran {
     cjin_report::Ran {
         case: cjin_cases::TestCase { id: "py:t".into(), runner: "py".into(), kind: cjin_cases::TestKind::Pytest { node: "t".into() } },
-        outcome: "fail".into(), seconds: 0.5, why_error: String::new(), reason: None, result_id: String::new(), output: String::new(),
-        rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 500,
+        outcome: "fail".into(), seconds: Some(0.5), why_error: String::new(), reason: None, result_id: String::new(), output: String::new(),
+        rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(500), file_duration_ms: None,
     }
 }
 

@@ -6,7 +6,7 @@ use cjin_store::StoredInventory;
 fn only_matching_failures_with_a_local_note_outrank_the_first_unnoted_failure() {
     let failed = |key: &str| StoredInventory {
         key: key.into(), rows: vec![Row::new(WT, "x.py", "1")], tests: vec![], ignored: vec![],
-        needs_features: None, failure: Some(format!("1:{key}")),
+        needs_features: None, failure: Some(format!("1:{key}")), test_files: vec![],
     };
     let inventories = vec![
         StoredInventory { failure: None, ..failed("clean") },

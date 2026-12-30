@@ -18,8 +18,8 @@ impl Runner for Stop {
             stop: Some(StopKind::Ended),
             tracer_reason: None,
             tests: vec![],
-            fault: None,
-            changed: None,
+            faults: vec![],
+            unkept: None,
         })
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }

@@ -18,8 +18,8 @@ fn damage_to_a_shared_input_makes_every_record_reading_it_missing_in_database() 
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-            db.save_run(&run("old", "pass", &[Row::new(WT, "f", "f")])).unwrap();
-            db.save_run(&run("new", "pass", &new_rows)).unwrap();
+            db.save_run(&run("old", "pass", &[Row::new(WT, "f", "f")]), &[]).unwrap();
+            db.save_run(&run("new", "pass", &new_rows), &[]).unwrap();
             drop(db);
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             if shared_set {
@@ -64,7 +64,7 @@ fn failing_run_does_not_remove_a_receipt_named_by_an_unreadable_link() {
                 sql.execute("INSERT INTO receipt_tests (test, receipt) VALUES ('a', 'child')", []).unwrap();
             }
             sql.execute(link, []).unwrap();
-            db.save_run(&run("failing", "fail", &[])).unwrap();
+            db.save_run(&run("failing", "fail", &[]), &[]).unwrap();
             let remaining: i64 = sql.query_row("SELECT count(*) FROM receipts WHERE id='' AND node='other'", [], |r| r.get(0)).unwrap();
             assert_eq!(remaining, 1, "{case}");
         });
@@ -118,7 +118,7 @@ fn registration_reads_name_a_shared_damaged_row_under_the_first_test() {
     db.save_runs(&[
         SavedRun { test: "z", ..run("key", "pass", &rows) },
         SavedRun { test: "a", ..run("key", "pass", &rows) },
-    ]).unwrap();
+    ], &[]).unwrap();
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE input_rows SET hash=X'ff' WHERE name='shared'", []).unwrap(), 1);
@@ -139,7 +139,7 @@ fn registration_reads_name_a_shared_damaged_row_under_the_first_test() {
 fn readers_name_an_unreadable_input_set_digest() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    db.save_run(&run("key", "pass", &[Row::new(WT, "file", "hash")])).unwrap();
+    db.save_run(&run("key", "pass", &[Row::new(WT, "file", "hash")]), &[]).unwrap();
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE input_sets SET digest=X'ff'", []).unwrap(), 1);

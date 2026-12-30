@@ -18,13 +18,13 @@ fn unreadable_tests_combines_listed_readers_and_known() {
             db.save_inventory_needing(
                 "r:tests", "key", &[],
                 &["r:tests/test_a.py::listed_only".into(), "r:tests/test_c.py::other".into(), "r:tests/::folder_held".into()],
-                &[], None,
+                &[], None, &[],
             ).unwrap();
             let rows = [Row::new(WT, "tests/test_a.py", "hash")];
             db.save_runs(&[SavedRun {
-                test: "r:tests/test_b.py::reader", key: "key", rows: &rows, duration_ms: 1,
+                test: "r:tests/test_b.py::reader", key: "key", rows: &rows, duration_ms: Some(1),
                 platform: "test", outcome: "pass", reason: None, output: "", caller: "test", group: None,
-            }]).unwrap();
+            }], &[]).unwrap();
             let runners = [RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["tests".into()], program: None }];
             let known = BTreeMap::from([("r:tests/test_a.py::known".into(), ("tests/test_a.py".into(), false))]);
             let place = |id: &str| {

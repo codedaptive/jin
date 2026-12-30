@@ -20,7 +20,7 @@ impl RowSource for Repo {
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
         _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { unreachable!() }
 }
 
 #[test]
@@ -93,6 +93,8 @@ fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool,
     let unresolved = reads.clone();
     let tracer = tracer_fake::Fake::new([Traced {
         code, signal, reads: reads.clone(), kinds: kinds.clone(), created: created.clone(), unresolved: unresolved.clone(),
+        removed: ["/repo/removed".into()].into(), renamed: [("/repo/to".into(), "/repo/from".into())].into(),
+        unresolved_rename_from: ["/repo/from".into()].into(),
         why: "build exit".into(), output: "compile error".into(),
         unseen: unseen.iter().map(|entry| (*entry).into()).collect(), ..Default::default()
     }]);
@@ -130,7 +132,11 @@ fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool,
             assert_eq!(saved.fault, fault);
             assert_eq!(saved.reads, reads);
             assert_eq!(saved.kinds, kinds);
-            assert_eq!(saved.created, created);
+            assert_eq!(saved.evidence, cjin_rows::RunEvidence {
+                created: created.clone(), removed: ["/repo/removed".into()].into(),
+                renamed: [("/repo/to".into(), "/repo/from".into())].into(),
+                unresolved: ["/repo/from".into()].into(),
+            });
             assert_eq!(saved.unresolved, unresolved);
             assert!((before..=after).contains(&saved.started));
         }

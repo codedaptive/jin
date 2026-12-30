@@ -29,11 +29,11 @@ fn after_learning_row(row: u8) {
     let run = TestRun {
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
         fault: None, why: "wait failed".into(), output: "test a ... ok\ntest b ... FAILED\n".into(),
-        duration_ms: 30, rows: vec![], group: None, untracked: vec![],
+        duration_ms: Some(30), file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
     };
     let reported = |outcome: &str, output: &str, fault: Option<MetFault>| TestRun {
         leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(cjin_rows::Reason::Reported),
-        fault, why: String::new(), output: output.into(), duration_ms: 10,
+        fault, why: String::new(), output: output.into(), duration_ms: None, file_duration_ms: Some(30),
         rows: vec![], group: None, untracked: vec![],
     };
     let failures = vec![None, Some(("fail".into(), "test b ... FAILED".into())), None];
@@ -94,7 +94,7 @@ fn learn_inputs_widens_and_does_not_learn_an_untold_program() {
         let case = TestCase::parse("r:a/test/suite::one", &config).unwrap();
         let mut run = TestRun {
             leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None,
-            fault: None, why: String::new(), output: String::new(), duration_ms: 0,
+            fault: None, why: String::new(), output: String::new(), duration_ms: Some(0), file_duration_ms: None,
             rows: vec![], group: None, untracked: vec![],
         };
         let new = BTreeSet::from(["the-program".to_string()]);
@@ -129,7 +129,7 @@ fn keep_failures_widens_a_passing_run_with_an_untold_program() {
         let case = TestCase::parse("r:a/test/suite::one", &config).unwrap();
         let mut run = TestRun {
             leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: None, fault: None,
-            why: String::new(), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(), duration_ms: 0,
+            why: String::new(), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(), duration_ms: Some(0), file_duration_ms: None,
             rows: vec![], group: None, untracked: vec![],
         };
         let new = BTreeSet::from(["the-program".to_string()]);
@@ -152,7 +152,7 @@ fn learn_inputs_widens_when_an_owned_program_has_no_metadata() {
         let case = TestCase::parse("r:a/test/suite::one", &config).unwrap();
         let mut run = TestRun {
             leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None, fault: None,
-            why: String::new(), output: String::new(), duration_ms: 0, rows: vec![], group: None, untracked: vec![],
+            why: String::new(), output: String::new(), duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
         };
         let new = BTreeSet::from(["outside/bin/the-program".to_string()]);
         assert_eq!(cargo.learn_inputs(&mut run, &[&case], "a", &new), Ok(new));
@@ -174,7 +174,7 @@ fn fatal_prepare_row(untold: bool) {
         let mut run = TestRun { leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None,
             fault: (!untold).then_some(fault.clone()), why: String::new(),
             output: "test a ... ok\ntest b ... FAILED\ntest result: FAILED. 1 passed; 1 failed; 0 ignored".into(),
-            duration_ms: 10, rows: vec![], group: None, untracked: vec![] };
+            duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None, untracked: vec![] };
         let mut programs = BTreeSet::from(["a/bin/tool".to_owned()]);
         if untold { programs.insert("unknown-program".into()); }
         let mut prepares = 0;
@@ -224,14 +224,18 @@ fn reported_copies_do_not_carry_the_run_fault() {
     let run = TestRun {
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
         fault: Some(MetFault::new("cargo", "cargo test", "wait failed", "internal", Instant::now())),
-        why: "wait failed".into(), output: String::new(), duration_ms: 30,
+        why: "wait failed".into(), output: String::new(), duration_ms: Some(12000), file_duration_ms: None,
         rows: vec![], group: None, untracked: vec![],
     };
-    let kept = Cargo::reported(&run, vec![Some(("fail".into(), "x".into())), None]);
-    assert_eq!(kept.len(), 2);
+    let kept = Cargo::reported(&run, vec![Some(("fail".into(), "x".into())), Some(("pass".into(), "y".into())), None]);
+    assert_eq!(kept.len(), 3);
     let first = kept[0].as_ref().unwrap();
     assert_eq!(first.outcome, "fail");
     assert_eq!(first.output, "x");
     assert!(first.fault.is_none());
-    assert!(kept[1].is_none());
+    assert_eq!(kept[1].as_ref().unwrap().outcome, "pass");
+    assert!(kept[2].is_none());
+    for result in kept.iter().flatten() {
+        assert_eq!((result.duration_ms, result.file_duration_ms), (None, Some(12000)));
+    }
 }

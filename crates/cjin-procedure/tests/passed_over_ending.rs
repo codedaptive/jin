@@ -46,7 +46,7 @@ macro_rules! passed_over_after_unkept_run_rows {
             let mut repo = Repo::new();
             repo.cargo_roots.clear();
             repo.edit("a/src.py", "2");
-            let tests = [id("a/test_one.py"), id("a/test_three.py")];
+            let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py", "a/test_three.py"]);
             for test in &tests {
                 if $outcome == "skipped" {
                     repo.outcomes.insert(test.clone(), "error".into());
@@ -57,7 +57,7 @@ macro_rules! passed_over_after_unkept_run_rows {
                 }
             }
             if !$fresh_listing {
-                repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], &tests, &[], None).unwrap();
+                repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], &tests, &[], None, &test_files).unwrap();
             }
             let started_at_pass_over = std::sync::atomic::AtomicUsize::new(0);
             let fits = |_| {
@@ -122,15 +122,15 @@ macro_rules! first_launch_made_when_nothing_fits_rows {
             let mut repo = Repo::new();
             repo.cargo_roots.clear();
             repo.edit("a/src.py", "2");
-            let tests = [id("a/test_one.py"), id("a/test_three.py")];
+            let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py", "a/test_three.py"]);
             if !$fresh_listing {
-                repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], &tests, &[], None).unwrap();
+                repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], &tests, &[], None, &test_files).unwrap();
             }
             for test in &tests {
                 repo.store.save_run(&SavedRun {
-                    test, key: "earlier", rows: &[Row::new(WT, "a/src.py", "1")], duration_ms: 5,
+                    test, key: "earlier", rows: &[Row::new(WT, "a/src.py", "1")], duration_ms: Some(5),
                     platform: "test", outcome: "pass", output: "", caller: "", group: None, reason: None,
-                }).unwrap();
+                }, &[]).unwrap();
             }
             repo.time_left = Some(std::time::Duration::ZERO);
             let (report, proved, result) = repo.with_world(|world| {

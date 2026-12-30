@@ -1,5 +1,5 @@
 use crate::compared_outside::compared_outside;
-use cjin_rows::{ReadRows, Row, RowSource};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -18,7 +18,7 @@ impl RowSource for Rows {
         &self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
         _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
     ) -> ReadRows { unreachable!() }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&RunEvidence>) -> Option<String> { unreachable!() }
 }
 
 #[test]

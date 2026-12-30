@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::forget_every_result;
-use cjin_store::{Observations, Recorded, SavedRun, StoredObservation};
+use cjin_store::{FileTime, Observations, Recorded, SavedRun, StoredObservation};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
 use store_memory::{Damage, Memory};
@@ -25,22 +25,22 @@ impl Observations for Recording {
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
         self.memory.observation_of(id)
     }
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.memory.save_runs(runs)
+    fn save_runs(&self, runs: &[SavedRun], files: &[FileTime<'_>]) -> Result<Vec<String>, String> {
+        self.memory.save_runs(runs, files)
     }
     fn save_runs_made_with(
-        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
-        self.memory.save_runs_made_with(runs, runner, root, tools)
+        self.memory.save_runs_made_with(runs, runner, root, tools, files)
     }
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
         self.memory.forget_test(test, keys, because)
     }
     fn save_runs_replacing(
         &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
-        replaced: &[(String, Vec<String>)], kept: &[String],
+        replaced: &[(String, Vec<String>)], kept: &[String], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
-        self.memory.save_runs_replacing(runs, runner, root, tools, replaced, kept)
+        self.memory.save_runs_replacing(runs, runner, root, tools, replaced, kept, files)
     }
     fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
         self.cleared.borrow_mut().push(tests.to_vec());
@@ -60,9 +60,9 @@ fn forget_every_result_reports_a_read_only_refusal() {
 fn forget_every_result_clears_every_record_of_the_named_tests() {
     let store = Recording::default();
     let save = |test, key, outcome| store.save_run(&SavedRun {
-        test, key, rows: &[], duration_ms: 1, platform: "local", outcome, output: "log", caller: "",
+        test, key, rows: &[], duration_ms: Some(1), platform: "local", outcome, output: "log", caller: "",
         group: None, reason: None,
-    }).unwrap();
+    }, &[]).unwrap();
     save("t", "holds", "pass");
     save("t", "failed", "fail");
     save("t", "lost", "error");

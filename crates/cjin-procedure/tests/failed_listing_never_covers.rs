@@ -64,7 +64,8 @@ fn plan_keeps_ignored_from_stale_listing_when_matching_listing_failed() {
         if std::panic::catch_unwind(|| {
             let mut repo = Repo::new();
             repo.edit("a/src.py", "2");
-            repo.store.save_inventory_needing("py:a", "old", &[Row::new(WT, "a/src.py", "1")], &[], &["py:a/test_one.py::test_one".into()], None).unwrap();
+            repo.store.save_inventory_needing("py:a", "old", &[Row::new(WT, "a/src.py", "1")],
+                &[], &["py:a/test_one.py::test_one".into()], None, &[]).unwrap();
             if failed {
                 repo.store.save_failed_inventory("py:a", "failed", &[Row::new(WT, "a/src.py", "2")], "1:collection failed").unwrap();
             }

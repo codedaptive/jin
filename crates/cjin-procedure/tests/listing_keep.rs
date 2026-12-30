@@ -42,9 +42,10 @@ fn old_top_source_does_not_answer_a_fresh_listing() {
     repo.roots = vec![".".into()];
     repo.cargo_roots.clear();
     repo.listing_rows = true;
+    let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py"]);
     repo.store.save_inventory_needing(
         "py:", "old", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "1")],
-        &["py:a/test_one.py::test_one".into()], &[], None,
+        &tests, &[], None, &test_files,
     ).unwrap();
 
     let (report, result) = repo.prove("rit", None, false, true);

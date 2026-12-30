@@ -60,7 +60,7 @@ fn told_after_bound_with_saved_listing_keeps_bound_line_last() {
     repo.cargo_roots.clear();
     repo.roots = vec!["a".into(), "a/other".into()];
     repo.edit("a/src.py", "2");
-    repo.store.save_inventory_needing("py:a/other", "cached", &[Row::new(WT, "a/src.py", "2")], &[], &[], None).unwrap();
+    repo.store.save_inventory_needing("py:a/other", "cached", &[Row::new(WT, "a/src.py", "2")], &[], &[], None, &[]).unwrap();
     repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
     repo.placement_errors.insert("cargo".into(), cjin_ting::TingError::Stopped(cjin_ting::StopKind::Told, "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()));
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
@@ -95,9 +95,9 @@ macro_rules! placement_bound_rows {
             let rows = [Row::new(WT, "a/src.py", "2")];
             for test in [placed].into_iter().chain($saved_widened.then_some(widened)) {
                 repo.store.save_run(&SavedRun {
-                    test, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
+                    test, key: "stored", rows: &rows, duration_ms: Some(1), platform: "test",
                     outcome: if test == placed { $placed_outcome } else { "pass" }, output: "", caller: "prove", reason: None, group: None,
-                }).unwrap();
+                }, &[]).unwrap();
             }
             repo.bound_at_placement = true;
             repo.placement_error = Some(stand_ins::ting_cut());

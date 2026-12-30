@@ -18,7 +18,7 @@ impl RowSource for Source {
     fn current(&self, row: &Row) -> String { row.hash.clone() }
     fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { None }
 }
 
 #[test]
@@ -45,7 +45,7 @@ fn settled_events_prunes_written_and_named_independently() {
     ] {
         if label == "stale" && !cfg!(unix) { continue; }
         let set = |names: &[&str]| names.iter().map(|name| (*name).to_owned()).collect::<BTreeSet<_>>();
-        let mut changes = cjin_rows::WatchedChanges { written: set(written), named: set(named), lost: false };
+        let mut changes = cjin_rows::WatchedChanges { written: set(written), named: set(named), lost: false, late: false, mark_error: None };
         settled_events(&ctx, &mut changes, &set(outputs), &mut BTreeSet::new(), started);
         if changes.written != set(expected_written) || changes.named != set(expected_named) {
             failed.push((label, changes.written, changes.named));

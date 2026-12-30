@@ -32,9 +32,9 @@ macro_rules! bound_after_save_cases {
                         id: "py:a/test_one.py::test_one".into(), runner: "py".into(),
                         kind: TestKind::Pytest { node: "a/test_one.py::test_one".into() },
                     },
-                    outcome: outcome.into(), why_error: String::new(), reason: None, seconds: 0.0,
+                    outcome: outcome.into(), why_error: String::new(), reason: None, seconds: Some(0.0),
                     result_id: "saved-result".into(), output: String::new(), rows: vec![], reads: vec![],
-                    compiled: BTreeSet::new(), why: vec![], duration_ms: 0,
+                    compiled: BTreeSet::new(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
                 });
             }
             cjin_procedure::bound_after_save(

@@ -43,9 +43,9 @@ fn proven_partial_ends_on_one_not_proven_line() {
     result.unwrap();
     assert_eq!(second.exit, 0, "{}", second.text());
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test: "py:b/test_b.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
+        test: "py:b/test_b.py::other", key: "stored", rows: &[], duration_ms: Some(1), platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     repo.file_of_error = Some(cjin_runner::RunFault::Failed(cjin_cases::ToolFault::new("placement", "list tests").error("cannot locate test file")));
     let (report, result) = repo.proven("zut", None);
     result.unwrap();

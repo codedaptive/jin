@@ -1,6 +1,6 @@
 use crate::reaches::reaches;
 use cjin_repo::FileStates;
-use cjin_rows::{ReadRows, Row, RowSource, OUT, STAT, WT};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence, OUT, STAT, WT};
 use cjin_store::Receipt;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -22,7 +22,7 @@ impl RowSource for Rows {
     ) -> ReadRows {
         ReadRows { rows: Vec::new(), untracked: Vec::new(), outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&RunEvidence>) -> Option<String> { None }
 }
 
 fn states(files: &[(&str, &str)]) -> BTreeMap<String, String> {

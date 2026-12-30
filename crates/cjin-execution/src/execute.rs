@@ -68,7 +68,7 @@ pub fn execute(
     let (mut shared, mut derived, mut built) = (std::collections::BTreeSet::new(), Vec::new(), Vec::new());
     let (mut changed, mut refusal, mut notes) = (None, None, Vec::new());
     let scans = classify(super::TraceInputs {
-        code: run.code, stop, ended, named: &run.named, processes: &run.processes, created: &run.created,
+        code: run.code, stop, ended, output: &run.output, named: &run.named, processes: &run.processes, created: &run.created,
         writes: &run.writes, reads: &mut run.reads, failed_reads: &mut run.unresolved, kinds: &mut run.kinds, shared: &mut shared,
         programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,
@@ -85,9 +85,11 @@ pub fn execute(
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&built).chain(&read.rows).cloned().collect();
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
-    let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started, rewrites.as_ref()));
+    let (edit, mark) = super::changes::edited(ctx, &inputs, &read.outputs, &run, started, rewrites.as_ref());
+    let unkept = changed.map(cjin_runner::Unkept::Changed).or(edit);
+    let refusal = refusal.or_else(|| mark.as_ref().map(|met| met.cause.clone()));
     let scan_error = super::scan_error::scan_error(&run, scans);
-    let (untraced, held) = super::check::observations(&case.id, &ids, &launched, &causes, scan_error, edited.as_deref(), refusal);
+    let (untraced, held) = super::check::observations(&case.id, &ids, &launched, &causes, scan_error, unkept, refusal);
     if let Some(untraced) = untraced {
         faulted(&untraced);
     }
@@ -95,8 +97,8 @@ pub fn execute(
         .filter(|program| !interpreters.contains(std::path::Path::new(program))) {
         protected(program);
     }
-    if let Some(error) = held.filter(|_| !stopped || stop.is_some()) {
-        let error = cut.map_or(error, |stop| super::stop_error::stop_error(&case.id, limit, stop, cases, false, None));
+    if let Some(error) = held.filter(|_| mark.is_some() || !stopped || stop.is_some()) {
+        let error = super::held_error::held_error(&case.id, limit, cases, error, cut, fault, mark);
         return Err(Box::new(Refused { error, inputs }));
     }
     let leftovers = read.outputs.into_iter()
@@ -136,7 +138,10 @@ pub fn execute(
     untracked.extend(read.untracked);
     untracked.sort();
     untracked.dedup();
-    Ok(TestRun { reason, fault, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, untracked })
+    Ok(TestRun {
+        reason, fault, input_gap: 0, leftovers, outcome, why, output: run.output,
+        duration_ms: i64::try_from(run.wall.as_millis()).ok(), file_duration_ms: None, rows, group, untracked,
+    })
 }
 
 #[cfg(test)]

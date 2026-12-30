@@ -169,9 +169,9 @@ fn the_stored_failure_query_reaches_quiet_zones_and_picks_only_their_undeclared_
         (gone, "b/test_gone_b.py", ABSENT),
     ] {
         repo.store.save_run(&SavedRun {
-            test, key: "failure", rows: &[Row::new(WT, file, state)], duration_ms: 1, platform: "test",
+            test, key: "failure", rows: &[Row::new(WT, file, state)], duration_ms: Some(1), platform: "test",
             outcome: "fail", output: "", caller: "prove", group: None, reason: None,
-        }).unwrap();
+        }, &[]).unwrap();
     }
     repo.asked.lock().unwrap().clear();
     repo.edit("Makefile", "2");

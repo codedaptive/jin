@@ -18,7 +18,7 @@ fn before_start_converts_only_bounded_errors() {
     };
     let fault = MetFault::new("cargo", "cargo test", "not installed", "tool-missing", Instant::now());
     let pending = RunError::from(Ending::Pending {
-        message: "waiting".into(), fault: None, tracer_fault: false, changed: None,
+        message: "waiting".into(), fault: None, tracer_fault: false, unkept: None,
         retry_on_change: None, reads: vec![],
     });
     let mut failed = Vec::new();

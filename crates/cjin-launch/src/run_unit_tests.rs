@@ -1,6 +1,7 @@
 // codechi:test zut
 use super::*;
 use cjin_cases::TestKind;
+use cjin_runner::Unkept;
 use std::cell::RefCell;
 
 #[test]
@@ -33,12 +34,15 @@ fn run_unit_row(selected: Option<&str>) {
     let run = |outcome: &str| TestRun {
         reason: None,
         input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     };
     let partial = || Err(RunError::from(Ending::Partial).with_kept(vec![Some(run("fail")), None]));
     let met = MetFault::new("swift", "swift test", "wait failed", "tool-failed", std::time::Instant::now());
     let (no_temp, cause) = cjin_cases::ToolFault::no_temp_folder(std::path::Path::new("/tmp/x"), &std::io::Error::other("denied"));
+    let failed_mark = |unkept| Err(RunError::from(Ending::Pending {
+        message: cause.clone(), fault: None, tracer_fault: false, unkept, retry_on_change: None, reads: Vec::new(),
+    }).with_fault(Some(MetFault { fault: no_temp.clone(), cause: cause.clone(), met: met.met })));
     let no_temp = no_temp.error(&cause);
     let faulted = |count| Err(RunError::from(Ending::Bounded {
         message: "time".into(), stop: StopKind::Bound,
@@ -77,9 +81,17 @@ fn run_unit_row(selected: Option<&str>) {
             message: "wait failed: no result; the next call runs it".into(),
         }).with_kept(vec![]).with_fault(Some(met.clone())))], "run a,b; save a:fail; run b; save b:unfinished+fault"),
         ("changed file", 3, vec![Err(RunError::from(Ending::Pending {
-            message: "changed".into(), fault: None, tracer_fault: false, changed: Some("x.py".into()),
+            message: "changed".into(), fault: None, tracer_fault: false, unkept: Some(Unkept::Changed("x.py".into())),
             retry_on_change: None, reads: Vec::new(),
         }))], "run a,b,c; save a:unkept:x.py,b:unkept:x.py,c:unkept:x.py"),
+        ("late reports", 2, vec![Err(RunError::from(Ending::Pending {
+            message: "pending".into(), fault: None, tracer_fault: false, unkept: Some(Unkept::LateReports),
+            retry_on_change: None, reads: Vec::new(),
+        }))], "run a,b; save a:late reports,b:late reports"),
+        ("mark failed after a split", 3, vec![Ok(vec![run("pass")]), failed_mark(None)],
+            "run a,b,c; save a:pass; run b,c; stop; save b:mark,c:mark"),
+        ("mark failed on a retry with an edit", 3, vec![partial(), failed_mark(Some(Unkept::Changed("x.py".into())))],
+            "run a,b,c; save a:fail; run b; stop; save b:unkept:x.py; final c:none"),
         ("attempt refused", 2, vec![], "run a,b; final a:none,b:none"),
         ("partial", 2, vec![partial(), Ok(vec![run("pass")])],
             "run a,b; save a:fail; run b; save b:pass"),
@@ -121,16 +133,56 @@ fn run_unit_row(selected: Option<&str>) {
             "run a,b; run a; save a:pass; run b; save b:pass"),
         ("no clear result, retried alone, then error", 2, vec![Err(RunError::unknown("a")), Ok(vec![run("error")]), Ok(vec![run("fail")])],
             "run a,b; run a; save a:error; run b; save b:fail"),
+        ("pending mark keeps a middle failure", 3, vec![failed_mark(None)
+            .map_err(|error| error.with_kept(vec![None, Some(run("fail")), None]))],
+            "run a,b,c; stop; save a:mark,b:mark/fail,c:mark"),
+        ("pending late reports keep a late failure", 3, vec![failed_mark(Some(Unkept::LateReports))
+            .map_err(|error| error.with_kept(vec![None, None, Some(run("fail"))]))],
+            "run a,b,c; stop; save a:late reports+fault,b:late reports+fault,c:late reports/fail+fault"),
+        ("pending reasonless with a kept failure is not retried", 3, vec![Err(RunError::from(Ending::Pending {
+            message: "pending".into(), fault: None, tracer_fault: false, unkept: None,
+            retry_on_change: None, reads: Vec::new(),
+        }).with_kept(vec![None, Some(run("fail")), None]))],
+            "run a,b,c; save a:pending,b:pending/fail,c:pending"),
+        ("pending retried alone keeps its failure", 2, vec![partial(), Err(RunError::from(Ending::Pending {
+            message: "pending".into(), fault: None, tracer_fault: false, unkept: Some(Unkept::LateReports),
+            retry_on_change: None, reads: Vec::new(),
+        }).with_kept(vec![Some(run("fail"))]))], "run a,b; save a:fail; run b; save b:late reports/fail"),
+        ("pending mark after a split keeps its offset", 3, vec![Ok(vec![run("pass")]), failed_mark(None)
+            .map_err(|error| error.with_kept(vec![None, Some(run("fail"))]))],
+            "run a,b,c; save a:pass; run b,c; stop; save b:mark,c:mark/fail"),
     ] {
         let added = (label.starts_with("unfinished ") && label != "unfinished") || label == "fatal keeps finished";
         if selected.map_or(added, |wanted| wanted != label) { continue; }
         let unit: Vec<_> = cases[..count].iter().collect();
         let events = RefCell::new(Vec::new());
         let mut script = script.into_iter();
+        let reported = |kept: Vec<Option<TestRun>>| {
+            assert!(kept.len() <= 1, "{label}: kept slots {}", kept.len());
+            kept.into_iter().next().flatten().map_or_else(String::new, |run| format!("/{}", run.outcome))
+        };
         let log = |kind: &str, batch: Batch, late: Option<MetFault>| {
             let entries = batch.into_iter().map(|(at, result)| {
                 let outcome = match result {
-                    Some(Err(RunError { ending: Ending::Pending { changed: Some(file), .. }, .. })) => format!("unkept:{file}"),
+                    Some(Err(RunError { ending: Ending::Pending { unkept: None, retry_on_change: None, .. }, kept, faults, .. }))
+                        if matches!(faults.as_slice(), [m] if m.fault.reason == cjin_cases::NO_TEMP_FOLDER && m.met == met.met) =>
+                        format!("mark{}", reported(kept)),
+                    Some(Err(RunError { ending: Ending::Pending { message, unkept: None, .. }, kept, faults, .. }))
+                        if faults.is_empty() => {
+                        assert_eq!(message, "pending", "{label}");
+                        format!("pending{}", reported(kept))
+                    }
+                    Some(Err(RunError { ending: Ending::Pending { unkept: Some(reason), .. }, kept, faults, .. })) => {
+                        let reason = match reason {
+                            Unkept::Changed(file) => format!("unkept:{file}"),
+                            Unkept::LateReports => "late reports".into(),
+                        };
+                        let context = match faults.as_slice() {
+                            [m] if label.starts_with("pending ") && m.met == met.met => "+fault",
+                            _ => "",
+                        };
+                        format!("{reason}{}{context}", reported(kept))
+                    }
                     Some(Ok(run)) => match run.fault {
                         Some(fault) => {
                             assert_eq!(fault, met, "{label}");

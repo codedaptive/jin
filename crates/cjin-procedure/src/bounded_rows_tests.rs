@@ -1,9 +1,10 @@
 use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use cjin_rows::UNCHECKED;
-use cjin_rows::{ReadRows, Row, RowSource};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 #[derive(Default)]
@@ -11,6 +12,7 @@ pub(super) struct Rows {
     calls: AtomicUsize,
     list_calls: AtomicUsize,
     walks: AtomicUsize,
+    evidence: Mutex<Vec<Option<RunEvidence>>>,
     outside_fault: Option<String>,
     ticks: AtomicU64,
 }
@@ -72,9 +74,27 @@ impl RowSource for Rows {
         ReadRows { rows: Vec::new(), untracked: Vec::new(), outputs: BTreeSet::new() }
     }
 
-    fn changed_since(&self, _rows: &[Row], _started: SystemTime) -> Option<String> {
+    fn changed_since(&self, _: &[Row], _: SystemTime, evidence: Option<&RunEvidence>) -> Option<String> {
+        self.evidence.lock().unwrap().push(evidence.cloned());
         None
     }
+}
+
+#[test]
+fn changed_since_forwards_each_runs_evidence_unchanged() {
+    let rows = Rows::default();
+    let bounded = BoundedRows::new(&rows, &|| Duration::ZERO, CHECK_BUDGET);
+    let traced = RunEvidence {
+        created: BTreeSet::from(["/work/new".into()]),
+        removed: BTreeSet::from(["/work/gone".into()]),
+        renamed: BTreeMap::from([("/work/to".into(), "/work/from".into())]),
+        unresolved: BTreeSet::from(["/work/new".into()]),
+    };
+    let runs = [Some(traced), None, Some(RunEvidence::default())];
+    for evidence in &runs {
+        let _ = bounded.changed_since(&[], SystemTime::UNIX_EPOCH, evidence.as_ref());
+    }
+    assert_eq!(rows.evidence.lock().unwrap().as_slice(), &runs);
 }
 
 #[test]

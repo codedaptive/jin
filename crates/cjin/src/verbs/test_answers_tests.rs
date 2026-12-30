@@ -13,7 +13,7 @@ fn missing(unread: &[(&str, &str)]) -> Vec<Recorded> {
 
 fn read(rows: &[(i64, &str, &str)]) -> Vec<Recorded> {
     rows.iter().map(|(time, id, outcome)| Recorded::Read(Observation {
-        time: At(*time), id: id.to_string(), outcome: outcome.to_string(), cjin: None, reason: Some(Reason::Exit(3)),
+        time: At(*time), id: id.to_string(), outcome: outcome.to_string(), cjin: None, reason: Some(Reason::Exit(3)), duration_ms: None,
     })).collect()
 }
 

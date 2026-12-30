@@ -3,7 +3,7 @@ use cjin_launch::Launch;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
-use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun};
+use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun, Unkept};
 use cjin_store::{History, Observations, RegistrationIndex};
 use std::sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Barrier};
 use store_memory::Memory;
@@ -39,7 +39,7 @@ fn completed(case: &TestCase) -> TestRun {
     TestRun {
         reason: None, input_gap: 0,
         outcome: if case.id == "p:4" { "fail" } else { "pass" }.into(),
-        output: case.id.clone(), why: String::new(), duration_ms: 1,
+        output: case.id.clone(), why: String::new(), duration_ms: Some(1), file_duration_ms: None,
         leftovers: vec![format!("{}.tmp", case.id)],
         rows: vec![Row::new(WT, &case.id, "hash")], group: None,
         untracked: Vec::new(), fault: None,
@@ -93,7 +93,7 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
         if case.id == "p:1" {
             return Err(RunError::from(Ending::Pending {
                 retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
-                message: "edited".into(), changed: Some("x".into()), tracer_fault: false, fault: None,
+                message: "edited".into(), unkept: Some(Unkept::Changed("x".into())), tracer_fault: false, fault: None,
                 reads: Vec::new(),
             }));
         }
@@ -192,7 +192,7 @@ fn a_recurring_pending_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
         let case = unit[0];
         if case.id == "p:2" {
             return Err(RunError::from(Ending::Pending {
-                message: "left child".into(), changed: None, tracer_fault: false, fault: None,
+                message: "left child".into(), unkept: None, tracer_fault: false, fault: None,
                 retry_on_change: Some(inputs.clone()),
                 reads: Vec::new(),
             }));

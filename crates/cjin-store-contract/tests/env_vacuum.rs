@@ -1,4 +1,5 @@
 // codechi:test zit
+mod support;
 use ccsrv_db::OpenMode::Write;
 use cjin_rows::{Row, ENV, WT};
 use cjin_store::{BuildReads, Inventories};
@@ -13,12 +14,12 @@ fn version_ten_set_aside_leaves_no_raw_env_bytes_and_vacuums_once() {
     let raw = token.repeat(400);
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let rows = [Row::new(ENV, "SECRET_A", raw)];
-    db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None).unwrap();
+    db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None, &[("a".into(), "tests/a.py".into())]).unwrap();
     db.save_build_reads("unit", "artifact", &rows).unwrap();
     drop(db);
 
     let sql = Connection::open(&path).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
+    support::mark_version(&sql, 10);
     drop(sql);
     assert!(std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value must be present before the set-aside");
 
@@ -53,7 +54,7 @@ fn a_version_ten_set_aside_keeps_an_undecodable_block_unchanged() {
         let raw = format!("not json {}", token.repeat(400));
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let rows = [Row::new(WT, "file", "hash")];
-        db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None).unwrap();
+        db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None, &[("a".into(), "tests/a.py".into())]).unwrap();
         db.save_build_reads("unit", "artifact", &rows).unwrap();
         drop(db);
 
@@ -62,7 +63,7 @@ fn a_version_ten_set_aside_keeps_an_undecodable_block_unchanged() {
             "input_blocks.data" => sql.execute("INSERT INTO input_blocks (id, data) VALUES (77, ?1)", [&raw]).unwrap(),
             _ => sql.execute("UPDATE crate_builds SET reads=?1 WHERE unit='unit' AND artifact='artifact'", [&raw]).unwrap(),
         };
-        sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
+        support::mark_version(&sql, 10);
         drop(sql);
         assert!(std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "{case}: raw token must be present before the set-aside");
 

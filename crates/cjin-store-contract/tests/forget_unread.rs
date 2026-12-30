@@ -18,7 +18,7 @@ fn forget_test_clears_only_errors_and_disputes() {
     ] {
         both(|store| {
             let saved: Vec<_> = records.iter().map(|(key, outcome, stays)| {
-                (key, store.save_run(&run(key, outcome, &[])).unwrap(), stays)
+                (key, store.save_run(&run(key, outcome, &[]), &[]).unwrap(), stays)
             }).collect();
             let keys: Vec<String> = keys.iter().map(|key| (*key).to_string()).collect();
             assert_eq!(store.forget_test("a", &keys, None).unwrap(), count, "{case}");
@@ -36,9 +36,9 @@ fn forget_test_clears_only_errors_and_disputes() {
 #[test]
 fn forget_test_ignores_a_forgotten_pass_when_a_later_fail_is_plain() {
     both(|store| {
-        store.save_run(&run("k", "pass", &[])).unwrap();
+        store.save_run(&run("k", "pass", &[]), &[]).unwrap();
         assert_eq!(store.clear_tests(&["a".into()]).unwrap(), 1);
-        let failed = store.save_run(&run("k", "fail", &[])).unwrap();
+        let failed = store.save_run(&run("k", "fail", &[]), &[]).unwrap();
         assert_eq!(store.forget_test("a", &["k".into()], None).unwrap(), 0);
         let history = store.observations_of(&["a".into()]).unwrap();
         assert!(matches!(&history[&("a".into(), "k".into())][..],
@@ -52,9 +52,9 @@ fn forget_test_ignores_a_forgotten_pass_when_a_later_fail_is_plain() {
 fn forget_test_leaves_every_record_with_unreadable_inputs() {
     damaged("lost set", OpenMode::Write, |db| {
         let inputs = [cjin_rows::Row::new(cjin_rows::WT, "source", "one")];
-        db.save_run(&run("k", "pass", &inputs)).unwrap();
-        db.save_run(&run("k", "fail", &inputs)).unwrap();
-        db.save_run(&run("k2", "pass", &[])).unwrap();
+        db.save_run(&run("k", "pass", &inputs), &[]).unwrap();
+        db.save_run(&run("k", "fail", &inputs), &[]).unwrap();
+        db.save_run(&run("k2", "pass", &[]), &[]).unwrap();
     }, &[Damage::SetGone { test: "a".into(), key: "k".into() }], |db| {
         assert_eq!(db.forget_test("a", &["k".into(), "k2".into()], None).unwrap(), 0);
         let seen = db.observations_of(&["a".into()]).unwrap();
@@ -71,8 +71,8 @@ fn a_key_whose_own_inputs_are_lost_keeps_its_unread_records_and_their_reasons() 
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let inputs = [cjin_rows::Row::new(cjin_rows::WT, "source", "one")];
-    let older = db.save_run(&run("k", "error", &inputs)).unwrap();
-    let newer = db.save_run(&run("k", "error", &inputs)).unwrap();
+    let older = db.save_run(&run("k", "error", &inputs), &[]).unwrap();
+    let newer = db.save_run(&run("k", "error", &inputs), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE id=?1", [&older]).unwrap(), 1);
     assert_eq!(sql.execute("UPDATE observations SET time=20, outcome='bogus' WHERE id=?1", [&newer]).unwrap(), 1);
@@ -101,8 +101,8 @@ fn forget_test_never_clears_a_keyless_record() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-        let older = db.save_run(&run("old", "error", &[])).unwrap();
-        let newer = db.save_run(&run("k", "error", &[])).unwrap();
+        let older = db.save_run(&run("old", "error", &[]), &[]).unwrap();
+        let newer = db.save_run(&run("k", "error", &[]), &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         for (id, time) in [(&older, 10), (&newer, 20)] {
             assert_eq!(sql.execute("UPDATE observations SET time=?2 WHERE id=?1", (id, time)).unwrap(), 1, "{case}");
@@ -132,8 +132,8 @@ fn forget_test_leaves_unreadable_records_and_clears_readable_records() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-        let older = db.save_run(&run("k", "pass", &[])).unwrap();
-        let newer = db.save_run(&run("k", newer_outcome, &[])).unwrap();
+        let older = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
+        let newer = db.save_run(&run("k", newer_outcome, &[]), &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=1 WHERE id=?1", [&older]).unwrap(), 1, "{case}");
         assert_eq!(sql.execute("UPDATE observations SET time=2 WHERE id=?1", [&newer]).unwrap(), 1, "{case}");

@@ -91,14 +91,14 @@ fn resaving_the_newest_readable_receipt_does_not_renumber_it() {
 fn save_runs_made_with_skips_a_damaged_version_set_id() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    db.save_runs_made_with(&[run("first", "pass", &[])], "cargo", "root", &[("rustc".into(), "1".into())]).unwrap();
+    db.save_runs_made_with(&[run("first", "pass", &[])], "cargo", "root", &[("rustc".into(), "1".into())], &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("CREATE TABLE damaged_version_sets (id INTEGER, runner TEXT, tools TEXT, root TEXT, UNIQUE(id));
         INSERT INTO damaged_version_sets SELECT id, runner, tools, root FROM version_sets;
         DROP TABLE version_sets;
         ALTER TABLE damaged_version_sets RENAME TO version_sets;
         INSERT INTO version_sets (id, runner, tools, root) VALUES (X'ff', 'other', '[]', 'other');").unwrap();
-    let saved = db.save_runs_made_with(&[run("second", "pass", &[])], "cargo", "root", &[("rustc".into(), "2".into())]);
+    let saved = db.save_runs_made_with(&[run("second", "pass", &[])], "cargo", "root", &[("rustc".into(), "2".into())], &[]);
     assert!(saved.is_ok(), "saving past an unreadable version set should succeed: {saved:?}");
     let ids = saved.unwrap();
     assert_eq!(sql.query_row::<i64, _, _>("SELECT versions FROM observations WHERE id=?1", [&ids[0]], |r| r.get(0)).unwrap(), 2);

@@ -22,7 +22,7 @@ fn cargo_listing_keeps_root_when_metadata_creates_its_lock() {
             if top.join("Cargo.lock").exists() {
                 observed.store(true, Ordering::SeqCst);
                 cjin_rows::WatchedChanges {
-                    written: ["Cargo.lock".into()].into(), named: ["Cargo.lock".into()].into(), lost: false,
+                    written: ["Cargo.lock".into()].into(), named: ["Cargo.lock".into()].into(), lost: false, late: false, mark_error: None,
                 }
             } else {
                 cjin_rows::WatchedChanges::default()

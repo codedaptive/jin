@@ -239,9 +239,9 @@ fn holding_keys_rejects_a_stored_result_with_unreadable_node_code() {
     let states = FileStates(repo.states.clone());
     let rows = [Row::new(NODE, "zone:a", zone_code(&repo))];
     repo.store.save_run(&SavedRun {
-        test: &test, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
+        test: &test, key: "stored", rows: &rows, duration_ms: Some(1), platform: "test",
         outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     let keys = repo.with_world(|world| cjin_procedure::holding_keys(
         world.config, world.top, world.repo, &states, world.rows, world.runners, world.store, &test,
     )).unwrap();

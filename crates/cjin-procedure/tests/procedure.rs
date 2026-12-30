@@ -196,6 +196,7 @@ fn plan_names_failed_cargo_root_and_keeps_other_root() {
     let rows = [cjin_rows::Row::new(cjin_rows::WT, unlevelled, "1")];
     cjin_store::Inventories::save_inventory_needing(
         &repo.store, "rs:a/x", "old", &rows, &["rs:a/x/test/three::works".into()], &[], None,
+        &[("rs:a/x/test/three::works".into(), unlevelled.into())],
     ).unwrap();
     repo.edit("a/src.py", "2");
     let report = repo.with_world(|world| {
@@ -234,6 +235,7 @@ fn plan_size_of_a_full_run_never_counts_a_failed_root() {
     cjin_store::Inventories::save_inventory_needing(
         &repo.store, "rs:a", "kept", &rows,
         &["rs:a/test/top::works".into(), "rs:a/x/test/one::works".into()], &[], None,
+        &[("rs:a/test/top::works".into(), files[0].into()), ("rs:a/x/test/one::works".into(), files[1].into())],
     ).unwrap();
     repo.edit("a/src.py", "2");
     let report = repo.with_world(|world| {
@@ -292,7 +294,7 @@ fn a_run_whose_input_changed_is_one_finding_and_runs_at_the_next_call() {
     let test = id("a/test_one.py");
     let message = "a/data changed while it ran";
     repo.errors.insert(test.clone(), RunError::from(Ending::Pending {
-        message: message.into(), fault: None, tracer_fault: false, changed: None,
+        message: message.into(), fault: None, tracer_fault: false, unkept: None,
         retry_on_change: Some(vec![cjin_rows::Row::new(cjin_rows::WT, "a/data", "1")]), reads: vec![],
     }));
     let (report, proved) = repo.prove("zut", None, false, false);

@@ -5,7 +5,7 @@ use crate::{Observation, RecordTime};
 #[test]
 fn picks_the_newest_skip_breaking_ties_by_id() {
     let row = |id: &str, time| Observation {
-        id: id.into(), outcome: "skipped".into(), cjin: None, time: RecordTime::At(time), reason: None,
+        id: id.into(), outcome: "skipped".into(), cjin: None, time: RecordTime::At(time), reason: None, duration_ms: None,
     };
     let older = row("older", 1);
     let newer = row("newer", 2);

@@ -43,9 +43,11 @@ impl Cargo<'_> {
         let mut named = Vec::new();
         let inputs_not_known = std::cell::Cell::new(false);
         let mut registration = Ok(());
+        let mut failures = Vec::new();
         let run = execute(&self.ctx, case, started, command, |trace| {
             code = trace.code;
             stop = trace.stop;
+            failures = Self::refused_failures(code, stop, trace.output, names);
             if !trace.named.is_empty() {
                 named = super::case_reads::case_reads(
                     trace.named, names, self.ctx.evaluator.top(), trace.reads, trace.failed_reads, trace.kinds,
@@ -61,10 +63,11 @@ impl Cargo<'_> {
         }, &|fault| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
         });
-        if let Err(error) = registration {
-            return Err(Self::keep_finished(error.into(), run.ok(), cases.len(), names));
-        }
-        let mut run = run.map_err(|refused| Refused::into_error(*refused))?;
+        let mut run = match (run, registration) {
+            (Ok(run), Ok(())) => run,
+            (Ok(run), Err(error)) => return Err(Self::keep_finished(error.into(), run, cases.len(), names)),
+            (Err(refused), registration) => return Err(Self::keep_refused(*refused, registration, failures)),
+        };
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
@@ -88,11 +91,48 @@ impl Cargo<'_> {
         Ok((run, code, stop))
     }
 
-    fn keep_finished(error: RunError, run: Option<TestRun>, count: usize, names: &[&str]) -> RunError {
-        let (mut kept, mut left) = match run {
-            None => (Vec::new(), None),
-            Some(run) if count == 1 && run.fault.is_none() => (vec![Some(run)], None),
-            Some(mut run) => (Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0), run.fault.take()),
+    fn refused_failures(code: Option<i32>, stop: Option<Stop>, output: &str, names: &[&str]) -> Vec<Option<(String, String)>> {
+        match (code, stop) {
+            (None, Some(Stop::Cut(_))) => cjin_outcome::cargo_finished(output, names).0.into_iter()
+                .map(|verdict| verdict.filter(|(outcome, _)| outcome == "fail")).collect(),
+            (Some(exit), _) if exit != 0 => cjin_outcome::cargo_failures(code, output, names),
+            _ => Vec::new(),
+        }
+    }
+
+    fn keep_refused(refused: Refused, registration: Result<(), cjin_runner::StepFault>, failures: Vec<Option<(String, String)>>) -> RunError {
+        let kept = if failures.iter().any(Option::is_some) {
+            Self::reported(&TestRun {
+                leftovers: Vec::new(), input_gap: 0, outcome: String::new(), reason: None, fault: None,
+                why: String::new(), output: String::new(), duration_ms: None, file_duration_ms: None,
+                rows: refused.inputs.clone(), group: None, untracked: Vec::new(),
+            }, failures)
+        } else {
+            vec![None; failures.len()]
+        };
+        let mut error = refused.into_error();
+        if let Err(step) = registration {
+            let registered = RunError::from(step);
+            let promote = match (&registered.ending, &error.ending) {
+                (Ending::Bounded { .. }, Ending::Fatal(_) | Ending::Bounded { .. }) => false,
+                (Ending::Bounded { stop: cjin_runner::StopKind::Bound, .. }, Ending::Pending { unkept, fault, .. }) => {
+                    unkept.is_none() && fault.is_none() && error.faults.is_empty()
+                }
+                _ => true,
+            };
+            if promote {
+                error.ending = registered.ending;
+                error.faults.splice(..0, registered.faults);
+            }
+        }
+        Self::keep_reported(error, kept, None)
+    }
+
+    fn keep_finished(error: RunError, mut run: TestRun, count: usize, names: &[&str]) -> RunError {
+        let (mut kept, mut left) = if count == 1 && run.fault.is_none() {
+            (vec![Some(run)], None)
+        } else {
+            (Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0), run.fault.take())
         };
         match error.ending {
             Ending::Bounded { message, stop } => {

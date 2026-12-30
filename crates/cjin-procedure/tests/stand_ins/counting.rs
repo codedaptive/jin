@@ -116,11 +116,14 @@ impl Observations for Counting<'_> {
     read!(unsettled_among(prefixes: &[String]) -> BTreeSet<String>);
     read!(output_for(id: &str) -> Option<String>);
     read!(observation_of(id: &str) -> Option<StoredObservation>);
-    record!(save_runs(runs: &[SavedRun]) -> Vec<String>);
-    record!(save_runs_made_with(runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)]) -> Vec<String>);
-    record!(save_run(run: &SavedRun) -> String);
+    record!(save_runs(runs: &[SavedRun], files: &[FileTime<'_>]) -> Vec<String>);
+    record!(save_runs_made_with(
+        runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], files: &[FileTime<'_>]
+    ) -> Vec<String>);
+    record!(save_run(run: &SavedRun, files: &[FileTime<'_>]) -> String);
     record!(save_runs_replacing(
-        runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], replaced: &[(String, Vec<String>)], kept: &[String]
+        runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
+        replaced: &[(String, Vec<String>)], kept: &[String], files: &[FileTime<'_>]
     ) -> Vec<String>);
     record!(forget_test(test: &str, keys: &[String], because: Option<&str>) -> usize);
     record!(clear_tests(tests: &[String]) -> usize);
@@ -130,6 +133,7 @@ impl RegistrationIndex for Counting<'_> {
     read!(registrations_of(tests: &[String]) -> Registrations);
     read!(latest_keys(tests: &[String]) -> HashMap<String, Newest>);
     read!(rows_of(test: &str, key: &str) -> Vec<Row>);
+    read!(file_times_of(files: &[(String, String)]) -> HashMap<(String, String), i64>);
 }
 
 impl Paths for Counting<'_> {
@@ -142,7 +146,8 @@ impl Paths for Counting<'_> {
 impl Inventories for Counting<'_> {
     read!(inventories_of(source: &str) -> Vec<StoredInventory>);
     record!(save_inventory_needing(
-        source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&BTreeMap<String, String>>
+        source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
+        needs_features: Option<&BTreeMap<String, String>>, test_files: &[(String, String)]
     ) -> ());
     record!(save_failed_inventory(source: &str, key: &str, rows: &[Row], failure: &str) -> ());
 }

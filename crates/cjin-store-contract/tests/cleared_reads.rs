@@ -13,22 +13,22 @@ fn cleared_results_no_longer_answer_by_id() {
         both(|store| {
             let name = ["memory", "database"][backend.get()];
             backend.set(backend.get() + 1);
-            let old = store.save_run(&run("k", "pass", &[])).unwrap();
+            let old = store.save_run(&run("k", "pass", &[]), &[]).unwrap();
             let kept = match case {
                 "forget" => {
                     assert_eq!(store.clear_tests(&["a".into()]).unwrap(), 1);
-                    let kept = store.save_run(&run("other", "fail", &[])).unwrap();
+                    let kept = store.save_run(&run("other", "fail", &[]), &[]).unwrap();
                     kept
                 }
                 "replace with run" => store.save_runs_replacing(
                     &[run("k", "fail", &[])], "cargo", "crates/a", &[],
-                    &[("a".into(), vec!["k".into()])], &[],
+                    &[("a".into(), vec!["k".into()])], &[], &[],
                 ).unwrap()[0].clone(),
                 "replace pass with skip" => {
-                    let kept = store.save_run(&run("k", "fail", &[])).unwrap();
+                    let kept = store.save_run(&run("k", "fail", &[]), &[]).unwrap();
                     let skip = store.save_runs_replacing(
                         &[run("k", SKIPPED, &[])], "cargo", "crates/a", &[],
-                        &[("a".into(), vec!["k".into()])], &[],
+                        &[("a".into(), vec!["k".into()])], &[], &[],
                     ).unwrap();
                     assert!(store.observation_of(&skip[0]).unwrap().is_some(), "{case} {name}: new skip");
                     kept

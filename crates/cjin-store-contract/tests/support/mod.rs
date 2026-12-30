@@ -7,7 +7,27 @@ use rusqlite::{params, Connection};
 use store_memory::{Damage, Memory};
 
 #[allow(dead_code)]
-pub(super) const VERSION: i64 = 21;
+pub(super) const VERSION: i64 = 22;
+
+#[allow(dead_code)]
+pub(super) fn mark_version(sql: &Connection, version: i64) {
+    sql.execute("UPDATE _storagekit_migrations SET version=?1 WHERE kit_id='ccjin'", [version]).unwrap();
+    if version < 22 {
+        sql.execute_batch("DROP TABLE file_times;
+            ALTER TABLE observations DROP COLUMN duration_ms;
+            ALTER TABLE registrations RENAME TO measured;
+            CREATE TABLE registrations (test TEXT NOT NULL, key TEXT NOT NULL, duration_ms INTEGER NOT NULL,
+                platform TEXT NOT NULL, time INTEGER NOT NULL, PRIMARY KEY (test, key));
+            INSERT INTO registrations SELECT test, key, duration_ms, platform, time FROM measured;
+            DROP TABLE measured;").unwrap();
+    }
+    if version < 21 {
+        for table in ["observations", "outputs", "holds"] {
+            sql.execute_batch(&format!("DROP INDEX IF EXISTS {table}_serial; ALTER TABLE {table} DROP COLUMN serial;")).unwrap();
+        }
+    }
+    if version <= 10 { sql.execute_batch("DROP TABLE IF EXISTS env_digest_pending;").unwrap(); }
+}
 
 #[allow(dead_code)]
 pub(super) fn read(observed: &[Recorded]) -> Vec<&Observation> {
@@ -165,7 +185,7 @@ pub(super) fn prune() -> Prune {
 }
 #[allow(dead_code)]
 pub(super) fn run<'a>(key: &'a str, outcome: &'a str, rows: &'a [Row]) -> SavedRun<'a> {
-    SavedRun { test: "a", key, rows, duration_ms: 42, platform: "p", outcome, reason: None, output: "log", caller: "test", group: None }
+    SavedRun { test: "a", key, rows, duration_ms: Some(42), platform: "p", outcome, reason: None, output: "log", caller: "test", group: None }
 }
 #[allow(dead_code)]
 pub(super) fn assert_no_unlinked_sets(dir: &std::path::Path) {

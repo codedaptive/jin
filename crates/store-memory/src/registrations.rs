@@ -1,5 +1,6 @@
 use super::newest::newest;
 use super::*;
+use cjin_store::LatestDuration;
 use std::collections::BTreeSet;
 
 impl RegistrationIndex for Memory {
@@ -13,6 +14,11 @@ impl RegistrationIndex for Memory {
     }
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
         self.access("rows_of", true, |state| Ok(state.rows.get(&(test.into(), key.into())).map(|rows| rows.to_vec()).unwrap_or_default()))
+    }
+    fn file_times_of(&self, files: &[(String, String)]) -> Result<HashMap<(String, String), i64>, String> {
+        self.access("file_times_of", true, |state| {
+            Ok(files.iter().filter_map(|key| state.file_times.get(key).map(|ms| (key.clone(), *ms))).collect())
+        })
     }
 }
 impl Paths for Memory {
@@ -53,7 +59,7 @@ impl Memory {
     pub(super) fn registrations_where(state: &State, tests: Option<&[String]>) -> Registrations {
         let mut out = Registrations::default();
         for (test, (answer, duration)) in newest(state, tests) {
-            out.duration_ms.insert(test.clone(), duration);
+            out.duration_ms.extend(answered(duration).map(|ms| (test.clone(), ms)));
             out.latest_key.insert(test, answer);
         }
         let mut records: HashMap<&String, Vec<_>> = HashMap::new();
@@ -81,6 +87,14 @@ impl Memory {
             }
         }
         out
+    }
+}
+
+fn answered(duration: LatestDuration) -> Option<Option<i64>> {
+    match duration {
+        LatestDuration::Measured(ms) => Some(Some(ms)),
+        LatestDuration::Unmeasured => Some(None),
+        LatestDuration::Tied => None,
     }
 }
 

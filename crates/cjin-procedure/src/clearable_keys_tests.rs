@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 #[test]
 fn clearable_keys_selects_errors_and_disputes_for_the_test() {
     let read = |outcomes: &[&str]| (0..).zip(outcomes).map(|(i, outcome)| Recorded::Read(Observation {
-        time: RecordTime::At(i), id: format!("record-{i}"), outcome: (*outcome).into(), cjin: None, reason: None,
+        time: RecordTime::At(i), id: format!("record-{i}"), outcome: (*outcome).into(), cjin: None, reason: None, duration_ms: None,
     })).collect::<Vec<_>>();
     let mut damaged = read(&["error"]);
     damaged.push(Recorded::Damaged(DamagedRecord {

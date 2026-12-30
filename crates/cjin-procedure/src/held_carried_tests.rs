@@ -46,9 +46,9 @@ fn carried_tests_are_counted_once_and_the_receipt_reports_its_full_count() {
             }
             if ran {
                 report.ran.push(Ran {
-                    case: case(), outcome: "fail".into(), why_error: String::new(), reason: None, seconds: 0.0,
+                    case: case(), outcome: "fail".into(), why_error: String::new(), reason: None, seconds: Some(0.0),
                     result_id: "failed-t2".into(), output: String::new(), rows: vec![], reads: vec![],
-                    compiled: Default::default(), why: vec![], duration_ms: 0,
+                    compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
                 });
             }
             held_carried::held_carried(&mut report, "zone:a", "zut", rid, old.as_ref(), Some(&new));

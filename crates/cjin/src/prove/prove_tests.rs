@@ -23,6 +23,15 @@ fn prove_in_stops_before_launch_for_an_unresolved_worktree() {
 }
 
 #[test]
+fn events_since_reports_nothing_without_a_watcher() {
+    let events = super::events_since(None, std::time::SystemTime::now());
+    assert!(events.written.is_empty());
+    assert!(events.named.is_empty());
+    assert!(!events.late);
+    assert_eq!(events.mark_error, None);
+}
+
+#[test]
 fn resolve_base_records_the_fault_after_lookup() {
     let met = std::time::Instant::now();
     for (base, cause) in [(

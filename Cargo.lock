@@ -552,6 +552,7 @@ dependencies = [
  "cjin-rows",
  "cjin-store",
  "cjin-store-db",
+ "procio",
  "rusqlite",
  "serde_json",
  "store-memory",

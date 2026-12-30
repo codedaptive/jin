@@ -86,12 +86,13 @@ macro_rules! manifest_without_result_cases {
                 repo.states.insert(file.into(), "1".into());
                 repo.base.insert(file.into(), "1".into());
                 repo.listing_rows = true;
-                cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "listed", &[], &[test.into()], &[], None).unwrap();
+                cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "listed", &[],
+                    &[test.into()], &[], None, &[(test.into(), repo.inline[test].clone())]).unwrap();
                 if $saved {
                     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-                        test, key: "old-key", rows: &[], duration_ms: 1, platform: "",
+                        test, key: "old-key", rows: &[], duration_ms: Some(1), platform: "",
                         outcome: "pass", reason: None, output: "", caller: "", group: None,
-                    }]).unwrap();
+                    }], &[]).unwrap();
                 }
                 repo.answers.insert((test.into(), file.into()), $answer);
                 repo.edit(file, "2");
@@ -135,13 +136,14 @@ macro_rules! listing_members_cases {
                     repo.states.remove("a");
                     repo.base.remove("a");
                 } else {
-                    cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "listed", &[], &[test.into()], &[], None).unwrap();
+                    cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "listed", &[],
+                        &[test.into()], &[], None, &[(test.into(), repo.inline[test].clone())]).unwrap();
                     let members = [cjin_rows::Row::new(cjin_rows::LIST, "a", "before")];
                     let group = cjin_rows::group_row(&format!("build:{test}"), &members);
                     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-                        test, key: "old-key", rows: std::slice::from_ref(&group), duration_ms: 1, platform: "",
+                        test, key: "old-key", rows: std::slice::from_ref(&group), duration_ms: Some(1), platform: "",
                         outcome: "pass", reason: None, output: "", caller: "", group: Some((&group.name, &group.hash, &members)),
-                    }]).unwrap();
+                    }], &[]).unwrap();
                 }
                 repo.answers.insert((test.into(), $file.into()), $answer);
                 repo.edit($file, "1");

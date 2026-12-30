@@ -7,7 +7,7 @@ pub(super) fn registration_rows(
     store: &dyn RowStore, tests: &[&str],
 ) -> Result<BTreeMap<String, Vec<StorageRow>>, DbError> {
     let which = among("registrations", "test", tests);
-    let rows = store.query_projected("registrations", &["test", "key", "time"], Some(&which), &[], None, None);
+    let rows = store.query_projected("registrations", &["test", "key", "time", "duration_ms"], Some(&which), &[], None, None);
     let mut grouped = BTreeMap::new();
     for row in rows.map_err(Db::kit)? {
         if let Some(Text(test)) = row.get("test") {

@@ -17,6 +17,24 @@ fn failing(read: &'static str) -> Repo {
     repo
 }
 
+fn check_placement_failure(wrong: &mut Vec<String>) {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.listing_rows = true;
+    repo.edit("a/src.py", "2");
+    repo.file_of_error = Some(RunFault::Failed("4:cannot determine the test file".into()));
+    let (report, progress, result) = repo.prove_carried("zut", Some("a"), false, false);
+    let matches = result.is_ok() && report.exit == 4
+        && report.faults.iter().any(|fault| fault.reason == "listing-incomplete")
+        && report.refusal.as_deref().is_some_and(|cause| {
+            cause.contains(&stand_ins::id("a/test_one.py")) && cause.contains("cannot determine the test file")
+        })
+        && (progress.launched, progress.listings_saved) == (0, 0);
+    if !matches {
+        wrong.push(format!("walk other error: {result:?}; {progress:?}; {}", report.text()));
+    }
+}
+
 #[test]
 fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
     let mut level_move = Repo::new();
@@ -37,34 +55,34 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         ("declared_levels", level_move, "zit", false),
     ];
     let mut wrong = Vec::new();
-    for (site, error, fault, exit) in [
-        ("walk stop", RunFault::Stopped(StopKind::Ended, TOLD.into()), false, Some(5)),
-        ("walk stop after listing fault", RunFault::Stopped(StopKind::Ended, TOLD.into()), true, Some(4)),
-        ("walk other error", RunFault::Failed("4:cannot determine the test file".into()), false, None),
+    for (site, prior_timeout, exit) in [
+        ("walk stop", false, 5),
+        ("walk stop after listing fault", true, 4),
     ] {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
-        if fault {
+        let error = RunFault::Stopped(StopKind::Ended, TOLD.into());
+        if prior_timeout {
             repo.edit("b/src.py", "2");
             repo.faulting.push("py:b".into());
+            repo.file_of_error_after_listing = Some(("py:b".into(), stand_ins::id("a/test_one.py"), error));
+        } else {
+            repo.file_of_error = Some(error);
         }
-        repo.file_of_error = Some(error.clone());
         let (report, proved) = repo.prove("zut", None, false, false);
-        let matches = match exit {
-            Some(exit) => proved.is_ok() && report.exit == exit
-                && report.findings.iter().any(|line| line == error.message())
-                && if fault {
-                    report.refusal.as_deref() == Some("py:b: b listing was stopped at the 360 s deadline, with every process it started.\n\
-                        tool fault: listing-timeout; slower path: a longer [limits] build")
-                } else {
-                    report.refusal.is_none()
-                },
-            None => proved.as_ref().err() == Some(&error),
-        };
+        let matches = proved.is_ok() && report.exit == exit
+            && report.findings.iter().any(|line| line == TOLD)
+            && if prior_timeout {
+                report.refusal.as_deref() == Some("py:b: b listing was stopped at the 360 s deadline, with every process it started.\n\
+                    tool fault: listing-timeout; slower path: a longer [limits] build")
+            } else {
+                report.refusal.is_none()
+            };
         if !matches {
             wrong.push(format!("{site}: {proved:?}; exit {}; refusal {:?}; findings {:?}", report.exit, report.refusal, report.findings));
         }
     }
+    check_placement_failure(&mut wrong);
     cjin_runner::request_stop();
     for (site, repo, level, told_ending) in rows {
         let (report, proved) = repo.prove(level, None, false, false);

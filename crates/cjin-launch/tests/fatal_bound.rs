@@ -80,7 +80,7 @@ fn a_fatal_without_a_met_fault_keeps_the_moment_the_runner_handed_it_back() {
             if unit[0].runner == "a" {
                 return Ok(vec![cjin_runner::TestRun {
                     reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-                    leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: Vec::new(), fault: None,
+                    leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: Vec::new(), fault: None,
                 }]);
             }
             while !publishing.load(std::sync::atomic::Ordering::SeqCst) { std::thread::yield_now(); }

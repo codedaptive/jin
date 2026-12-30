@@ -32,12 +32,13 @@ fn listings_replace_each_other_at_the_same_key() {
         let failed_rows = [Row::new(WT, "file", "failed")];
         let good_rows = [Row::new(WT, "file", "good")];
         store.save_failed_inventory("src", "key", &failed_rows, "boom").unwrap();
-        store.save_inventory_needing("src", "key", &good_rows, &["a".into()], &[], None).unwrap();
+        store.save_inventory_needing("src", "key", &good_rows, &["a".into()], &[], None, &[("a".into(), "tests/a.py".into())]).unwrap();
         let inventories = store.inventories_of("src").unwrap();
         assert_eq!(inventories.len(), 1);
         assert_eq!(inventories[0].key, "key");
         assert_eq!(inventories[0].rows, good_rows);
         assert_eq!(inventories[0].tests, ["a"]);
+        assert_eq!(inventories[0].test_files, [("a".to_string(), "tests/a.py".to_string())]);
         assert_eq!(inventories[0].failure, None);
         sets_linked();
 
@@ -48,6 +49,7 @@ fn listings_replace_each_other_at_the_same_key() {
         assert_eq!(inventories[0].rows, failed_rows);
         assert_eq!(inventories[0].failure.as_deref(), Some("boom"));
         assert!(inventories[0].tests.is_empty());
+        assert!(inventories[0].test_files.is_empty());
         sets_linked();
     };
     check(&Memory::default(), &|| {});
@@ -58,7 +60,7 @@ fn listings_replace_each_other_at_the_same_key() {
 #[test]
 fn good_inventory_has_no_failure() {
     both(|store| {
-        store.save_inventory_needing("src", "key", &[], &["a".into()], &["skip".into()], None).unwrap();
+        store.save_inventory_needing("src", "key", &[], &["a".into()], &["skip".into()], None, &[("a".into(), "tests/a.py".into())]).unwrap();
         let inventories = store.inventories_of("src").unwrap();
         assert_eq!(inventories.len(), 1);
         assert_eq!(inventories[0].key, "key");
@@ -73,7 +75,7 @@ fn database_reads_and_writes_both_inventory_encodings() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let rows = [Row::new(WT, "file", "v")];
-    db.save_inventory_needing("src", "good", &rows, &["a".into()], &["skip".into()], None).unwrap();
+    db.save_inventory_needing("src", "good", &rows, &["a".into()], &["skip".into()], None, &[("a".into(), "tests/a.py".into())]).unwrap();
     db.save_failed_inventory("src", "failed", &rows, "boom").unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for (key, encoded) in [
@@ -104,7 +106,7 @@ fn database_reads_and_writes_both_inventory_encodings() {
 fn prune_failed_listing(store: &dyn Store) {
     store.save_failed_inventory("a", "k1", &[Row::new(WT, "file", "k1")], "boom").unwrap();
     for key in ["k2", "k3"] {
-        store.save_inventory_needing("a", key, &[Row::new(WT, "file", key)], &[], &[], None).unwrap();
+        store.save_inventory_needing("a", key, &[Row::new(WT, "file", key)], &[], &[], None, &[]).unwrap();
     }
     store.prune(&prune()).unwrap();
     let mut keys: Vec<_> = store.inventories_of("a").unwrap().into_iter().map(|inventory| inventory.key).collect();

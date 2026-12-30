@@ -19,13 +19,16 @@ pub(crate) fn map_run(run: procio::TracedRun, outcome: Traced) -> Traced {
             named.entry(name.clone()).or_default().extend(paths.iter().cloned());
         }
     }
+    let created: BTreeSet<_> = run.kinds.iter().filter(|(_, kind)| **kind == ReadKind::Create)
+        .map(|(path, _)| path.clone()).collect();
     Traced {
         named, programs,
         wall: run.report.wall,
         seen: run.report.seen,
         ended_by_jin: run.report.ended_by_jin,
         reads: run.read,
-        created: run.kinds.iter().filter(|(_, kind)| **kind == ReadKind::Create).map(|(path, _)| path.clone()).collect(),
+        unresolved_created: created.intersection(&run.unresolved).cloned().collect(),
+        created,
         writes: run.kinds.iter().filter(|(_, kind)| **kind >= ReadKind::Write).map(|(path, _)| path.clone()).collect(),
         kinds: kinds::kinds(run.kinds),
         unresolved: run.unresolved,

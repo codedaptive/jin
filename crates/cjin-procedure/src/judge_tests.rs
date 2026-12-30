@@ -1,5 +1,5 @@
 use super::*;
-use cjin_rows::{build_group, group_row, ReadRows, OUT};
+use cjin_rows::{build_group, group_row, ReadRows, RunEvidence, OUT};
 use cjin_runner::Chain;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -21,7 +21,7 @@ impl RowSource for Rows<'_> {
     ) -> ReadRows {
         ReadRows { rows: Vec::new(), untracked: Vec::new(), outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&RunEvidence>) -> Option<String> { None }
 }
 
 #[test]

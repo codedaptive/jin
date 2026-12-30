@@ -4,7 +4,20 @@ use cjin_launch::Launch;
 use cjin_runner::RunFault;
 use cjin_report::Report;
 use cjin_rows::{skip, Row};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+#[cfg(test)]
+#[path = "run_files_tests.rs"]
+mod tests;
+
+fn durations_by_file(estimates: HashMap<(String, String), i64>) -> BTreeMap<String, i64> {
+    let mut durations = BTreeMap::new();
+    for ((_, file), ms) in estimates {
+        let total = durations.entry(file).or_insert(0_i64);
+        *total = total.saturating_add(ms);
+    }
+    durations
+}
 
 impl Run<'_> {
     pub(crate) fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
@@ -38,7 +51,10 @@ impl Run<'_> {
             let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
             launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case).inspect_err(|fault| prepare_stop(fault, report))?);
         }
-        world.permit.open(&launch.durations);
+        launch.file_durations = durations_by_file(crate::file_estimates::file_estimates(
+            &launch.roots, &launch.files, |keys| world.store.file_times_of(keys),
+        )?);
+        world.permit.open(&launch.durations, &launch.file_durations, &launch.files);
         if missing.unusable() {
             report.pending.extend_from_slice(&to_run);
             report.remaining = report.pending.len();
@@ -102,8 +118,13 @@ impl Run<'_> {
                         let mut first = untraced.lock().unwrap_or_else(PoisonError::into_inner);
                         *first = Some(first.unwrap_or(met).min(met));
                     }
-                    if matches!(error.ending, cjin_runner::Ending::Fatal(_) | cjin_runner::Ending::Partial | cjin_runner::Ending::Bounded { .. }
-                        | cjin_runner::Ending::Unfinished { .. }) {
+                    if matches!(
+                        error.ending,
+                        cjin_runner::Ending::Fatal(_)
+                            | cjin_runner::Ending::Partial
+                            | cjin_runner::Ending::Bounded { .. }
+                            | cjin_runner::Ending::Unfinished { .. } | cjin_runner::Ending::Pending { .. }
+                    ) {
                         error.kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
                     }
                     Err(error)

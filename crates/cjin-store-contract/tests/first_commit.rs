@@ -1,4 +1,5 @@
 // codechi:test zit
+mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_store::{FirstCommit, History, OpenError, SetAside, Store};
 use cjin_store_db::{open_store, store_path};
@@ -138,8 +139,8 @@ fn version_sixteen_probes_identity_before_set_aside() {
     drop(open_store(dir.path(), SHORT, A, Write).unwrap());
     let path = store_path(dir.path(), SHORT);
     let sql = Connection::open(&path).unwrap();
-    drop_serial(&sql);
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build; ALTER TABLE observations DROP COLUMN reason;").unwrap();
+    support::mark_version(&sql, 16);
+    sql.execute_batch("ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build; ALTER TABLE observations DROP COLUMN reason;").unwrap();
     drop(sql);
     let before = std::fs::read(&path).unwrap();
     for mode in [ReadOnly, Write] {
@@ -159,7 +160,7 @@ fn newer_schema_refuses_another_repository_without_writing() {
     drop(open_store(dir.path(), SHORT, A, Write).unwrap());
     let path = store_path(dir.path(), SHORT);
     let sql = Connection::open(&path).unwrap();
-    assert_eq!(sql.execute("UPDATE _storagekit_migrations SET version=22 WHERE kit_id='ccjin'", []).unwrap(), 1);
+    assert_eq!(sql.execute("UPDATE _storagekit_migrations SET version=23 WHERE kit_id='ccjin'", []).unwrap(), 1);
     drop(sql);
     let mut failed = Vec::new();
     for (label, mode) in [("write", Write), ("read-only", ReadOnly)] {
@@ -180,7 +181,7 @@ fn newer_schema_refuses_another_repository_without_writing() {
         Err(error) => error,
         Ok(_) => panic!("read-only accepted a newer schema"),
     };
-    assert_eq!(error, OpenError::Newer { path, found: 22, ours: 21 });
+    assert_eq!(error, OpenError::Newer { path, found: 23, ours: 22 });
     assert!(failed.is_empty(), "mismatched repository cases failed: {failed:?}");
 }
 
@@ -234,8 +235,8 @@ fn version_fifteen_without_identity_is_set_aside_and_new_store_adopts() {
     let old = store_path(dir.path(), SHORT);
     let new = dir.path().join("aaaaaaaaaaaa.2.db");
     let sql = Connection::open(&old).unwrap();
-    drop_serial(&sql);
-    sql.execute_batch("DROP TABLE store_identity; UPDATE _storagekit_migrations SET version=15 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build; ALTER TABLE observations DROP COLUMN reason;").unwrap();
+    support::mark_version(&sql, 15);
+    sql.execute_batch("DROP TABLE store_identity; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build; ALTER TABLE observations DROP COLUMN reason;").unwrap();
     drop(sql);
     let before = std::fs::read(&old).unwrap();
     assert!(matches!(open_store(dir.path(), SHORT, A, ReadOnly), Err(OpenError::Missing(path)) if path == new));
@@ -246,17 +247,7 @@ fn version_fifteen_without_identity_is_set_aside_and_new_store_adopts() {
     assert_eq!(std::fs::read(&old).unwrap(), before);
     let sql = Connection::open(&new).unwrap();
     let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)).unwrap();
-    assert_eq!(version, 21);
-}
-
-fn drop_serial(sql: &Connection) {
-    for table in ["observations", "outputs", "holds"] {
-        sql.execute_batch(&format!("DROP INDEX IF EXISTS {table}_serial;")).unwrap();
-        let count: i64 = sql.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name='serial'"), [], |row| row.get(0)).unwrap();
-        if count != 0 {
-            sql.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN serial;")).unwrap();
-        }
-    }
+    assert_eq!(version, support::VERSION);
 }
 
 fn files_in(state: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
@@ -297,8 +288,8 @@ fn mismatched_short_name_is_refused_for_set_aside_without_changing_any_file() {
             let new = dir.path().join("aaaaaaaaaaaa.2.db");
             drop(open_store(dir.path(), SHORT, A, Write).unwrap());
             let sql = Connection::open(&old).unwrap();
-            drop_serial(&sql);
-            sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE store_identity; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
+            support::mark_version(&sql, 10);
+            sql.execute_batch("DROP TABLE store_identity;").unwrap();
             drop(sql);
             let db = open_store(dir.path(), SHORT, A, Write).unwrap();
             assert_eq!(db.first_commit(), Ok(FirstCommit::Id(A.to_string())));

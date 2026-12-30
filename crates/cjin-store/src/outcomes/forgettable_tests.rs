@@ -17,7 +17,7 @@ fn judges_legacy_skips_by_declared_kind() {
         (&swift, "sw:a", "error", skipped, vec![]),
     ] {
         let record = Observation {
-            time: RecordTime::At(1), id: "o".into(), outcome: outcome.into(), cjin: None, reason: None,
+            time: RecordTime::At(1), id: "o".into(), outcome: outcome.into(), cjin: None, reason: None, duration_ms: None,
         };
         let actual = forgettable(kinds, name, &[&record], |_| Ok::<_, Infallible>(Some(output.into()))).unwrap();
         assert_eq!(actual.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), expected, "{name} {kinds:?}");
@@ -41,6 +41,7 @@ fn selects_errors_and_disputes() {
             outcome: if *outcome == "legacy" { "error" } else { outcome }.to_string(),
             cjin: None,
             reason: None,
+            duration_ms: None,
         }).collect();
         let kept: Vec<_> = records.iter().collect();
         let actual = forgettable(&RunnerKinds::new(), "a", &kept, |record| Ok::<_, Infallible>(Some(

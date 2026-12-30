@@ -2,7 +2,7 @@ use crate::support::predicates::{keys, new_id_since};
 use crate::Database;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
-use cjin_store::{failed_tests, test_kind, CallState, Forgetting, Held, SavedRun};
+use cjin_store::{failed_tests, test_kind, CallState, FileTime, Forgetting, Held, SavedRun};
 
 impl Database {
     pub(super) fn save_runs_forgetting(
@@ -13,6 +13,7 @@ impl Database {
         tools: &[(String, String)],
         forgets: &[(String, Vec<String>)],
         kept: &[String],
+        files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
         self.marked()?;
         let call = if forgets.is_empty() { "save_runs" } else { "save_runs_replacing" };
@@ -26,7 +27,7 @@ impl Database {
             }
             Ok(())
         };
-        if runs.is_empty() {
+        if runs.is_empty() && files.is_empty() {
             if !forgets.is_empty() {
                 self.write(call, forget).map_err(|e| self.failure(call, e))?;
             }
@@ -46,8 +47,9 @@ impl Database {
         }, |_, records, _| Ok(Some(records)), |store, records, replaced| {
             forget(store)?;
             let mut unread = vec![];
-            let versions = crate::opening::version_set::version_set(store, runner, root, tools, &mut unread);
-            let written = versions.and_then(|versions| {
+            let written = super::save_file_times::save_file_times(store, files, &mut unread).and_then(|()| {
+                if records.is_empty() { return Ok(()) }
+                let versions = crate::opening::version_set::version_set(store, runner, root, tools, &mut unread)?;
                 for record in records {
                     record.write(store, &identity, versions, self.1.as_deref(), &mut unread)?;
                 }

@@ -55,8 +55,8 @@ fn slow_run() -> cjin_report::Ran {
         case: cjin_cases::TestCase {
             id: "py:t".into(), runner: "py".into(), kind: cjin_cases::TestKind::Pytest { node: "t".into() },
         },
-        outcome: "pass".into(), reason: None, why_error: String::new(), seconds: 6.0, result_id: String::new(),
-        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 6000,
+        outcome: "pass".into(), reason: None, why_error: String::new(), seconds: Some(6.0), result_id: String::new(),
+        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(6000), file_duration_ms: None,
     }
 }
 

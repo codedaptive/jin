@@ -25,7 +25,7 @@ fn report_distinguishes_ran_from_disputed_answers() {
     let ran = Ran {
         case: case("b"),
         outcome: "fail".into(),
-        seconds: 1.,
+        seconds: Some(1.),
         why_error: String::new(), reason: None,
         output: "bad".into(),
         result_id: "2".into(),
@@ -33,7 +33,7 @@ fn report_distinguishes_ran_from_disputed_answers() {
         reads: vec![],
         compiled: Default::default(),
         why: vec!["src/lib.rs".into()],
-        duration_ms: 1000,
+        duration_ms: Some(1000), file_duration_ms: None,
     };
     let r = Report {
         exit: 1,
@@ -85,8 +85,8 @@ fn reports_bound_only_failure_messages_in_both_formats() {
         match source {
             "ran" => report.ran.push(Ran {
                 case: case(source), outcome: outcome.into(), output: output.clone(), result_id: "1".into(),
-                why_error: String::new(), reason: None, seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(),
-                why: vec![], duration_ms: 0,
+                why_error: String::new(), reason: None, seconds: Some(0.), rows: vec![], reads: vec![], compiled: Default::default(),
+                why: vec![], duration_ms: Some(0), file_duration_ms: None,
             }),
             "answered" => report.answered.push((case(source), Answer {
                 outcome: outcome.into(), reason: None, result_id: "2".into(), message: output.clone(),
@@ -127,7 +127,7 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
         report.ran.push(Ran {
             case: TestCase { id: name.into(), runner: "p".into(), kind: TestKind::Pytest { node: name.into() } },
             outcome: "fail".into(), output: input, result_id: "1".into(), why_error: String::new(), reason: None,
-            seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+            seconds: Some(0.), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
         });
         let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(json["tests"][0]["message"], format!("{notice}{shown}"), "{name}");
@@ -158,8 +158,8 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
         if failure {
             let case = TestCase { id: "p:x".into(), runner: "p".into(), kind: TestKind::Pytest { node: "x".into() } };
             if name == "ran failure" {
-                report.ran.push(Ran { case, outcome: "fail".into(), why_error: String::new(), reason: None, seconds: 0., result_id: "r".into(),
-                    output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0 });
+                report.ran.push(Ran { case, outcome: "fail".into(), why_error: String::new(), reason: None, seconds: Some(0.), result_id: "r".into(),
+                    output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None });
             } else {
                 report.answered.push((case, Answer { outcome: "fail".into(), reason: None, result_id: "r".into(), message: String::new() }));
             }
@@ -225,7 +225,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
         serde_json::json!({
             "exit": 4, "inventory": 1, "answered": 0, "ran": 0, "skipped": [], "remaining": 1,
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
-                       "disputed": false, "seconds": 0.0, "why": ["new test"]}],
+                       "disputed": false, "seconds": null, "why": ["new test"]}],
             "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
             "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null,
             "check_deadline": null, "stop_line": null, "work_stopped": null, "set_aside": null,
@@ -299,8 +299,8 @@ fn the_size_comes_first_in_the_text_and_is_in_the_json() {
 fn text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_what_was_refused() {
     let case = |id: &str| TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } };
     let ran = cjin_report::Ran {
-        case: case("p:ran"), outcome: "pass".into(), why_error: String::new(), reason: None, seconds: 0.1, result_id: "1".into(),
-        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 100,
+        case: case("p:ran"), outcome: "pass".into(), why_error: String::new(), reason: None, seconds: Some(0.1), result_id: "1".into(),
+        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(100), file_duration_ms: None,
     };
     let answer = cjin_report::Answer { outcome: "pass".into(), reason: None, result_id: "2".into(), message: String::new() };
     let report = Report {

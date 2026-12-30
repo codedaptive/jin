@@ -6,7 +6,7 @@ use cjin_runner::{Ending, RunError, TestRun};
 fn fatal_batch_rows() {
     let run = |outcome: &str| TestRun {
         reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![], fault: None,
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     let fatal = || RunError::from(Ending::Fatal("lost".into()));
     for (label, from, error, expected) in [

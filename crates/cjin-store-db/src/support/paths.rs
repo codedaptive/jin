@@ -8,7 +8,8 @@ use ccsrv_db::{Db, DbError};
 use cjin_rows::{Row, GROUP};
 use cjin_store::Paths;
 use std::collections::{BTreeSet, HashMap};
-
+mod damaged_set_holders;
+use damaged_set_holders::damaged_set_holders;
 impl Paths for Database {
     fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
         self.read("groups_of", |store| {
@@ -53,6 +54,8 @@ impl Database {
                 let mut out = BTreeSet::new();
                 let mut seen = BTreeSet::new();
                 let mut next = vec![(kind.to_string(), name.to_string(), hash.map(str::to_string))];
+                let (mut damaged, unread) = damaged_set_holders(store)?;
+                self.meet(unread);
                 while let Some((kind, name, hash)) = next.pop() {
                     if kind == GROUP && cjin_rows::old_startup_runner(&name).is_some() {
                         continue;
@@ -67,11 +70,10 @@ impl Database {
                         }
                     }
                     out.extend(self.direct_readers(store, &kind, &name, hash.as_deref())?);
-                    for (scope, owner, key) in self.holders(store, &kind, &name, hash.as_deref())? {
+                    let reached = self.holders(store, &kind, &name, hash.as_deref())?.into_iter();
+                    for (scope, owner, key) in reached.chain(std::mem::take(&mut damaged)) {
                         match scope.as_str() {
-                            "test" => {
-                                out.insert((owner, key));
-                            }
+                            "test" => { out.insert((owner, key)); }
                             "group" if !built(&owner, &key) => next.push((GROUP.to_string(), owner, Some(key))),
                             _ => {}
                         }

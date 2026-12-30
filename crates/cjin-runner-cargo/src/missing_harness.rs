@@ -7,7 +7,7 @@ impl Artifacts {
         let message = format!("Cargo reported {} in build folder {}, but the test program was missing.", binary.display(), target.display());
         let fault = cjin_cases::ToolFault::new("build-output-missing", "the same command, which builds it again").error(&message);
         super::RunError::from(Ending::Pending {
-            message, fault: Some(fault), tracer_fault: false, changed: None, retry_on_change: None, reads: Vec::new(),
+            message, fault: Some(fault), tracer_fault: false, unkept: None, retry_on_change: None, reads: Vec::new(),
         })
     }
 

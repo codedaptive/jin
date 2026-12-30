@@ -41,7 +41,7 @@ fn only_a_listing_of_the_root_itself_at_its_code_answers() {
         }
         if label == "keyed note with its inventory" || label == "key belongs to another source" {
             let source = if label == "key belongs to another source" { "py:d" } else { "py:a" };
-            store.save_inventory_needing(source, "key", &[], &[], &[], None).unwrap();
+            store.save_inventory_needing(source, "key", &[], &[], &[], None, &[]).unwrap();
         }
         if label == "keyed note without its inventory" || label == "keyed note with its inventory" || label == "key belongs to another source" {
             let code = states("2").code_hash(&["a".into()]);

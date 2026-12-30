@@ -5,7 +5,7 @@ use crate::{DamagedRecord, Observation, RecordTime::At, Recorded};
 #[test]
 fn newest_damaged_first() {
     let read = |id: &str, time| Recorded::Read(Observation {
-        time: At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None,
+        time: At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None, duration_ms: None,
     });
     let older = DamagedRecord { time: At(1), id: "1".into(), reason: "not text".into() };
     let newer = DamagedRecord { time: At(3), id: "3".into(), reason: "unknown word".into() };

@@ -18,7 +18,8 @@ fn tracked_lock(deleted: bool) {
         tracer_fake::settle(top, Some(ctx.state));
         let result = Cargo::new(ctx).list(&ctx.config.runners[0], "sample");
         let met = match result {
-            Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. }) => {
+            Err(cjin_runner::ListingError::Pending { message, faults, stop: None, unkept: None, tracer_reason: None, .. }) => {
+                let [met]: [_; 1] = faults.try_into().unwrap();
                 assert_eq!(message, met.cause);
                 met
             }

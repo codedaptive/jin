@@ -20,9 +20,8 @@ use cjin_tracer::Traced;
 use cjin_tracer_procio::Procio;
 use fixture::{config, fixture};
 
-/// Keep the process diagnosis and duration even if the framework printed a passing summary.
 fn assert_passed(result: &TestRun) {
-    assert_eq!(result.outcome, "pass", "{} ({} ms)\n{}", result.why, result.duration_ms, result.output);
+    assert_eq!(result.outcome, "pass", "{} ({:?} ms)\n{}", result.why, result.duration_ms, result.output);
 }
 
 fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], ignored: &[&str], row: &Row) -> TestRun {
@@ -110,7 +109,7 @@ fn fake_tool_versions_follow_a_run() {
     ] {
         let result = TestRun {
             reason: None, input_gap: 0, leftovers: vec![], outcome: "pass".into(), why: String::new(),
-            output: String::new(), duration_ms: 0, rows: vec![], group: None, untracked: vec![], fault: None,
+            output: String::new(), duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let runner = runner_fake::Fake {
             versions, results: [(case.id.clone(), Ok(result))].into(),
@@ -151,7 +150,7 @@ fn fake_lists_and_runs_one_case() {
         outcome: "pass".into(),
         why: String::new(),
         output: String::new(),
-        duration_ms: 10,
+        duration_ms: Some(10), file_duration_ms: None,
         rows: vec![row.clone()],
         group: None,
         untracked: Vec::new(), fault: None,

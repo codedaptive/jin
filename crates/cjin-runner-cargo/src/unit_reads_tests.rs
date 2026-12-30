@@ -32,7 +32,7 @@ impl RowSource for Source {
         }
         inputs
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { None }
 }
 
 #[test]

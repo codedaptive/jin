@@ -10,7 +10,7 @@ impl Report {
             .answered
             .iter()
             .map(|(case, a)| {
-                let mut row = entry(&case.id, result_id(&a.result_id), &a.outcome, 0.0, true, &[], &a.message);
+                let mut row = entry(&case.id, result_id(&a.result_id), &a.outcome, None, true, &[], &a.message);
                 row["reason"] = reason_json(a.reason.as_ref());
                 row
             })
@@ -23,7 +23,7 @@ impl Report {
         }));
         tests.extend(self.pending.iter().map(|(case, why)| {
             with_not_kept(
-                entry(&case.id, None, "unproven", 0.0, false, &cjin_cases::shown_reasons(why), ""),
+                entry(&case.id, None, "unproven", None, false, &cjin_cases::shown_reasons(why), ""),
                 self.not_kept.get(&case.id),
             )
         }));
@@ -60,7 +60,7 @@ fn with_not_kept(mut row: Value, not_kept: Option<&NotKept>) -> Value {
     row
 }
 
-fn entry(test: &str, id: Option<&str>, outcome: &str, seconds: f64, answered: bool, why: &[String], output: &str) -> Value {
+fn entry(test: &str, id: Option<&str>, outcome: &str, seconds: Option<f64>, answered: bool, why: &[String], output: &str) -> Value {
     let mut row = json!({"test": test, "result_id": id, "outcome": outcome, "seconds": seconds,
            "answered": answered, "disputed": outcome == "disputed", "why": why});
     if !matches!(outcome, "pass" | "unproven" | "skipped") && !output.trim().is_empty() {

@@ -160,12 +160,14 @@ esac"#));
         let runner = if traced { runner.with_build_reads(&store) } else { runner };
         if listing {
             match runner.list(&config.runners[0], "a") {
-                Err(cjin_runner::ListingError::Pending { fault: Some(met), message, stop: None, changed: None, .. }) if name == "no status" => {
+                Err(cjin_runner::ListingError::Pending { faults, message, stop: None, unkept: None, .. }) if name == "no status" => {
+                    let [met]: [_; 1] = faults.try_into().unwrap();
                     assert_eq!(message, "cargo: cargo build: wait failed");
                     assert_eq!(met.cause, message);
                     assert_eq!(met.fault, cjin_cases::ToolFault::new("internal", "the tests run by their own tool, without Jin"));
                 }
-                Err(cjin_runner::ListingError::Pending { fault: Some(met), message, stop: None, changed: None, .. }) if name == "left out without status" => {
+                Err(cjin_runner::ListingError::Pending { faults, message, stop: None, unkept: None, .. }) if name == "left out without status" => {
+                    let [met]: [_; 1] = faults.try_into().unwrap();
                     assert_eq!(message, "this folder leaves out a member manifest of the Cargo workspace, so the workspace is left out");
                     assert_eq!(met.cause, message);
                     assert_eq!(met.fault, cjin_cases::ToolFault::new("left-out", "prove in a folder that holds it: absent/Cargo.toml"));

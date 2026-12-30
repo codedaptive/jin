@@ -34,11 +34,13 @@ impl Cargo<'_> {
         self.check_build_stop(&trace, workspace, limit, bounded, reason, seen)?;
         if trace.code != Some(0) {
             let (roots, for_listing) = listing_roots;
-            let observed = trace.code.filter(|_| for_listing && !missed && !forbidden)
-                .map(|_| (trace.reads.clone(), trace.kinds.clone(), trace.created.clone(), trace.unresolved.clone()));
-            let fault = failed_build(trace, seen, classify);
-            if let (Some((reads, kinds, created, unresolved)), StepFault::Run(RunFault::Failed(_))) = (observed, &fault) {
-                let saved = FailedReads { fault: fault.clone(), started, reads, kinds, created, unresolved };
+            let observed = trace.code.filter(|_| for_listing && !missed && !forbidden);
+            let fault = failed_build(&trace, seen, classify);
+            if let (Some(_), StepFault::Run(RunFault::Failed(_))) = (observed, &fault) {
+                let saved = FailedReads {
+                    fault: fault.clone(), started, evidence: cjin_execution::evidence_from_trace(&trace),
+                    reads: trace.reads, kinds: trace.kinds, unresolved: trace.unresolved,
+                };
                 self.failed_reads.lock().unwrap_or_else(|e| e.into_inner())
                     .extend(roots.iter().cloned().zip(std::iter::repeat_n(saved, roots.len())));
             }
@@ -48,7 +50,7 @@ impl Cargo<'_> {
     }
 }
 
-fn failed_build(trace: Traced, seen: std::time::Instant,
+fn failed_build(trace: &Traced, seen: std::time::Instant,
     classify: impl FnOnce(&str, std::time::Instant) -> Option<StepFault>) -> StepFault {
     if let Some(fault) = classify(&format!("{}\n{}", trace.why, trace.output), seen) {
         return fault;
@@ -60,7 +62,7 @@ fn failed_build(trace: Traced, seen: std::time::Instant,
     }
     let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
     let prefix = cjin_runner::build_prefix(trace.code, trace.signal);
-    let cause = trace.signal.map_or(trace.why, |n| format!("signal {}", cjin_runner::signal_name(n)));
+    let cause = trace.signal.map_or_else(|| trace.why.clone(), |n| format!("signal {}", cjin_runner::signal_name(n)));
     format!("{prefix}Cargo build failed {cause}: {}", tail.join("\n")).into()
 }
 

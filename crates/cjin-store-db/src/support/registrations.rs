@@ -26,6 +26,15 @@ impl RegistrationIndex for Database {
             })
             .map_err(|e| self.failure("registrations_of", e))
     }
+    fn file_times_of(&self, files: &[(String, String)]) -> Result<HashMap<(String, String), i64>, String> {
+        self.check("file_times_of", std::time::Instant::now())?;
+        self.read("file_times_of", |store| {
+            let mut unread = Vec::new();
+            let times = super::file_times::file_times(store, files, &mut unread);
+            self.meet(unread);
+            times
+        }).map_err(|e| self.failure("file_times_of", e))
+    }
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
         self.read("rows_of", |store| {
                 if let Some((_, _, digest)) = self.links_of(store, "test", test, Some(key))?.first() {
@@ -58,7 +67,7 @@ impl Database {
         let mut gone = self.apply_links(store, test, sets, &mut out)?;
         gone.extend(broken.into_iter().filter(|key| !out.by_test.get(test).is_some_and(|keys| keys.contains_key(key))).map(|key| (test.into(), key)));
         out.by_test.iter().for_each(|(owner, keys)| keys.values().for_each(|rows| self.name_old_startups(owner, rows)));
-        let mut latest: Option<(RecordTime, Newest, Option<i64>)> = None;
+        let mut latest = super::latest_registration::LatestRegistration::default();
         let mut lost = crate::observed::keyless_missing(&groups);
         let mut cutoff = None;
         for row in &registrations {
@@ -75,8 +84,8 @@ impl Database {
             let pair = (test.to_owned(), key.to_owned());
             let time = times.get(key).copied().flatten();
             if time.is_some() && !out.by_test.get(test).is_some_and(|keys| keys.contains_key(key)) { gone.insert(pair.clone()); }
-            let duration = time.map(|_| row.int_in("duration_ms", "duration"));
-            let damaged = duration.clone().and_then(Result::err);
+            let duration = time.map_or(Ok(None), |_| crate::observed::duration_of(row));
+            let damaged = duration.as_ref().err().cloned();
             damage.extend(damaged.as_deref().map(|reason| unread_registration(row, test, reason)));
             let reason = if unreadable_time(time, row) { Some(UNREADABLE_TIME.into()) }
                 else if gone.contains(&pair) { Some(UNREADABLE_INPUTS.into()) } else { damaged };
@@ -85,28 +94,12 @@ impl Database {
             records.push((key.to_owned(), time, reason));
             let Some(time) = time else { continue };
             let newest = if missing { Newest::Unusable(key.into()) } else { Newest::Usable(key.into()) };
-            match &mut latest {
-                Some((t, best, duration)) if time == *t => {
-                    *duration = None;
-                    if missing && (best.usable().is_some() || newest.key() < best.key()) { *best = newest; }
-                }
-                Some((t, ..)) if time < *t => {}
-                _ => latest = Some((time, newest, duration.and_then(Result::ok))),
-            }
+            latest.consider(time, newest, duration);
         }
         self.meet(damage);
-        Self::record_latest(&mut out, test, latest);
+        latest.record_latest(&mut out, test);
         record_missing(&mut out, test, gone, records, &cleared);
         Ok(out)
-    }
-    fn record_latest(out: &mut Registrations, test: &str, latest: Option<(RecordTime, Newest, Option<i64>)>) {
-        let Some((_, newest, duration)) = latest else { return };
-        if duration.is_none() && newest.usable().is_some() {
-            out.by_test.remove(test);
-            return;
-        }
-        out.duration_ms.extend(duration.map(|duration| (test.into(), duration)));
-        out.latest_key.insert(test.into(), newest);
     }
     fn apply_links(&self, store: &dyn RowStore, test: &str, sets: &mut SetCache, out: &mut Registrations) -> Result<HashSet<(String, String)>, DbError> {
         let mut gone = HashSet::new();
@@ -122,7 +115,7 @@ impl Database {
         Ok(gone)
     }
 }
-fn unread_registration(row: &StorageRow, test: &str, reason: &str) -> Unmet {
+pub(super) fn unread_registration(row: &StorageRow, test: &str, reason: &str) -> Unmet {
     unread_stored("registrations", ["test", "key"].map(|column| row.get(column).cloned()).into(), test, MISSING, reason)
 }
 fn direct_rows(test: &str, rows: &[StorageRow]) -> (HashMap<String, Vec<Row>>, HashSet<String>, Vec<Unmet>) {

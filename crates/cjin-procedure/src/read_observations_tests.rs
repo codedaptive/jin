@@ -5,7 +5,7 @@ use cjin_store::{DamagedRecord, Observation, RecordTime, Recorded};
 #[test]
 fn only_records_strictly_newer_than_the_keys_last_damage_may_answer() {
     let row = |time| Observation {
-        time: RecordTime::At(time), id: time.to_string(), outcome: "fail".into(), cjin: None, reason: None,
+        time: RecordTime::At(time), id: time.to_string(), outcome: "fail".into(), cjin: None, reason: None, duration_ms: None,
     };
     let read = |time| Recorded::Read(row(time));
     let damage = |time| Recorded::Damaged(DamagedRecord { time: RecordTime::At(time), id: format!("d{time}"), reason: "bad".into() });

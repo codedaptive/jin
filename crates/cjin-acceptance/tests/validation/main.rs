@@ -44,6 +44,7 @@ mod graph;
 mod identity;
 mod runtime;
 mod outputs;
+mod watch_switch;
 mod removal_lines;
 mod children;
 mod faults;

@@ -53,7 +53,7 @@ fn keyed_listing_notes_require_the_sources_inventory() {
             Some((source, key, Some(failure))) => {
                 store.save_failed_inventory(source, key, &[Row::new(WT, "a/x.py", "1")], failure).unwrap();
             }
-            Some((source, key, None)) => store.save_inventory_needing(source, key, &[], &[], &[], None).unwrap(),
+            Some((source, key, None)) => store.save_inventory_needing(source, key, &[], &[], &[], None, &[]).unwrap(),
             None => {}
         }
         store.save_feedback(LISTING, &["py:a".into()], &format!("py:a\tcode\t{why}\t{{}}\tfree\tkey")).unwrap();

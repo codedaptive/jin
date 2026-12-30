@@ -1,4 +1,4 @@
-use crate::{ReadRows, Row, ABSENT, STAT};
+use crate::{ReadRows, Row, RunEvidence, ABSENT, STAT};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -44,7 +44,7 @@ pub trait RowSource {
         &self, reads: &BTreeSet<PathBuf>, kinds: &BTreeMap<PathBuf, &'static str>,
         failed_reads: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
     ) -> ReadRows;
-    fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String>;
+    fn changed_since(&self, rows: &[Row], started: SystemTime, evidence: Option<&RunEvidence>) -> Option<String>;
 }
 
 #[cfg(test)]

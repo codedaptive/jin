@@ -10,7 +10,7 @@ pub(super) struct Record {
     test: String,
     key: String,
     platform: String,
-    duration_ms: i64,
+    duration_ms: Option<i64>,
     time: i64,
     observation: Values,
     output: Values,
@@ -50,10 +50,13 @@ impl Record {
             .iter().map(|row| int_of(row, "time")).max();
         let time = last.map_or(self.time, |last| self.time.max(last + 1));
         self.observation.insert("time".into(), TypedValue::Int(time));
-        let registration = values(
+        let mut registration = values(
             &[("test", self.test.as_str()), ("key", self.key.as_str()), ("platform", self.platform.as_str())],
-            &[("duration_ms", self.duration_ms), ("time", time)],
+            &[("time", time)],
         );
+        let duration = self.duration_ms.map_or(TypedValue::Null, TypedValue::Int);
+        registration.insert("duration_ms".into(), duration.clone());
+        self.observation.insert("duration_ms".into(), duration);
         store.upsert("registrations", registration, identity).map_err(Db::kit)?;
         let serial = TypedValue::Int(next_serial(store, &["observations", "outputs"], unread)?);
         self.observation.insert("serial".into(), serial.clone());

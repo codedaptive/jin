@@ -4,6 +4,6 @@ pub(super) fn listing_fault(error: StepFault, tests: Vec<String>) -> ListingErro
     match error {
         StepFault::Tool(_) => error.into(),
         StepFault::Run(RunFault::Failed(message)) => ListingError::Fatal(message),
-        StepFault::Run(RunFault::Stopped(stop, message)) => ListingError::Pending { message, tracer_reason: None, tests, stop: Some(stop), fault: None, changed: None },
+        StepFault::Run(RunFault::Stopped(stop, message)) => ListingError::Pending { message, tracer_reason: None, tests, stop: Some(stop), faults: vec![], unkept: None },
     }
 }

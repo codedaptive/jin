@@ -37,8 +37,8 @@ impl Runner for Changing<'_> {
                 } else {
                     "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).".into()
                 },
-                tracer_reason: None, tests: self.tests.clone(), stop: None, fault: self.fault.clone(),
-                changed: Some("a/x.py".into()),
+                tracer_reason: None, tests: self.tests.clone(), stop: None, faults: self.fault.iter().cloned().collect(),
+                unkept: Some(cjin_runner::Unkept::Changed("a/x.py".into())),
             });
         }
         self.inner.runner(&config.kind).list(config, root)

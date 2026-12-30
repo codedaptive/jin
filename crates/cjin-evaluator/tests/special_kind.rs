@@ -33,9 +33,9 @@ fn declared_outside_fifo_and_link_are_unreadable() {
 
         let started = SystemTime::now() + Duration::from_secs(3600);
         let readable = Row::new(OUT, name, "readable");
-        assert_eq!(eval.changed_since(&[readable], started), Some(name.to_string()), "{case}");
+        assert_eq!(eval.changed_since(&[readable], started, None), Some(name.to_string()), "{case}");
         let unreadable = Row::new(OUT, name, UNREADABLE);
-        assert_eq!(eval.changed_since(&[unreadable], started), None, "{case}");
+        assert_eq!(eval.changed_since(&[unreadable], started, None), None, "{case}");
     }
 }
 
@@ -55,13 +55,13 @@ fn a_fifo_listed_in_a_live_worktree_is_unreadable_and_unchanged() {
         assert!(state.starts_with(UNREADABLE), "{case}: {state}");
     }
     let started = SystemTime::now() + Duration::from_secs(3600);
-    assert_eq!(eval.changed_since(&[Row::new(LIST, "fifo", UNREADABLE)], started), None);
-    assert_eq!(eval.changed_since(&[Row::new(LIST, "file", UNREADABLE)], started), None);
-    assert_eq!(eval.changed_since(&[Row::new(STAT, "fifo", "f")], started), Some("fifo".to_string()));
+    assert_eq!(eval.changed_since(&[Row::new(LIST, "fifo", UNREADABLE)], started, None), None);
+    assert_eq!(eval.changed_since(&[Row::new(LIST, "file", UNREADABLE)], started, None), None);
+    assert_eq!(eval.changed_since(&[Row::new(STAT, "fifo", "f")], started, None), Some("fifo".to_string()));
 }
 
 #[test]
-fn a_folder_listed_in_a_live_worktree_that_jin_may_not_list_is_unreadable_and_unchanged() {
+fn a_folder_listed_in_a_live_worktree_that_jin_may_not_list_is_unreadable_and_changed() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     std::fs::write(top.join("file"), "x").unwrap();
@@ -74,11 +74,11 @@ fn a_folder_listed_in_a_live_worktree_that_jin_may_not_list_is_unreadable_and_un
     let whole = eval.now(LIST, "locked").hash;
     let without_leftover = eval.current(&Row::new(LIST, "locked", "digest/leftover"));
     let started = SystemTime::now() + Duration::from_secs(3600);
-    let changed = eval.changed_since(&[Row::new(LIST, "locked", UNREADABLE)], started);
+    let changed = eval.changed_since(&[Row::new(LIST, "locked", UNREADABLE)], started, None);
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
 
     for (case, state) in [("whole listing", whole), ("listing without a leftover", without_leftover)] {
         assert!(state.starts_with(UNREADABLE), "{case}: {state}");
     }
-    assert_eq!(changed, None, "unchanged unreadable listing");
+    assert_eq!(changed, Some("locked".to_string()), "unreadable listing");
 }

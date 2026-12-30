@@ -67,10 +67,10 @@ fn a_newer_rustc_prunes_the_older_result() {
             }, Some(&[("rustc", version), ("cargo", "9.9.9")]));
             let versions = cargo.tool_versions(runner, Path::new("good")).unwrap();
             let run = SavedRun {
-                test: "r:good/bin/good::t", key: "code", rows: &[], duration_ms: 1, platform: "p", outcome: "pass",
+                test: "r:good/bin/good::t", key: "code", rows: &[], duration_ms: Some(1), platform: "p", outcome: "pass",
                 reason: None, output: version, caller: "test", group: None,
             };
-            ids.push(store.save_runs_made_with(&[run], "r", "good", &versions).unwrap().remove(0));
+            ids.push(store.save_runs_made_with(&[run], "r", "good", &versions, &[]).unwrap().remove(0));
             answers.push(versions);
         }
         let live = Some(Live { folders: vec![], commits: vec![] });

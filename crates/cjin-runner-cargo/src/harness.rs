@@ -1,22 +1,27 @@
-use super::{artifacts::Artifacts, dep_rows, validated_copy, Cargo, CargoBuild, DepRows, Row, RunError, TestCase, TestKind};
+use super::{artifacts::Artifacts, cargo_path, dep_rows, validated_copy, Cargo, CargoBuild, DepRows, Row, RunError, TestCase, TestKind};
+use cjin_rows::{RowSource, RunEvidence};
 use cjin_runner::Ending;
-use crate::cargo_path;
 use plain_path::canonical;
-use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::{collections::{BTreeMap, BTreeSet}, path::{Path, PathBuf}, sync::Arc, time::SystemTime};
 
 pub(super) struct Harness {
     copy: PathBuf,
     compiled: Option<Vec<Row>>,
     built: SystemTime,
+    evidence: Option<Arc<RunEvidence>>,
+}
+
+impl Harness {
+    fn needs_restage(&self, writer: Option<&Arc<RunEvidence>>) -> bool {
+        self.evidence.as_ref().map(Arc::as_ptr) != writer.map(Arc::as_ptr)
+    }
+
+    fn changed_since(&self, evaluator: &dyn RowSource) -> Option<String> {
+        evaluator.changed_since(self.compiled.as_deref().unwrap_or_default(), self.built, self.evidence.as_deref())
+    }
 }
 
 impl CargoBuild {
-    /// The test binary of `<kind>/<target>` of package `root`. Before k13 a program's own tests had a library's ids
-    /// (`unit/<program>`): a `unit` target this build has no library harness of, but a program harness of that name,
-    /// is that program's (the k13 review: a test stored under its old id is neither lost nor run in another harness;
-    /// a library of the name keeps it).
     pub(super) fn binary(&self, root: &str, kind: &str, target: &str) -> Result<&Path, String> {
         self.binaries.get(&format!("{kind}/{target}"))
             .or_else(|| (kind == "unit").then(|| self.binaries.get(&format!("bin/{target}"))).flatten())
@@ -32,7 +37,9 @@ impl CargoBuild {
 
 impl Artifacts {
     fn stage(&mut self, runner: &Cargo, build: &CargoBuild, binary: &Path, image: &Path) -> Result<(), String> {
-        if !self.staged.contains_key(image) {
+        let evidence = runner.build_evidence.lock().unwrap_or_else(|e| e.into_inner()).by_image.get(image).cloned();
+        if self.staged.get(image).is_none_or(|staged| staged.needs_restage(evidence.as_ref())) {
+            self.staged.remove(image);
             let compiled = match dep_rows(&[binary.with_extension("d")], &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked) {
                 DepRows::Read(rows) => Some(rows),
                 DepRows::Unknown(_) => None,
@@ -42,8 +49,7 @@ impl Artifacts {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
                 Err(e) => return Err(format!("{}: {e}", binary.display())),
             };
-            let copy = validated_copy(runner, binary)?;
-            self.staged.insert(image.to_owned(), Harness { copy, compiled, built });
+            self.staged.insert(image.to_owned(), Harness { copy: validated_copy(runner, binary)?, compiled, built, evidence });
         }
         Ok(())
     }
@@ -122,13 +128,12 @@ impl Artifacts {
             self.unknown.remove(&case.id);
         }
         built.extend(inputs.unwrap_or_default());
-        let compiled = staged.compiled.as_deref().unwrap_or_default();
-        built.extend(compiled.iter().cloned());
-        if let Some(file) = runner.ctx.evaluator.changed_since(compiled, staged.built) {
+        built.extend(staged.compiled.iter().flatten().cloned());
+        if let Some(file) = staged.changed_since(runner.ctx.evaluator) {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
             let inputs = rows.iter().chain(built.iter()).map(|r| runner.ctx.evaluator.now(&r.kind, &r.name)).collect();
             return Err(RunError::from(Ending::Pending {
-                message: why, fault: None, tracer_fault: false, changed: Some(file.to_string()), retry_on_change: Some(inputs),
+                message: why, fault: None, tracer_fault: false, unkept: Some(cjin_runner::Unkept::Changed(file.to_string())), retry_on_change: Some(inputs),
                 reads: Vec::new(),
             }));
         }
@@ -137,3 +142,7 @@ impl Artifacts {
         Ok(copy)
     }
 }
+
+#[cfg(test)]
+#[path = "harness_tests.rs"]
+mod tests;

@@ -25,7 +25,7 @@ impl cjin_rows::RowSource for Source {
             untracked: vec![], outputs: BTreeSet::new(),
         }
     }
-    fn changed_since(&self, _: &[cjin_rows::Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[cjin_rows::Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { None }
 }
 
 #[test]

@@ -22,9 +22,9 @@ impl Runner for Fake {
             stop: Some(StopKind::Ended),
             tests: vec![],
             tracer_reason: None,
-            fault: None,
+            faults: vec![],
             message: "listing stopped".into(),
-            changed: None,
+            unkept: None,
         })
     }
 

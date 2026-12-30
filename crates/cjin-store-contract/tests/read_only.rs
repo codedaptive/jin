@@ -5,7 +5,7 @@ mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, GROUP, WT};
-use cjin_store::{BuildReads, CallerEnv, CallerEnvValue::Digest, Finding, History, Inventories, Invocation, Live, Newest, Observations, OpenError, Paths, Prune, ReadOnlyRefusal, Receipts, RegistrationIndex, SavedRun};
+use cjin_store::{BuildReads, CallerEnv, CallerEnvValue::Digest, FileTime, Finding, History, Inventories, Invocation, Live, Newest, Observations, OpenError, Paths, Prune, ReadOnlyRefusal, Receipts, RegistrationIndex, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::{types::Value, Connection, OpenFlags};
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,7 +25,7 @@ fn startup_group_cases(store: &dyn cjin_store::Store, legacy: Option<&Connection
         let rows = [Row::new(GROUP, name, "v")];
         let members = [Row::new(WT, name, "h")];
         let group = legacy.is_none().then_some((name, "v", members.as_slice()));
-        store.save_run(&SavedRun { test: name, group, ..run("k", "pass", &rows) }).unwrap();
+        store.save_run(&SavedRun { test: name, group, ..run("k", "pass", &rows) }, &[]).unwrap();
         if let Some(sql) = legacy {
             sql.execute("INSERT INTO groups VALUES (?1, 'v', 'wt', ?1, 'h')", [name]).unwrap();
         }
@@ -110,7 +110,7 @@ fn read_only_reads_preserve_existing_store() {
     let ids = db.save_runs(&[
         SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) },
         SavedRun { test: "b", ..run("failed", "fail", &[Row::new(WT, "bad", "h")]) },
-    ]).unwrap();
+    ], &[FileTime { source: "py:tests", file: "tests/a.py", duration_ms: 7 }]).unwrap();
     let receipt = Receipt::new("repo".into(), "zut".into(), "h".into(),
         [("a.rs".to_string(), "h".to_string())].into(), [("/data/x".to_string(), "9".to_string())].into(),
         vec![HeldTest { test: "a".into(), result: ids[0].clone(), outcome: "pass".into() }], vec![]).unwrap();
@@ -122,7 +122,7 @@ fn read_only_reads_preserve_existing_store() {
     db.save_invocation(&Invocation { caller: "c", kind: "prove", reason: "", picked: 2, answered: 0, ran: 2, refused: 0, seconds: 1 }).unwrap();
     db.start_call(&support::start(101, 1001, "/work")).unwrap();
     db.hold_answered(&[], &[], &[]).unwrap();
-    db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None).unwrap();
+    db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None, &[("a".into(), "tests/a.py".into())]).unwrap();
     db.learn_program("a", "program").unwrap();
     db.save_build_reads("unit", "artifact", &members).unwrap();
     drop(db);
@@ -155,7 +155,9 @@ fn read_only_reads_preserve_existing_store() {
     check!("pending_of", db.pending_of(&["a".into()]).map(|v| v.get("a").map(|p| p.0.clone())), Some("pending".into()));
     check!("findings", db.findings().map(|v| v.contains(&("error".into(), "finding".into()))), true);
     check!("unclosed_calls", db.unclosed_calls().map(|v| v.into_iter().map(|c| (c.pid, c.started_ms)).collect::<Vec<_>>()), vec![(101, 1001)]);
-    check!("registrations_of", db.registrations_of(&["a".into()]).map(|v| (v.by_test.get("a").map(|keys| keys.keys().cloned().collect::<Vec<_>>()), v.duration_ms.get("a").copied())), (Some(vec!["k".to_string()]), Some(42)));
+    check!("registrations_of", db.registrations_of(&["a".into()]).map(|v| (v.by_test.get("a").map(|keys| keys.keys().cloned().collect::<Vec<_>>()), v.duration_ms.get("a").copied())), (Some(vec!["k".to_string()]), Some(Some(42))));
+    let file = [(String::from("py:tests"), String::from("tests/a.py"))];
+    check!("file_times_of", db.file_times_of(&file).map(|v| v.get(&file[0]).copied()), Some(7));
     check!("latest_keys", db.latest_keys(&["a".into()]).map(|v| v.get("a").cloned()), Some(Newest::Usable("k".into())));
     check!("rows_of", db.rows_of("a", "k"), rows.to_vec());
     check!("groups_of", db.groups_of(&[("g".into(), "v".into())]).map(|v| v.get(&("g".into(), "v".into())).cloned()), Some(members.to_vec()));
@@ -163,8 +165,8 @@ fn read_only_reads_preserve_existing_store() {
     check!("tests_for_paths", db.tests_for_paths("y", Some("h")), readers.clone());
     check!("readers", db.readers(WT, "x"), readers.clone());
     check!("built_from", db.built_from(WT, "x", Some("h")), readers);
-    check!("inventories_of", db.inventories_of("source").map(|v| v.into_iter().map(|i| (i.key, i.rows, i.tests, i.ignored, i.needs_features)).collect::<Vec<_>>()),
-        vec![("inventory".to_string(), rows.to_vec(), vec!["a".to_string()], Vec::<String>::new(), None::<BTreeMap<String, String>>)]);
+    check!("inventories_of", db.inventories_of("source").map(|v| v.into_iter().map(|i| (i.key, i.rows, i.tests, i.ignored, i.needs_features, i.test_files)).collect::<Vec<_>>()),
+        vec![("inventory".to_string(), rows.to_vec(), vec!["a".to_string()], Vec::<String>::new(), None::<BTreeMap<String, String>>, vec![("a".to_string(), "tests/a.py".to_string())])]);
     check!("programs", db.programs("a"), BTreeSet::from(["program".into()]));
     check!("build_reads", db.build_reads("unit", "artifact"), Some(members.to_vec()));
     drop(db);
@@ -196,7 +198,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
     let journal = path.with_file_name(format!("{}-journal", path.file_name().unwrap().to_string_lossy()));
     let rows = [Row::new(WT, "x", "h")];
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let ids = db.save_runs(&[run("k", "pass", &rows), SavedRun { test: "b", ..run("other", "pass", &rows) }]).unwrap();
+    let ids = db.save_runs(&[run("k", "pass", &rows), SavedRun { test: "b", ..run("other", "pass", &rows) }], &[]).unwrap();
     let receipt = Receipt::new("repo".into(), "zut".into(), "h".into(),
         [("a.rs".to_string(), "h".to_string())].into(), BTreeMap::new(),
         vec![HeldTest { test: "a".into(), result: ids[0].clone(), outcome: "pass".into() }], vec![]).unwrap();
@@ -219,7 +221,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
     let invocation = Invocation { caller: "c", kind: "prove", reason: "", picked: 2, answered: 0, ran: 2, refused: 0, seconds: 1 };
     let prune = Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) };
     let cases = [
-        ("save_runs", db.save_runs(&[run("new", "pass", &rows)]).map(|_| ())),
+        ("save_runs", db.save_runs(&[run("new", "pass", &rows)], &[]).map(|_| ())),
         ("forget_test", db.forget_test("b", &["other".into()], None).map(|_| ())),
         ("clear_tests", db.clear_tests(&["a".into()]).map(|_| ())),
         ("save_receipt", db.save_receipt(&receipt).map(|_| ())),
@@ -233,24 +235,24 @@ fn read_only_writes_are_refused_and_change_nothing() {
         ("start_call", db.start_call(&support::start(102, 1002, "/work")).map(|_| ())),
         ("hold_answered", db.hold_answered(&[], &[], &[])),
         ("prune", db.prune(&prune)),
-        ("save_inventory_needing", db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None)),
+        ("save_inventory_needing", db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None, &[("a".into(), "tests/a.py".into())])),
         ("learn_program", db.learn_program("a", "another")),
         ("save_build_reads", db.save_build_reads("unit", "artifact", &rows)),
     ].into_iter().map(|(call, result)| (call, call, result)).chain([
         ("prune empty", "prune", db.prune(&Prune { versions: vec![], live: None })),
-        ("save_runs empty", "save_runs", db.save_runs(&[]).map(|_| ())),
-        ("save_runs_made_with empty", "save_runs_made_with", db.save_runs_made_with(&[], "cargo", "crates/a", &[]).map(|_| ())),
-        ("save_runs_made_with non-empty", "save_runs_made_with", db.save_runs_made_with(&[run("new2", "pass", &rows)], "cargo", "crates/a", &[]).map(|_| ())),
-        ("save_runs_replacing empty", "save_runs_replacing", db.save_runs_replacing(&[], "cargo", "crates/a", &[], &[], &[]).map(|_| ())),
-        ("save_runs_replacing non-empty", "save_runs_replacing", db.save_runs_replacing(&[run("new3", "pass", &rows)], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).map(|_| ())),
+        ("save_runs empty", "save_runs", db.save_runs(&[], &[]).map(|_| ())),
+        ("save_runs_made_with empty", "save_runs_made_with", db.save_runs_made_with(&[], "cargo", "crates/a", &[], &[]).map(|_| ())),
+        ("save_runs_made_with non-empty", "save_runs_made_with", db.save_runs_made_with(&[run("new2", "pass", &rows)], "cargo", "crates/a", &[], &[]).map(|_| ())),
+        ("save_runs_replacing empty", "save_runs_replacing", db.save_runs_replacing(&[], "cargo", "crates/a", &[], &[], &[], &[]).map(|_| ())),
+        ("save_runs_replacing non-empty", "save_runs_replacing", db.save_runs_replacing(&[run("new3", "pass", &rows)], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[], &[]).map(|_| ())),
         ("forget_test empty", "forget_test", db.forget_test("b", &[], None).map(|_| ())),
         ("clear_tests empty", "clear_tests", db.clear_tests(&[]).map(|_| ())),
         ("clear_pending empty", "clear_pending", db.clear_pending(&[])),
         ("update_faults empty", "update_faults", db.update_faults(&[], &BTreeMap::new()).map(|_| ())),
         ("save_pending empty inputs", "save_pending", db.save_pending("b", "changed", &[])),
         ("save_build_reads empty rows", "save_build_reads", db.save_build_reads("unit", "artifact", &[])),
-        ("save_inventory_needing empty lists", "save_inventory_needing", db.save_inventory_needing("source", "inventory", &[], &[], &[], None)),
-        ("save_run", "save_run", db.save_run(&run("new4", "pass", &rows)).map(|_| ())),
+        ("save_inventory_needing empty lists", "save_inventory_needing", db.save_inventory_needing("source", "inventory", &[], &[], &[], None, &[])),
+        ("save_run", "save_run", db.save_run(&run("new4", "pass", &rows), &[]).map(|_| ())),
         ("save_feedback", "save_feedback", db.save_feedback("slow", &["b".into()], "feedback")),
         ("save_finding", "save_finding", db.save_finding("error", "b", &[], "finding")),
     ]);
@@ -296,10 +298,10 @@ fn read_only_latched_writes_answer_the_held_fault() {
         let result = match call {
             "save_pending" => db.save_pending("a", "pending", &[]),
             "clear_pending" => db.clear_pending(&["a"]),
-            "save_runs" => db.save_runs(&[run("k", "pass", &[])]).map(|_| ()),
+            "save_runs" => db.save_runs(&[run("k", "pass", &[])], &[]).map(|_| ()),
             "prune" => db.prune(&Prune { versions: vec![], live: None }),
             "save_findings" => db.save_findings(&[]),
-            "save_inventory_needing" => db.save_inventory_needing("source", "inventory", &[], &[], &[], None),
+            "save_inventory_needing" => db.save_inventory_needing("source", "inventory", &[], &[], &[], None, &[]),
             "save_receipt_with_config" => {
                 let receipt = Receipt::new("repo".into(), "zut".into(), "h".into(),
                     [("a.rs".to_string(), "h".to_string())].into(), BTreeMap::new(),

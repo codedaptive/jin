@@ -15,7 +15,7 @@ fn cargo_listing_faults_in_plan_and_prove() {
     ] {
         let met = cjin_runner::MetFault { fault: cjin_cases::ToolFault::new(reason, slower), cause: cause.into(), met: std::time::Instant::now() };
         assert_eq!(plan_fault(read_only, met.clone().into()), ListingError::Pending {
-            message: cause.into(), fault: Some(met), changed: None, stop: None, tracer_reason: None, tests: vec![],
+            message: cause.into(), faults: vec![met], unkept: None, stop: None, tracer_reason: None, tests: vec![],
         }, "{reason}");
     }
     let failed = "1:cargo metadata failed: error: broken\nCaused by: x";
@@ -41,7 +41,7 @@ fn cargo_listing_faults_in_plan_and_prove() {
     ] {
         match (plan_fault(read_only, fault.clone().into()), pending) {
             (ListingError::Fatal(text), None) => assert_eq!(text, fault.message()),
-            (ListingError::Pending { message, tracer_reason: None, changed: None, tests, stop, fault: None }, Some(expected)) if tests.is_empty() => {
+            (ListingError::Pending { message, tracer_reason: None, unkept: None, tests, stop, faults }, Some(expected)) if tests.is_empty() && faults.is_empty() => {
                 assert_eq!((message.as_str(), stop), expected);
             }
             (other, _) => panic!("read_only={read_only}, {fault:?}: {other:?}"),

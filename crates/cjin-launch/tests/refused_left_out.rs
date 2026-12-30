@@ -20,7 +20,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         kind: TestKind::Pytest { node: format!("pair.py::{name}") },
     });
     let pending = |kind, path, retry_on_change| RunError::from(Ending::Pending {
-        message: "refused".into(), fault: None, tracer_fault: false, changed: None,
+        message: "refused".into(), fault: None, tracer_fault: false, unkept: None,
         retry_on_change, reads: vec![Row::new(kind, path, "hash")],
     });
     for (label, cases, folders, error, expected_left_out, expected_pending, expected_calls, expected_findings) in [
@@ -34,7 +34,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
             RunError::from(Ending::Partial).with_kept(vec![Some(TestRun {
                 reason: None,
                 leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
-                output: "failed".into(), duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
+                output: "failed".into(), duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
                 untracked: Vec::new(), fault: None,
             }), None]),
             vec![(a.clone(), "left/out.rs".into()), (b.clone(), "left/out.rs".into())], vec![], 1, vec![]),

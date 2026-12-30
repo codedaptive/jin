@@ -4,7 +4,7 @@ pub struct SavedRun<'a> {
     pub test: &'a str,
     pub key: &'a str,
     pub rows: &'a [Row],
-    pub duration_ms: i64,
+    pub duration_ms: Option<i64>,
     pub platform: &'a str,
     pub outcome: &'a str,
     pub reason: Option<cjin_rows::Reason>,

@@ -2,7 +2,8 @@
 mod stand_ins;
 
 use cjin_cases::ToolFault;
-use cjin_runner::{Ending, RunError, RunFault};
+use cjin_rows::{Row, CLAIM, WT};
+use cjin_runner::{Ending, RunError, RunFault, TestRun};
 use stand_ins::{id, Repo};
 
 #[test]
@@ -112,4 +113,41 @@ runner_fault_rows! {
         ToolFault::new("tool-missing", "install pytest").error("pytest is missing"), "tool-missing", "pytest is missing", "fail", 1,
     unstructured_runner_fault_leaves_later_runner_pending_and_other_runner_passes:
         "4:pytest failed to start".into(), "internal", "pytest failed to start", "pass", 4,
+}
+
+macro_rules! pending_kept_claim_rows {
+    ($($name:ident: ($outcome:expr, $why:expr, $expected:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            let test = id("a/test_one.py");
+            repo.edit("a/src.py", "2");
+            repo.ignored.push(test.clone());
+            repo.include_ignored = true;
+            let run = TestRun {
+                leftovers: vec![], input_gap: 0, outcome: $outcome.into(), reason: None, fault: None,
+                why: $why.into(), output: String::new(), duration_ms: Some(5), file_duration_ms: None,
+                rows: vec![Row::new(WT, "a/src.py", "2")], group: None, untracked: vec![],
+            };
+            repo.errors.insert(test.clone(), RunError::from(Ending::Pending {
+                message: "runner reports arrived late".into(), fault: None, tracer_fault: false,
+                unkept: None, retry_on_change: None, reads: vec![],
+            }).with_kept(vec![Some(run)]));
+
+            let (report, result) = repo.prove("zut", Some("a"), false, false);
+            let text = report.text();
+            assert!(result.is_ok(), "{result:?}: {text}");
+            let kept = report.ran.iter().find(|run| run.case.id == test).unwrap_or_else(|| panic!("missing kept run: {text}"));
+            assert_eq!(kept.outcome, $expected, "{text}");
+            if $expected == "error" {
+                assert_eq!(kept.why_error, "an ignored test failed; Jin cannot tell a failing live service from failing code");
+            }
+            assert!(kept.rows.contains(&Row::new(CLAIM, "a/src.py", "2")), "{:?}", kept.rows);
+        })+
+    };
+}
+
+pending_kept_claim_rows! {
+    pending_kept_claim_ignored_failure: ("fail", "", "error"),
+    pending_kept_claim_skip: ("error", "the runner did not run exactly one test: 1 skipped", "skipped"),
 }

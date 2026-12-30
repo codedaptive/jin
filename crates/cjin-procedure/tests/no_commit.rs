@@ -49,10 +49,15 @@ impl Observations for NoStore {
     no_call!(unsettled_among(prefixes: &[String]) -> Result<BTreeSet<String>, String>);
     no_call!(output_for(id: &str) -> Result<Option<String>, String>);
     no_call!(observation_of(id: &str) -> Result<Option<StoredObservation>, String>);
-    no_call!(save_runs(runs: &[SavedRun]) -> Result<Vec<String>, String>);
-    no_call!(save_runs_made_with(runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)]) -> Result<Vec<String>, String>);
-    no_call!(save_run(run: &SavedRun) -> Result<String, String>);
-    no_call!(save_runs_replacing(runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], replaced: &[(String, Vec<String>)], kept: &[String]) -> Result<Vec<String>, String>);
+    no_call!(save_runs(runs: &[SavedRun], files: &[FileTime<'_>]) -> Result<Vec<String>, String>);
+    no_call!(save_runs_made_with(
+        runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], files: &[FileTime<'_>]
+    ) -> Result<Vec<String>, String>);
+    no_call!(save_run(run: &SavedRun, files: &[FileTime<'_>]) -> Result<String, String>);
+    no_call!(save_runs_replacing(
+        runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
+        replaced: &[(String, Vec<String>)], kept: &[String], files: &[FileTime<'_>]
+    ) -> Result<Vec<String>, String>);
     no_call!(forget_test(test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String>);
     no_call!(clear_tests(tests: &[String]) -> Result<usize, String>);
 }
@@ -61,6 +66,7 @@ impl RegistrationIndex for NoStore {
     no_call!(registrations_of(tests: &[String]) -> Result<Registrations, String>);
     no_call!(latest_keys(tests: &[String]) -> Result<HashMap<String, Newest>, String>);
     no_call!(rows_of(test: &str, key: &str) -> Result<Vec<Row>, String>);
+    no_call!(file_times_of(files: &[(String, String)]) -> Result<HashMap<(String, String), i64>, String>);
 }
 
 impl Paths for NoStore {
@@ -72,7 +78,10 @@ impl Paths for NoStore {
 
 impl Inventories for NoStore {
     no_call!(inventories_of(source: &str) -> Result<Vec<StoredInventory>, String>);
-    no_call!(save_inventory_needing(source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&BTreeMap<String, String>>) -> Result<(), String>);
+    no_call!(save_inventory_needing(
+        source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
+        needs_features: Option<&BTreeMap<String, String>>, test_files: &[(String, String)]
+    ) -> Result<(), String>);
     no_call!(save_failed_inventory(source: &str, key: &str, rows: &[Row], failure: &str) -> Result<(), String>);
 }
 

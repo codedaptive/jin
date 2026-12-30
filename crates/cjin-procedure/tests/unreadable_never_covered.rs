@@ -81,9 +81,9 @@ fn save_first_receipt(repo: &mut Repo, left_out: Option<&str>) {
 
 fn save_oldest_pass_reading_src(repo: &Repo, test: &str) {
     repo.store.save_run(&SavedRun {
-        test, key: "src", rows: &[Row::new(WT, "a/src.py", &repo.states["a/src.py"])], duration_ms: 1, platform: "test",
+        test, key: "src", rows: &[Row::new(WT, "a/src.py", &repo.states["a/src.py"])], duration_ms: Some(1), platform: "test",
         outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
 }
 
 fn repo_with_unreadable_errors() -> (Repo, String) {
@@ -94,9 +94,9 @@ fn repo_with_unreadable_errors() -> (Repo, String) {
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     for output in ["older error", "newer error"] {
         repo.store.save_run(&SavedRun {
-            test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output,
+            test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "error", output,
             caller: "prove", reason: None, group: None,
-        }).unwrap();
+        }, &[]).unwrap();
     }
     repo.unreadable_output = Some("output unavailable".into());
     (repo, test)
@@ -131,9 +131,9 @@ fn proven_names_a_missing_newest_keys_record_once_when_its_receipt_is_not_truste
     save_first_receipt(&mut repo, Some(&test));
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     let newest = repo.store.save_run(&SavedRun {
-        test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output: "newest error",
+        test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "error", output: "newest error",
         caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.damaged = vec![(newest, "unknown outcome".into())];
     let (report, proven) = repo.proven("zut", Some("a"));
     assert!(proven.is_ok(), "{proven:?}; {}", report.text());
@@ -155,9 +155,9 @@ fn proven_names_each_of_two_same_reason_damaged_records() {
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     for output in ["older error", "newer error"] {
         let saved = repo.store.save_run(&SavedRun {
-            test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output,
+            test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "error", output,
             caller: "prove", reason: None, group: None,
-        }).unwrap();
+        }, &[]).unwrap();
         repo.damaged.push((saved, "unknown outcome".into()));
     }
     let (report, proven) = repo.proven("zut", Some("a"));
@@ -175,9 +175,9 @@ fn repo_whose_store_fails_grouping_a_damaged_record(outcome: &str) -> Repo {
     let members = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     let group = cjin_rows::group_row("startup:py", &members);
     let newest = repo.store.save_run(&SavedRun {
-        test: &test, key: "held", rows: std::slice::from_ref(&group), duration_ms: 1, platform: "test",
+        test: &test, key: "held", rows: std::slice::from_ref(&group), duration_ms: Some(1), platform: "test",
         outcome, output: "newest output", caller: "prove", reason: None, group: Some((&group.name, &group.hash, &members)),
-    }).unwrap();
+    }, &[]).unwrap();
     repo.damaged = vec![(newest, "unknown outcome".into())];
     repo.unusable_at = Some(("groups_of", "disk I/O error".into()));
     repo
@@ -216,9 +216,9 @@ fn holding_keys_are_judged_in_record_time_order() {
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     for (key, outcome, output) in [("b", "fail", "older failure"), ("a", "fail", "newest failure")] {
         repo.store.save_run(&SavedRun {
-            test: &test, key, rows: &rows, duration_ms: 1, platform: "test", outcome, output,
+            test: &test, key, rows: &rows, duration_ms: Some(1), platform: "test", outcome, output,
             caller: "prove", reason: None, group: None,
-        }).unwrap();
+        }, &[]).unwrap();
     }
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
@@ -237,13 +237,13 @@ fn a_missing_key_with_a_newer_readable_failure_answers() {
     repo.reaches.clear();
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     let older = repo.store.save_run(&SavedRun {
-        test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output: "older damaged",
+        test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "error", output: "older damaged",
         caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.store.save_run(&SavedRun {
-        test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "fail", output: "newer failure",
+        test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "fail", output: "newer failure",
         caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.damaged = vec![(older, "unknown outcome".into())];
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
@@ -262,13 +262,13 @@ fn a_missing_key_whose_newest_record_is_unreadable_is_run() {
     repo.reaches.clear();
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     repo.store.save_run(&SavedRun {
-        test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "fail", output: "older failure",
+        test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "fail", output: "older failure",
         caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     let newer = repo.store.save_run(&SavedRun {
-        test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output: "newer damaged",
+        test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "error", output: "newer damaged",
         caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.damaged = vec![(newer, "unknown outcome".into())];
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
@@ -287,13 +287,13 @@ fn pass_over_an_unreadable_older_record_answers_and_names_nothing() {
         save_oldest_pass_reading_src(&repo, &test);
         let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
         let older = repo.store.save_run(&SavedRun {
-            test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output: "older error",
+            test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "error", output: "older error",
             caller: "prove", reason: None, group: None,
-        }).unwrap();
+        }, &[]).unwrap();
         repo.store.save_run(&SavedRun {
-            test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", output: "",
+            test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "pass", output: "",
             caller: "prove", reason: None, group: None,
-        }).unwrap();
+        }, &[]).unwrap();
         if damaged {
             repo.damaged = vec![(older, "unknown outcome".into())];
         } else {
@@ -317,13 +317,13 @@ fn an_older_keys_unreadable_record_does_not_block_the_newest_keys_pass() {
     save_oldest_pass_reading_src(&repo, &test);
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     let damaged = repo.store.save_run(&SavedRun {
-        test: &test, key: "a", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output: "older error",
+        test: &test, key: "a", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "error", output: "older error",
         caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.store.save_run(&SavedRun {
-        test: &test, key: "b", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", output: "",
+        test: &test, key: "b", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "pass", output: "",
         caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.damaged = vec![(damaged, "unknown outcome".into())];
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
@@ -342,13 +342,13 @@ fn an_answered_test_names_an_unreadable_record_of_a_key_that_does_not_hold() {
     let stale_rows = [Row::new(WT, "a/src.py", &repo.states["a/src.py"])];
     let held_rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     let damaged = repo.store.save_run(&SavedRun {
-        test: &test, key: "stale", rows: &stale_rows, duration_ms: 1, platform: "test", outcome: "error", output: "older error",
+        test: &test, key: "stale", rows: &stale_rows, duration_ms: Some(1), platform: "test", outcome: "error", output: "older error",
         caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.store.save_run(&SavedRun {
-        test: &test, key: "held", rows: &held_rows, duration_ms: 1, platform: "test", outcome: "pass", output: "",
+        test: &test, key: "held", rows: &held_rows, duration_ms: Some(1), platform: "test", outcome: "pass", output: "",
         caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.damaged = vec![(damaged, "unknown outcome".into())];
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
@@ -436,9 +436,9 @@ fn prove_names_unreadable_registration_with_a_readable_result_once() {
     repo.reaches.clear();
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     repo.store.save_run(&SavedRun {
-        test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", output: "",
+        test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "pass", output: "",
         caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.newest_unusable.push(test.clone());
     repo.reads_window.registration_reasons.insert(test.clone(), "unreadable inputs".into());
     repo.edit("a/test_one.py", "2");
@@ -458,9 +458,9 @@ fn newest_unusable_with_holding_rows_runs_instead_of_answering_pass() {
         repo.edit("a/test_one.py", "2");
         let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"]), Row::new(WT, "a/src.py", &repo.states["a/src.py"])];
         repo.store.save_run(&SavedRun {
-            test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", output: "",
+            test: &test, key: "held", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "pass", output: "",
             caller: "prove", reason: None, group: None,
-        }).unwrap();
+        }, &[]).unwrap();
         if unusable {
             repo.newest_unusable_with_rows.push(test.clone());
         }

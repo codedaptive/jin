@@ -204,7 +204,7 @@ fn an_untraced_swift_run_is_pending_when_a_declared_outside_file_it_is_built_fro
         let runner = Swift::new(ctx, Some(&ting));
         let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
         match (pending, runner.run_file(&[&case])) {
-            (true, Err(RunError { ending: Ending::Pending { changed: Some(_), retry_on_change: None, .. }, .. })) => {}
+            (true, Err(RunError { ending: Ending::Pending { unkept: Some(cjin_runner::Unkept::Changed(_)), retry_on_change: None, .. }, .. })) => {}
             (false, Ok(runs)) if runs.len() == 1 && runs[0].outcome == "pass" => {}
             (_, other) => wrong.push(format!("{label}: {other:?}")),
         }

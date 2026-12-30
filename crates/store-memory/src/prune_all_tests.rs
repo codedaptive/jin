@@ -12,8 +12,8 @@ fn prune_all_releases_deferred_receipts_and_forgotten_results_after_the_last_hol
     state.receipt_envs.insert("proof".into(), Default::default());
     state.receipt_configs.insert("proof".into(), "digest".into());
     let key = ("test".into(), "code".into());
-    state.index.insert(key.clone(), (1, 1));
-    let result = Observation { time: RecordTime::At(1), id: "run".into(), outcome: "pass".into(), cjin: None, reason: None };
+    state.index.insert(key.clone(), (Some(1), 1));
+    let result = Observation { time: RecordTime::At(1), id: "run".into(), outcome: "pass".into(), cjin: None, reason: None, duration_ms: None };
     state.add_run(key.clone(), (result, true, String::new(), None, 1));
     let held = Held { receipts: vec!["proof".into()], results: vec!["run".into()], listings: vec![] };
     state.call_holds.insert(1, ("1970-01-01T00:00:00Z".into(), held.clone()));
@@ -39,8 +39,8 @@ fn prune_keeps_only_the_damage_that_hides_a_kept_result() {
         (4, "middle", "hides"), (5, "latest", "new"),
     ] {
         let key = ("test".into(), code.into());
-        state.index.insert(key.clone(), (1, time));
-        let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None };
+        state.index.insert(key.clone(), (Some(1), time));
+        let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None, duration_ms: None };
         state.add_run(key, (obs, false, String::new(), None, time));
     }
     for id in ["unused", "superseded", "hides"] {
@@ -64,8 +64,8 @@ fn shared_unreadable_id_keeps_its_reason_until_the_last_serial_goes() {
     state.unreadable.insert(String::new(), "its id cannot be read".into());
     for (test, time, id) in [("a", 1, ""), ("b", 2, ""), ("b", 3, "ok"), ("b", 4, ""), ("b", 5, "new")] {
         let row = (test.into(), "k".into());
-        state.index.insert(row.clone(), (1, time));
-        let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None };
+        state.index.insert(row.clone(), (Some(1), time));
+        let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None, duration_ms: None };
         state.add_run(row, (obs, false, String::new(), None, time));
         if time == 4 {
             assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None, &Default::default()).results, 2);
@@ -83,8 +83,8 @@ fn a_deferred_root_keeps_neither_children_nor_results_and_takes_no_code_slot() {
     let mut state = State::default();
     for (time, code) in [(1, "old"), (2, "middle"), (3, "latest")] {
         let key = ("test".into(), code.into());
-        state.index.insert(key.clone(), (1, time));
-        let result = Observation { time: RecordTime::At(time), id: code.into(), outcome: "pass".into(), cjin: None, reason: None };
+        state.index.insert(key.clone(), (Some(1), time));
+        let result = Observation { time: RecordTime::At(time), id: code.into(), outcome: "pass".into(), cjin: None, reason: None, duration_ms: None };
         state.add_run(key, (result, false, String::new(), None, time));
         for node in ["child", "root"] {
             let receipt = Receipt::new(node.into(), "zut".into(), code.into(), Default::default(), Default::default(),
@@ -118,8 +118,8 @@ fn prune_all_empties_each_older_pass_and_reads_the_skip_from_its_own_serial() {
         ("b", 5, "failure", "error", "actual failure"),
     ] {
         let key = ("test".into(), code.into());
-        state.index.insert(key.clone(), (1, serial));
-        let obs = Observation { time: RecordTime::At(serial), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
+        state.index.insert(key.clone(), (Some(1), serial));
+        let obs = Observation { time: RecordTime::At(serial), id: id.into(), outcome: outcome.into(), cjin: None, reason: None, duration_ms: None };
         state.add_run(key, (obs, false, output.into(), None, serial));
     }
     let live = Live { folders: vec![], commits: vec![] };

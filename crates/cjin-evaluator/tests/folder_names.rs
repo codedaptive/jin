@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_evaluator::{watch::Changes, Evaluator};
-use cjin_rows::{Row, RowSource, WatchedChanges, LIST, OUT, STAT, WT};
+use cjin_rows::{Row, RowSource, RunEvidence, WatchedChanges, LIST, OUT, STAT, WT};
 use notify::{
     event::{CreateKind, DataChange, MetadataKind, ModifyKind},
     Event, EventHandler, EventKind,
@@ -38,9 +38,11 @@ fn a_tool_cache_written_in_a_folder_leaves_its_folder_rows_unchanged() {
     ];
     settle(&top.join("src"));
     let started = SystemTime::now();
-    make_folders_with_files(&top, &[".pytest_cache", "__pycache__", "src/__pycache__", "src/.pytest_cache"]);
+    let caches = [".pytest_cache", "__pycache__", "src/__pycache__", "src/.pytest_cache"];
+    make_folders_with_files(&top, &caches);
+    let evidence = RunEvidence { created: caches.map(|name| top.join(name)).into(), ..Default::default() };
     let failures: Vec<_> = rows.into_iter().filter_map(|(case, row)| {
-        evaluator.changed_since(&[row], started).map(|actual| (case, actual))
+        evaluator.changed_since(&[row], started, Some(&evidence)).map(|actual| (case, actual))
     }).collect();
     assert!(failures.is_empty(), "folder rows reported changed: {failures:?}");
 }
@@ -63,11 +65,11 @@ fn changed_since_judges_a_look_or_open_folder_row_by_kind() {
             let row = Row::new(kind, "src", hash);
             let started = SystemTime::now();
             std::fs::write(folder.join("new.rs"), "new").unwrap();
-            let while_folder = evaluator.changed_since(std::slice::from_ref(&row), started);
+            let while_folder = evaluator.changed_since(std::slice::from_ref(&row), started, None);
             std::fs::remove_file(folder.join("new.rs")).unwrap();
             std::fs::remove_dir(&folder).unwrap();
             std::fs::write(&folder, "file").unwrap();
-            let while_file = evaluator.changed_since(&[row], started);
+            let while_file = evaluator.changed_since(&[row], started, None);
             if (while_folder.clone(), while_file.clone()) != (None, Some("src".into())) {
                 failures.push((kind, hash, while_folder, while_file));
             }
@@ -117,12 +119,12 @@ fn unlistable_folder_during_the_whole_run_keeps_the_run() {
         let stat_row = evaluator.now(STAT, "src");
         let wt_row = evaluator.now(WT, "src");
         let started = SystemTime::now();
-        let stat_changed = evaluator.changed_since(&[stat_row.clone()], started);
+        let stat_changed = evaluator.changed_since(&[stat_row.clone()], started, None);
         if becomes_listable {
             std::fs::set_permissions(&folder, permissions.clone()).unwrap();
             evaluator.forget();
         }
-        let wt_changed = evaluator.changed_since(&[wt_row.clone()], started);
+        let wt_changed = evaluator.changed_since(&[wt_row.clone()], started, None);
         std::fs::set_permissions(&folder, permissions).unwrap();
         let actual = (unlistable, stat_row.hash, wt_row.hash, stat_changed, wt_changed);
         let expected = (true, "d".to_owned(), "d".to_owned(), None, None);
@@ -158,11 +160,13 @@ fn a_real_file_added_in_a_listed_folder_is_a_change() {
     let file = top.join("src/new.rs");
     std::fs::write(&file, "new").unwrap();
     changes.handle_event(Ok(Event::new(EventKind::Create(CreateKind::File)).add_path(file)));
-    assert_eq!(evaluator.changed_since(&[row], started), Some("src".into()));
+    assert_eq!(evaluator.changed_since(&[row], started, None), Some("src".into()));
     assert_eq!(changes.since(started), WatchedChanges {
         written: ["src/new.rs".into()].into(),
         named: ["src/new.rs".into()].into(),
         lost: false,
+        late: false,
+        mark_error: None,
     });
 }
 
@@ -177,10 +181,10 @@ fn a_tool_cache_written_in_a_declared_outside_folder_is_a_change() {
     let evaluator = Evaluator::new(&top).with_outside(&[ext.to_string_lossy().into_owned()], None);
     settle(&ext);
     settle(&file);
+    let rows = evaluator.rows_from_reads(&[file].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default()).rows;
     let started = SystemTime::now();
     make_folders_with_files(&ext, &["__pycache__", ".pytest_cache"]);
-    let rows = evaluator.rows_from_reads(&[file].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default()).rows;
-    assert_eq!(evaluator.changed_since(&rows, started), Some(ext.to_string_lossy().into_owned()));
+    assert_eq!(evaluator.changed_since(&rows, started, None), Some(ext.to_string_lossy().into_owned()));
 }
 
 #[test]
@@ -195,11 +199,11 @@ fn a_real_file_added_in_a_declared_outside_folder_is_a_change() {
     let evaluator = Evaluator::new(&top).with_outside(&[name.clone()], None);
     settle(&ext);
     settle(&file);
+    let rows = evaluator.rows_from_reads(&[file].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default()).rows;
     let started = SystemTime::now();
     std::fs::write(ext.join("new.bin"), "new").unwrap();
-    let rows = evaluator.rows_from_reads(&[file].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default()).rows;
     let folder_row = rows.iter().any(|row| row.kind == OUT && row.name == name);
-    let changed = evaluator.changed_since(&rows, started);
+    let changed = evaluator.changed_since(&rows, started, None);
     assert_eq!((folder_row, changed), (true, Some(name)), "outside folder row and change");
 }
 

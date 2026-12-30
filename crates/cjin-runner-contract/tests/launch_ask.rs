@@ -81,7 +81,7 @@ fn fake_run_file_asks_once() {
     let case = TestCase { id: "p:test.py::test_a".into(), runner: "p".into(),
         kind: TestKind::Pytest { node: "test.py::test_a".into() } };
     let run = TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
-        output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None };
+        output: String::new(), duration_ms: Some(1), file_duration_ms: None, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None };
     static YES: ScriptedBudget = ScriptedBudget { accepted: true, asks: AtomicUsize::new(0) };
     static NO: ScriptedBudget = ScriptedBudget { accepted: false, asks: AtomicUsize::new(0) };
     for budget in [&YES, &NO] {

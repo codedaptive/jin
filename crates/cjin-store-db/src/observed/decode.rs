@@ -13,7 +13,7 @@ pub(crate) fn decode(row: &StorageRow, sets: Option<&Sets>, output: Option<&Stor
     };
     read_record(
         forgotten, text("id"), time_of(row), text("outcome"),
-        || build_of(row, sets), || reason_of(row), || output_text(output).map(|_| ()),
+        || build_of(row, sets), || reason_of(row), || super::duration_of(row), || output_text(output).map(|_| ()),
     )
 }
 

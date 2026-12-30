@@ -8,4 +8,5 @@ pub trait RegistrationIndex {
         Ok(self.registrations_of(tests)?.latest_key)
     }
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String>;
+    fn file_times_of(&self, files: &[(String, String)]) -> Result<HashMap<(String, String), i64>, String>;
 }

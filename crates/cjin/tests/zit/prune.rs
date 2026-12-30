@@ -36,9 +36,9 @@ fn seed(state: &Path, id: &str) {
     let output = "x".repeat(200_000);
     for i in 1..=7 {
         db.save_run(&SavedRun {
-            test: "p:test", key: &format!("k{i}"), rows: &[], duration_ms: 1,
+            test: "p:test", key: &format!("k{i}"), rows: &[], duration_ms: Some(1),
             platform: "p", outcome: "pass", reason: None, output: &output, caller: "test", group: None,
-        }).unwrap();
+        }, &[]).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
 }

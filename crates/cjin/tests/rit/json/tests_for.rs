@@ -23,14 +23,14 @@ fn unreadable_results(tests: &[(&str, &str, &[Row])]) -> (Fixture, tempfile::Tem
             test,
             key,
             rows,
-            duration_ms: 1,
+            duration_ms: Some(1),
             platform: "p",
             outcome: "error",
             reason: None,
             output: "failed",
             caller: "test",
             group: None,
-        }).unwrap();
+        }, &[]).unwrap();
     }
     remember_test_file(&db, repo.path());
     drop(db);
@@ -48,8 +48,8 @@ fn tests_for_names_each_unread_reason_newest_first() {
     let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
     let (fixture, repo, id) = unreadable_results(&[(test, "k", &rows)]);
     let newer = fixture.store(&id).save_run(&SavedRun {
-        test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
-    }).unwrap();
+        test, key: "k", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
+    }, &[]).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE test=?1 AND outcome='unknown'", [test]).unwrap(), 1);
     assert_eq!(sql.execute("UPDATE observations SET time=20, outcome=X'ff' WHERE id=?1", [newer]).unwrap(), 1);
@@ -70,9 +70,9 @@ fn tests_for_passes_over_older_damage_and_shows_the_newer_reason() {
     let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
     let (fixture, repo, id) = unreadable_results(&[(test, "k", &rows)]);
     let newer = fixture.store(&id).save_run(&SavedRun {
-        test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "fail",
+        test, key: "k", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "fail",
         reason: Some(cjin_rows::Reason::Exit(3)), output: "failed", caller: "test", group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE test=?1 AND outcome='unknown'", [test]).unwrap(), 1);
     assert_eq!(sql.execute("UPDATE observations SET time=20 WHERE id=?1", [&newer]).unwrap(), 1);
@@ -122,8 +122,8 @@ fn tests_for_missing_history_names_a_shared_keyless_record_once() {
     let data = [Row::new(WT, "z/data", blob_id(b"input"))];
     let (fixture, repo, id) = unreadable_results(&[(test, "a", &rows), (test, "b", &data)]);
     let lost = fixture.store(&id).save_run(&SavedRun {
-        test, key: "lost", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
-    }).unwrap();
+        test, key: "lost", rows: &[], duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
+    }, &[]).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE key='a'", []).unwrap(), 1);
     assert_eq!(sql.execute("UPDATE observations SET time=20, outcome=X'ff' WHERE key='b'", []).unwrap(), 1);
@@ -235,8 +235,8 @@ fn tests_for_selects_one_result_across_keys_on_the_same_content() {
         let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
         let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
         let [id1, id2] = [("k1", k1), ("k2", k2)].map(|(key, outcome)| db.save_run(&SavedRun {
-            test: "py:z/test_a.py::test_a", key, rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "ran", caller: "test", group: None,
-        }).unwrap());
+            test: "py:z/test_a.py::test_a", key, rows: &rows, duration_ms: Some(1), platform: "p", outcome, reason: None, output: "ran", caller: "test", group: None,
+        }, &[]).unwrap());
         remember_test_file(&db, repo.path());
         drop(db);
         let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
@@ -262,8 +262,8 @@ fn older_then_newer(outcomes: [&str; 2], change_newer: Option<&str>) -> ([String
     let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
     let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let [older, newer] = outcomes.map(|outcome| db.save_run(&SavedRun {
-        test: "py:z/test_a.py::test_a", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "ran", caller: "test", group: None,
-    }).unwrap());
+        test: "py:z/test_a.py::test_a", key: "k", rows: &rows, duration_ms: Some(1), platform: "p", outcome, reason: None, output: "ran", caller: "test", group: None,
+    }, &[]).unwrap());
     remember_test_file(&db, repo.path());
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
@@ -315,8 +315,8 @@ fn tests_for_json_gives_each_stored_results_reason_or_null() {
     let mut rewrites = Vec::new();
     for (test, outcome, reason, rewrite, ..) in &cases {
         let result = db.save_run(&SavedRun {
-            test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome, reason: reason.clone(), output: "ran", caller: "test", group: None,
-        }).unwrap();
+            test, key: "k", rows: &rows, duration_ms: Some(1), platform: "p", outcome, reason: reason.clone(), output: "ran", caller: "test", group: None,
+        }, &[]).unwrap();
         if let Some(text) = rewrite {
             rewrites.push((result, *text));
         }

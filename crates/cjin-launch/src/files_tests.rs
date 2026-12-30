@@ -26,7 +26,7 @@ fn given(cases: &[(TestCase, Vec<String>)]) -> Launch {
 fn passed(_: &&TestCase) -> TestRun {
     TestRun {
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     }
 }

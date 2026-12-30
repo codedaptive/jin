@@ -109,9 +109,9 @@ impl Observations for FirstCommitFailure {
         fn unsettled_among(&self, _prefixes: &[String]) -> Result<BTreeSet<String>, String>;
         fn output_for(&self, _id: &str) -> Result<Option<String>, String>;
         fn observation_of(&self, _id: &str) -> Result<Option<StoredObservation>, String>;
-        fn save_runs(&self, _runs: &[SavedRun]) -> Result<Vec<String>, String>;
-        fn save_runs_made_with(&self, _runs: &[SavedRun], _runner: &str, _root: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String>;
-        fn save_runs_replacing(&self, _runs: &[SavedRun], _runner: &str, _root: &str, _tools: &[(String, String)], _replaced: &[(String, Vec<String>)], _kept: &[String]) -> Result<Vec<String>, String>;
+        fn save_runs(&self, _runs: &[SavedRun], _files: &[FileTime<'_>]) -> Result<Vec<String>, String>;
+        fn save_runs_made_with(&self, _runs: &[SavedRun], _runner: &str, _root: &str, _tools: &[(String, String)], _files: &[FileTime<'_>]) -> Result<Vec<String>, String>;
+        fn save_runs_replacing(&self, _runs: &[SavedRun], _runner: &str, _root: &str, _tools: &[(String, String)], _replaced: &[(String, Vec<String>)], _kept: &[String], _files: &[FileTime<'_>]) -> Result<Vec<String>, String>;
         fn forget_test(&self, _test: &str, _keys: &[String], _because: Option<&str>) -> Result<usize, String>;
         fn clear_tests(&self, _tests: &[String]) -> Result<usize, String>;
     }
@@ -121,6 +121,7 @@ impl RegistrationIndex for FirstCommitFailure {
     unused_methods! {
         fn registrations_of(&self, _tests: &[String]) -> Result<Registrations, String>;
         fn rows_of(&self, _test: &str, _key: &str) -> Result<Vec<Row>, String>;
+        fn file_times_of(&self, _files: &[(String, String)]) -> Result<HashMap<(String, String), i64>, String>;
     }
 }
 
@@ -136,7 +137,8 @@ impl Paths for FirstCommitFailure {
 impl Inventories for FirstCommitFailure {
     unused_methods! {
         fn inventories_of(&self, _source: &str) -> Result<Vec<StoredInventory>, String>;
-        fn save_inventory_needing(&self, _source: &str, _key: &str, _rows: &[Row], _tests: &[String], _ignored: &[String], _needs: Option<&BTreeMap<String, String>>) -> Result<(), String>;
+        fn save_inventory_needing(&self, _source: &str, _key: &str, _rows: &[Row], _tests: &[String], _ignored: &[String],
+            _needs: Option<&BTreeMap<String, String>>, _test_files: &[(String, String)]) -> Result<(), String>;
         fn save_failed_inventory(&self, _source: &str, _key: &str, _rows: &[Row], _failure: &str) -> Result<(), String>;
     }
 }

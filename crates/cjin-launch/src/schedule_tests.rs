@@ -25,7 +25,7 @@ fn case(id: &str) -> TestCase {
 
 fn pass() -> TestRun {
     TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![], fault: None }
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None }
 }
 
 #[test]
@@ -47,7 +47,7 @@ fn schedule_passes_over_units_that_do_not_fit() {
         let durations: BTreeMap<_, _> = cases.iter().zip(&seconds).map(|(case, seconds)| (case.id.clone(), seconds * 1000)).collect();
         let budget = ScriptedBudget { left: Duration::from_secs(10), spent: AtomicUsize::new(0), first_free: false };
         let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
-        permit.open(&durations);
+        permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
         if first_used { assert!(permit.start(&[]).is_ok()); }
         let mut exclusive = BTreeSet::new();
         if exclusive_first { exclusive.insert(cases[0].id.clone()); }
@@ -94,7 +94,7 @@ fn schedule_passes_over_a_later_launch_that_no_longer_fits() {
         let budget = ShrinkingBudget { left: AtomicU64::new(10), spent: AtomicUsize::new(0) };
         let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
         let durations = BTreeMap::from([("a1".into(), 5_000), ("a2".into(), 5_000), ("b".into(), 1_000)]);
-        permit.open(&durations);
+        permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
         let calls = AtomicUsize::new(0);
         let mut published = Vec::new();
         let stop = schedule(|_| false, &units, 1, &BTreeSet::new(), &permit,
@@ -125,13 +125,13 @@ fn schedule_failed_build_does_not_spend_the_first_launch() {
         let budget = ScriptedBudget { left: Duration::ZERO, spent: AtomicUsize::new(0), first_free: true };
         let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
         let durations = cases.iter().map(|case| (case.id.clone(), 1000)).collect();
-        permit.open(&durations);
+        permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
         let mut published = Vec::new();
         let stop = schedule(|_| false, &units, 1, &BTreeSet::new(), &permit,
             None, || None, &StopMet::default(), |unit| {
             if unit[0].id != format!("p:{failed_builds}") {
                 return Err(RunError::from(Ending::Pending { message: "build failed".into(), fault: Some("build failed".into()),
-                    tracer_fault: false, changed: None, retry_on_change: None, reads: vec![] }));
+                    tracer_fault: false, unkept: None, retry_on_change: None, reads: vec![] }));
             }
             permit.start(unit)?;
             permit.started();
@@ -196,7 +196,7 @@ fn schedule_moves_the_first_launch_past_a_guard_refusal() {
     let checks = Checks(AtomicBool::new(false));
     let permit = Allowance::new(&budget, &checks);
     let durations = BTreeMap::from([("a".into(), 1_000), ("b".into(), 2_000)]);
-    permit.open(&durations);
+    permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
     let launched = Mutex::new(Vec::new());
     let mut pending = [true, true];
     let stop = schedule(|_| false, &units, 2, &BTreeSet::from(["a".into()]), &permit,
@@ -415,7 +415,7 @@ fn schedule_names_the_stop_that_kept_a_unit_from_launching() {
         let first = ScriptedBudget { left: Duration::ZERO, spent: AtomicUsize::new(0), first_free: true };
         let permit = Allowance::new(if deadline.is_none() && told.is_none() { &first } else { &budget }, &ChecksPassed);
         let durations = BTreeMap::from([("a".into(), 1000)]);
-        permit.open(&durations);
+        permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
         let stop = schedule(|_| false, &units, 1, &BTreeSet::new(), &permit,
             deadline, || told.filter(|_| budget.stopped.load(SeqCst)), &StopMet::default(),
             |unit| { permit.start(unit)?; permit.started(); Ok(vec![pass()]) }, |_, _| {}, 0, |_, _, _| true);
@@ -429,7 +429,9 @@ fn schedule_names_the_stop_that_kept_a_unit_from_launching() {
 fn schedule_launches_no_picked_unit_after_the_gate_shut() {
     struct ClosingPermit<'a> { inner: Allowance<'a>, b_checked: AtomicBool }
     impl Permit for ClosingPermit<'_> {
-        fn open(&self, durations: &BTreeMap<String, i64>) { self.inner.open(durations); }
+        fn open(&self, durations: &BTreeMap<String, i64>, file_durations: &BTreeMap<String, i64>, files: &BTreeMap<String, String>) {
+            self.inner.open(durations, file_durations, files);
+        }
         fn head(&self, cases: &[&TestCase]) { self.inner.head(cases); }
         fn checks_passed(&self) -> bool { self.inner.checks_passed() }
         fn fits(&self, cases: &[&TestCase]) -> bool {
@@ -452,7 +454,7 @@ fn schedule_launches_no_picked_unit_after_the_gate_shut() {
     let units = cases.each_ref().map(|case| vec![case]);
     let permit = ClosingPermit { inner: Allowance::new(&Unbounded, &ChecksPassed), b_checked: AtomicBool::new(false) };
     let durations = BTreeMap::from([("a".into(), 1), ("b".into(), 2)]);
-    permit.open(&durations);
+    permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
     let launched = Mutex::new(Vec::new());
     let mut published = Vec::new();
     let stop = schedule(|_| false, &units, 1, &BTreeSet::new(), &permit,
@@ -483,7 +485,7 @@ fn schedule_gives_the_first_launch_to_the_head_of_to_run_whatever_it_needs() {
         let durations: BTreeMap<_, _> = cases.iter().zip(&seconds).map(|(case, seconds)| (case.id.clone(), seconds * 1000)).collect();
         let budget = ScriptedBudget { left: Duration::from_secs(10), spent: AtomicUsize::new(0), first_free: false };
         let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
-        permit.open(&durations);
+        permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
         let launched = Mutex::new(Vec::new());
         let stop = schedule(|_| false, &units, jobs, &BTreeSet::new(), &permit,
             None, || None, &StopMet::default(), |unit| {
@@ -510,14 +512,14 @@ fn schedule_moves_the_first_launch_to_the_next_file_in_to_run_after_a_failed_bui
         let exclusive: BTreeSet<_> = exclusive.into_iter().map(String::from).collect();
         let budget = ScriptedBudget { left: Duration::from_secs(10), spent: AtomicUsize::new(0), first_free: false };
         let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
-        permit.open(&durations);
+        permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
         let launched = Mutex::new(Vec::new());
         let mut published = Vec::new();
         let stop = schedule(|_| false, &units, jobs, &exclusive, &permit,
             None, || None, &StopMet::default(), |unit| {
             if unit[0].id == "p:0" {
                 return Err(RunError::from(Ending::Pending { message: "build failed".into(), fault: Some("build failed".into()),
-                    tracer_fault: false, changed: None, retry_on_change: None, reads: vec![] }));
+                    tracer_fault: false, unkept: None, retry_on_change: None, reads: vec![] }));
             }
             permit.start(unit)?;
             permit.started();
@@ -542,7 +544,7 @@ fn schedule_gives_a_tied_first_launch_to_the_earliest_unit() {
     let durations: BTreeMap<_, _> = cases.iter().map(|case| (case.id.clone(), 20_000)).collect();
     let budget = ScriptedBudget { left: Duration::from_secs(10), spent: AtomicUsize::new(0), first_free: false };
     let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
-    permit.open(&durations);
+    permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
     let launched = Mutex::new(Vec::new());
     let mut published = Vec::new();
     let stop = schedule(|_| false, &units, 1, &BTreeSet::new(), &permit,
@@ -594,7 +596,7 @@ fn schedule_first_launch_stays_with_the_earliest_file() {
     let durations = BTreeMap::from([("group0".into(), 50_000), ("group1".into(), 1_000)]);
     let budget = ScriptedBudget { left: Duration::ZERO, spent: AtomicUsize::new(0), first_free: false };
     let permit = Allowance::new(&budget, &ChecksPassed);
-    permit.open(&durations);
+    permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
     let launched = Mutex::new(Vec::new());
     let stop = schedule(|_| false, &units, 1, &BTreeSet::new(), &permit,
         None, || None, &StopMet::default(), |unit| {
@@ -615,7 +617,7 @@ fn schedule_moves_the_head_to_the_next_file_after_a_failed_build() {
     let durations = BTreeMap::from([("first".into(), 50_000), ("large".into(), 20_000), ("small".into(), 1_000)]);
     let budget = ScriptedBudget { left: Duration::ZERO, spent: AtomicUsize::new(0), first_free: false };
     let permit = Allowance::new(&budget, &ChecksPassed);
-    permit.open(&durations);
+    permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
     let launched = Mutex::new(Vec::new());
     let stop = schedule(|_| false, &units, 1, &BTreeSet::new(), &permit,
         None, || None, &StopMet::default(), |unit| {

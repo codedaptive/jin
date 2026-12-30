@@ -12,7 +12,9 @@ fn later_bound_excludes_the_already_listed_root() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
-    repo.store.save_inventory_needing("py:a", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")], &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
+    let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py"]);
+    repo.store.save_inventory_needing("py:a", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")],
+        &tests, &[], None, &test_files).unwrap();
     repo.placement_error = Some(stand_ins::ting_cut());
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
     assert!(result.is_ok(), "{result:?}: {}", report.text());
@@ -96,7 +98,7 @@ fn placement_fault_after_bound_is_late() {
     repo.cargo_roots.clear();
     repo.roots = vec!["a".into(), "a/other".into()];
     repo.edit("a/src.py", "2");
-    repo.store.save_inventory_needing("py:a/other", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")], &[], &[], None).unwrap();
+    repo.store.save_inventory_needing("py:a/other", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")], &[], &[], None, &[]).unwrap();
     repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
     repo.placement_errors.insert("cargo".into(), TingError::Other("placement failed\ntool fault: git; slower path: retry".into()));
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
@@ -117,7 +119,7 @@ fn told_stop_after_the_bound_names_the_unlisted_root_once_on_the_bound_line() {
     repo.cargo_roots.clear();
     repo.roots = vec!["a".into(), "a/other".into()];
     repo.edit("a/src.py", "2");
-    repo.store.save_inventory_needing("py:a/other", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")], &[], &[], None).unwrap();
+    repo.store.save_inventory_needing("py:a/other", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")], &[], &[], None, &[]).unwrap();
     repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
     repo.placement_errors.insert("cargo".into(), TingError::Stopped(cjin_ting::StopKind::Told, "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()));
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);

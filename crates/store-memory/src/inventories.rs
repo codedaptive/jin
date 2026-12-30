@@ -9,11 +9,11 @@ impl Inventories for Memory {
     }
     fn save_inventory_needing(
         &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
-        needs_features: Option<&BTreeMap<String, String>>,
+        needs_features: Option<&BTreeMap<String, String>>, test_files: &[(String, String)],
     ) -> Result<(), String> {
         insert_inventory(self, "save_inventory_needing", source, StoredInventory {
             key: key.into(), rows: rows.to_vec(), tests: tests.to_vec(), ignored: ignored.to_vec(),
-            needs_features: needs_features.cloned(), failure: None,
+            needs_features: needs_features.cloned(), failure: None, test_files: test_files.to_vec(),
         })
     }
     fn save_failed_inventory(
@@ -21,7 +21,7 @@ impl Inventories for Memory {
     ) -> Result<(), String> {
         insert_inventory(self, "save_failed_inventory", source, StoredInventory {
             key: key.into(), rows: rows.to_vec(), tests: vec![], ignored: vec![],
-            needs_features: None, failure: Some(failure.into()),
+            needs_features: None, failure: Some(failure.into()), test_files: vec![],
         })
     }
 }

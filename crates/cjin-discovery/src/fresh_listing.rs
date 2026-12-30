@@ -14,15 +14,15 @@ pub(crate) fn fresh_listing(
         return None;
     }
     let listing = list();
-    let (error, fault, tracer_reason) = match listing.as_ref().map_err(|error| &**error) {
-        Err(ListingError::Fatal(message) | ListingError::Failed { message, .. }) => (Some((listing_text(message), None)), None, None),
-        Err(ListingError::Pending { message, stop, fault, tracer_reason, .. }) => {
-            (Some((listing_text(message), *stop)), fault.as_ref(), tracer_reason.as_deref())
+    let (error, faults, tracer_reason) = match listing.as_ref().map_err(|error| &**error) {
+        Err(ListingError::Fatal(message) | ListingError::Failed { message, .. }) => (Some((listing_text(message), None)), &[][..], None),
+        Err(ListingError::Pending { message, stop, faults, tracer_reason, .. }) => {
+            (Some((listing_text(message), *stop)), faults.as_slice(), tracer_reason.as_deref())
         }
-        Ok(_) => (None, None, None),
+        Ok(_) => (None, &[][..], None),
     };
     if let Some((stop, kind)) = listing_stop::listing_stop(error) {
-        refused.add_fault(fault.cloned(), tracer_reason);
+        refused.add_fault(faults.iter().cloned(), tracer_reason);
         if tracer_reason.is_some() {
             refused.tracer_faulted.push(source.to_owned());
         }

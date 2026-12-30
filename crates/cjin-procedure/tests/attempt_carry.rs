@@ -74,7 +74,8 @@ fn kept_listing_is_not_a_save() {
     repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
     let rows = [cjin_rows::Row::new(cjin_rows::LIST, "a", "-")];
-    repo.store.save_inventory_needing("py:a", "kept", &rows, &[id("a/test_one.py")], &[], None).unwrap();
+    let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py"]);
+    repo.store.save_inventory_needing("py:a", "kept", &rows, &tests, &[], None, &test_files).unwrap();
 
     let (report, proved, result) = repo.prove_carried("zut", None, false, true);
     assert!(result.is_ok(), "{result:?}");

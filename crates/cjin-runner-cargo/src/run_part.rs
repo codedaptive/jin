@@ -1,4 +1,5 @@
 use super::*;
+use super::member_run::member_run;
 use cjin_runner::Ending;
 use cjin_rows::Reason;
 
@@ -26,25 +27,23 @@ fn split_part(
     };
     Ok(verdicts.into_iter().map(|(outcome, output)| TestRun {
         reason: Some(Reason::Reported), fault: None,
-        duration_ms: run.duration_ms / cases.len() as i64, outcome, output, why: String::new(), ..run.clone()
+        outcome, output, why: String::new(), ..member_run(run, cases.len())
     }).collect())
 }
 
 fn unfinished(run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Stop>, cases: &[&TestCase], names: &[&str]) -> RunError {
-    let (ended, running) = match stop {
-        Some(_) => cjin_outcome::cargo_finished(&run.output, names),
+    let ended = match stop {
+        Some(_) => cjin_outcome::cargo_finished(&run.output, names).0,
         None if run.reason == Some(Reason::Limit) => {
             let (ended, _) = cjin_outcome::cargo_finished(&run.output, names);
             let clear = cjin_outcome::cargo_clear_failed(&run.output, names);
-            (ended.into_iter().zip(clear).map(|(ended, clear)| ended.filter(|(outcome, _)| clear && outcome == "fail")).collect(), None)
+            ended.into_iter().zip(clear).map(|(ended, clear)| ended.filter(|(outcome, _)| outcome == "pass" || (clear && outcome == "fail"))).collect()
         }
-        None => (cjin_outcome::cargo_failures(code, &run.output, names), None),
+        None => cjin_outcome::cargo_failures(code, &run.output, names),
     };
-    let share = ended.iter().flatten().count() + usize::from(running.is_some());
-    let each = run.duration_ms.max(0) / share.max(1) as i64;
     let kept: Vec<Option<TestRun>> = ended.into_iter()
         .map(|ended| ended.map(|(outcome, output)| TestRun {
-            reason: Some(Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+            reason: Some(Reason::Reported), outcome, output, why: String::new(), ..member_run(run, cases.len())
         }))
         .collect();
     if let Some(cjin_execution::Stop::Cut(kind)) = stop {

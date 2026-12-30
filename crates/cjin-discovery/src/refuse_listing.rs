@@ -16,21 +16,28 @@ fn extend_from_stored(
 
 impl Refused {
     pub(crate) fn refuse_listing(
-        &mut self, error: ListingError, runner: &RunnerConfig, root: &str, tool: &dyn Runner,
+        &mut self, mut error: ListingError, runner: &RunnerConfig, root: &str, tool: &dyn Runner,
         db: &MissingStore, current: &dyn Fn(&Row) -> String, picked: &dyn Fn(&str) -> bool,
     ) -> Result<Vec<TestCase>, String> {
         let source = cjin_cases::source_key(&runner.name, root);
-        match error {
-            ListingError::Pending { fault: Some(met), .. } if met.fault.reason == cjin_cases::NO_TEMP_FOLDER => {
-                self.temp_met.get_or_insert(met.met);
-                self.failed.push(source.clone());
-                self.faulted.push((source, format!("{}\n{}", met.cause, met.fault.line())));
+        if let ListingError::Pending { faults, tracer_reason, unkept, .. } = &mut error {
+            let start = self.met_faults.len();
+            self.add_fault(faults.drain(..), tracer_reason.as_deref());
+            let temp = |m: &cjin_runner::MetFault| m.fault.reason == cjin_cases::NO_TEMP_FOLDER;
+            if unkept.is_some() {
+                self.went_around.extend(self.met_faults.extract_if(start.., |m| !temp(m)));
             }
-            ListingError::Pending { message, mut tests, fault, tracer_reason, changed: Some(_), .. } => {
-                match fault {
-                    Some(met) if tracer_reason.is_none() => self.went_around.push(met),
-                    fault => self.add_fault(fault, tracer_reason.as_deref()),
-                }
+            let temp_first = self.met_faults.get(start).is_some_and(temp);
+            if temp_first && !self.met_faults[..start].iter().any(|m| m.met < self.met_faults[start].met) {
+                let first = self.met_faults.remove(start);
+                self.temp_met.get_or_insert(first.met);
+                self.faulted.push((source.clone(), format!("{}\n{}", first.cause, first.fault.line())));
+                self.failed.push(source);
+                return Ok(Vec::new());
+            }
+        }
+        match error {
+            ListingError::Pending { message, mut tests, tracer_reason, unkept: Some(_), .. } => {
                 if let Some(reason) = &tracer_reason {
                     self.messages.push(format!("{source}: {}", bounded_listing(reason)));
                     self.tracer_faulted.push(source.clone());
@@ -52,15 +59,13 @@ impl Refused {
                 self.seen.push(source);
                 self.refuse_fatal(runner, root, message, db, current)?
             }
-            ListingError::Pending { message, tests, tracer_reason: Some(reason), fault, .. } => {
-                self.add_fault(fault, Some(&reason));
+            ListingError::Pending { message, tests, tracer_reason: Some(_), .. } => {
                 self.messages.push(format!("{source}: {}", bounded_listing(&message)));
                 self.whole.push(format!("{source}: {message}"));
                 self.tracer_faulted.push(source);
                 return Ok(unique_cases(&tests, runner).collect());
             }
-            ListingError::Pending { message, mut tests, tracer_reason: None, fault, .. } => {
-                self.add_fault(fault, None);
+            ListingError::Pending { message, mut tests, tracer_reason: None, .. } => {
                 self.failed.push(source.clone());
                 let stored = db.inventories_of(&source)?;
                 let reason = self.pending_reason(&source, message, stranded_lines(current, db, runner, root), picked);
@@ -70,6 +75,7 @@ impl Refused {
         }
         Ok(Vec::new())
     }
+
 }
 
 fn unique_cases<'a>(ids: &'a [String], runner: &'a RunnerConfig) -> impl Iterator<Item = TestCase> + 'a {

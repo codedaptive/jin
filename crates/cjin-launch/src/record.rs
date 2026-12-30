@@ -87,7 +87,10 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Com
         }
         key
     }).collect();
-    let saved = runs.iter().zip(&keys).map(|(done, key)| (done.case, done.saved(platform, key)));
+    let saved = runs.iter().zip(&keys).map(|(done, key)| {
+        let measured = launch.files.get(&done.case.id).map(String::as_str).zip(done.run.file_duration_ms);
+        (done.case, done.saved(platform, key), measured)
+    });
     save_made_with::save_made_with(db, saved, gate, versions)
 }
 

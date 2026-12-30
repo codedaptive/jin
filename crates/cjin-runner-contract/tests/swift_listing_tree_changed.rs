@@ -45,9 +45,9 @@ fn listing_rejects_a_manifest_rewritten_during_listing() {
             tracer_fake::settle(&top, Some(&state));
             let result = Swift::new(ctx, Some(&ting)).list(&config, "app");
             if fail {
-                assert!(matches!(result, Err(ListingError::Pending { changed: Some(_), stop: None, .. })), "expected changed listing: {:?}", result.err());
+                assert!(matches!(result, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(_)), stop: None, .. })), "expected changed listing: {:?}", result.err());
             } else if rewrite {
-                assert!(matches!(result, Err(ListingError::Pending { changed: Some(ref file), .. }) if file == "app/Package.swift"), "expected changed manifest");
+                assert!(matches!(result, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(ref file)), .. }) if file == "app/Package.swift"), "expected changed manifest");
             } else {
                 assert!(result.is_ok(), "expected unchanged listing: {:?}", result.err());
             }

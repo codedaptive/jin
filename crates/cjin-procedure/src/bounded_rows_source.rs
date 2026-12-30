@@ -1,5 +1,5 @@
 use crate::bounded_rows::BoundedRows;
-use cjin_rows::{ReadRows, Row, RowSource};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -72,7 +72,7 @@ impl RowSource for BoundedRows<'_> {
         self.rows.rows_from_reads(reads, kinds, failed_reads, tracked, created)
     }
 
-    fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {
-        self.rows.changed_since(rows, started)
+    fn changed_since(&self, rows: &[Row], started: SystemTime, evidence: Option<&RunEvidence>) -> Option<String> {
+        self.rows.changed_since(rows, started, evidence)
     }
 }

@@ -130,8 +130,8 @@ fn close() {
         if let Some((outcome, id)) = result {
             report.ran.push(Ran {
                 case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
-                outcome: outcome.into(), reason: None, seconds: 0.0, why_error: String::new(), result_id: id.into(),
-                output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+                outcome: outcome.into(), reason: None, seconds: Some(0.0), why_error: String::new(), result_id: id.into(),
+                output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
             });
         }
         if stop_text {
@@ -198,8 +198,8 @@ fn close() {
         if let Some(id) = result_id {
             report.ran.push(Ran {
                 case: TestCase { id: "py:finished".into(), runner: "py".into(), kind: TestKind::Pytest { node: "finished".into() } },
-                outcome: "pass".into(), reason: None, seconds: 0.0, why_error: String::new(), result_id: id.into(),
-                output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+                outcome: "pass".into(), reason: None, seconds: Some(0.0), why_error: String::new(), result_id: id.into(),
+                output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
             });
         }
         let launched = 1 + stopped;

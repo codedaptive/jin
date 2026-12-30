@@ -9,16 +9,16 @@ use store_memory::{Damage, Memory};
 #[test]
 fn unstored_results_by_store_state() {
     let run = SavedRun {
-        test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
+        test: "t", key: "k", rows: &[], duration_ms: Some(1), platform: "local",
         outcome: "pass", reason: None, output: "", caller: "", group: None,
     };
     let stored = Memory::default();
-    stored.save_run(&run).unwrap();
+    stored.save_run(&run, &[]).unwrap();
     let damaged = Memory::default();
-    let id = damaged.save_run(&run).unwrap();
+    let id = damaged.save_run(&run, &[]).unwrap();
     assert!(damaged.lose(Damage::Unreadable { id, reason: "bad record".into() }).unwrap());
     let damaged_id = Memory::default();
-    let id = damaged_id.save_run(&run).unwrap();
+    let id = damaged_id.save_run(&run, &[]).unwrap();
     assert!(damaged_id.lose(Damage::IdUnreadable { id }).unwrap());
     let expired = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
     for (label, memory, held, expected) in [

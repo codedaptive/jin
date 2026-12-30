@@ -97,8 +97,8 @@ fn ran_block_gives_the_reason_word_and_the_why() {
         let report = Report {
             ran: vec![Ran {
                 case: case.clone(), outcome: outcome.into(), result_id: String::new(),
-                why_error: why_error.into(), reason: reason.clone(), seconds: 0.0, output: output.into(),
-                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+                why_error: why_error.into(), reason: reason.clone(), seconds: Some(0.0), output: output.into(),
+                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
             }],
             ..Report::default()
         };
@@ -170,8 +170,8 @@ fn text_why_lines_under_the_ran_line_before_the_output() {
     let mut report = Report {
         ran: vec![Ran {
             case: case(), outcome: "error".into(), why_error: (1..=60).map(|n| format!("e{n}")).collect::<Vec<_>>().join("\n"),
-            reason: None, seconds: 0.0, result_id: String::new(), output: String::new(), rows: vec![], reads: vec![],
-            compiled: Default::default(), why: vec![], duration_ms: 0,
+            reason: None, seconds: Some(0.0), result_id: String::new(), output: String::new(), rows: vec![], reads: vec![],
+            compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
         }],
         ..Report::default()
     };

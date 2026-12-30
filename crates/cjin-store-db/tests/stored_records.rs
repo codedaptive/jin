@@ -24,7 +24,7 @@ fn raw(path: &Path, mode: OpenMode) -> Db {
         TableDeclaration::new("store_identity", vec![C::int("slot"), C::text("first_commit")], vec!["slot".into()]),
         TableDeclaration::new("holds", vec![C::text("holder"), C::text("name"), C::text("what"), C::text("id"), C::int("serial")], vec!["holder".into(), "name".into(), "what".into(), "id".into()]),
     ];
-    Db::open(path, &SchemaDeclaration::new("ccjin", 21, tables), mode).unwrap()
+    Db::open(path, &SchemaDeclaration::new("ccjin", 22, tables), mode).unwrap()
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn opening_env_build_blob_remains_readable_after_prune() {
 
 fn run() -> SavedRun<'static> {
     SavedRun {
-        test: "test", key: "key", rows: &[], duration_ms: 1, platform: "platform", outcome: "pass",
+        test: "test", key: "key", rows: &[], duration_ms: Some(1), platform: "platform", outcome: "pass",
         reason: None, output: "", caller: "caller", group: None,
     }
 }
@@ -694,7 +694,7 @@ fn unreadable_settled_hold_is_named_on_close() {
 
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.start_call(&CallStart { pid: 1, started_ms: 1, folder: folder.clone(), commit: None, kind: CallKind::Prove }).unwrap();
-    store.save_run(&run()).unwrap();
+    store.save_run(&run(), &[]).unwrap();
     store.close_call(Some(&Holder { folder, commit: None, results: vec![], receipts: vec![], listings: vec![] })).unwrap();
     let lines: Vec<_> = store.unread_calls().iter().map(ToString::to_string).collect();
     assert!(lines.iter().any(|line| line == "a hold Jin cannot read (its order cannot be read); it holds nothing"), "{lines:?}");

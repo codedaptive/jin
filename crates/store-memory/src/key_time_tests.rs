@@ -12,9 +12,9 @@ fn ranks_indexed_key_by_standing_runs() {
         (vec![(2, false), (1, false)], Some(At(2))),
     ] {
         let mut state = State::default();
-        state.index.insert(id.clone(), (42, 3));
+        state.index.insert(id.clone(), (Some(42), 3));
         for &(time, forgotten) in &runs {
-            let obs = Observation { time: At(time), id: time.to_string(), outcome: "pass".into(), cjin: None, reason: None };
+            let obs = Observation { time: At(time), id: time.to_string(), outcome: "pass".into(), cjin: None, reason: None, duration_ms: None };
             state.add_run(id.clone(), (obs, forgotten, String::new(), None, time));
         }
         assert_eq!(key_time(&state, &id), expected, "{runs:?}");

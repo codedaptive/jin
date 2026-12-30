@@ -32,7 +32,7 @@ impl RowSource for Disk {
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
         _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { unreachable!() }
 }
 
 fn producer(name: &str) -> Producer {
@@ -104,6 +104,54 @@ fn a_registered_binary_reads_the_outputs_its_unit_last_wrote() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
+#[test]
+fn unwritten_binary_uses_its_inside_or_outside_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path().join("repo");
+    std::fs::create_dir(&top).unwrap();
+    let top = top.canonicalize().unwrap();
+    let outside = dir.path().join("outside");
+    let inside = top.join("inside");
+    std::fs::write(&outside, b"outside").unwrap();
+    std::fs::write(&inside, b"inside").unwrap();
+    let outside = outside.canonicalize().unwrap();
+    let disk = Disk(top);
+    let config = JinConfig::default();
+    let tracer = tracer_fake::Fake::new([]);
+    let tracked = BTreeSet::new();
+    let memory = Memory::default();
+    let ctx = Execution {
+        config: &config, tracked: &tracked, evaluator: &disk, state: Path::new("/work/state"),
+        tracer: &tracer, tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+    };
+    let cargo = Cargo::new(ctx).with_build_reads(&memory);
+    let mut artifacts = Artifacts::default();
+    artifacts.add(&inside, producer("a")).unwrap();
+    artifacts.add(&outside, producer("a")).unwrap();
+    let check = |binary: &Path, expected: Row| {
+        assert_eq!(artifacts.written(&cargo, binary).unwrap(), vec![expected], "{}", binary.display());
+    };
+    check(&inside, Row::new(WT, "inside", UNCHECKED));
+    check(&outside, Row::new(cjin_rows::OUT, plain_path::plain(&outside).to_string_lossy(), UNCHECKED));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let to_inside = dir.path().join("to-inside");
+        let to_outside = disk.top().join(r"to\outside");
+        let outside_link = outside.with_file_name(r"outside\link");
+        symlink(&inside, &to_inside).unwrap();
+        symlink(&outside, &to_outside).unwrap();
+        symlink(&outside, &outside_link).unwrap();
+        check(&to_inside, Row::new(WT, "inside", UNCHECKED));
+        check(&disk.top().join(r"../repo/to\outside"), Row::new(WT, r"to\outside", UNCHECKED));
+        check(
+            &disk.top().join(r"../outside\link"),
+            Row::new(cjin_rows::OUT, outside_link.to_string_lossy(), UNCHECKED),
+        );
+    }
+}
+
 struct Changing(AtomicUsize);
 
 impl RowSource for Changing {
@@ -119,7 +167,7 @@ impl RowSource for Changing {
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
         _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { unreachable!() }
 }
 
 #[test]

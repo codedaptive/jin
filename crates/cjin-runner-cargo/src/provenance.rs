@@ -2,15 +2,17 @@ use super::{kept_build_reads::kept_build_reads, units_untracked::UnitsUntracked,
 use super::{compilation::Compilation, key::key, owner::owner, Cargo};
 use super::{build_files::{BuildFiles, ReadChecks}, combined::combined, held_readers_of::held_readers_of, unit_writes::unit_writes};
 use super::{listing_build::ListingBuild, read_save::ReadSave};
-use cjin_rows::WT;
+use cjin_rows::{RunEvidence, WT};
 use cjin_runner::StepFault;
 use cjin_tracer::Traced;
 use serde_json::Value;
-use std::{collections::{BTreeMap, BTreeSet}, path::Path, time::SystemTime};
+use std::{collections::{BTreeMap, BTreeSet}, path::Path, sync::Arc, time::SystemTime};
 
 impl Cargo<'_> {
     pub(super) fn verify(&self, workspace: &Path, units: &[Compilation], trace: &Traced, explained: bool, started: SystemTime,
-        meta: &Value, batch: &mut ListingBuild) -> Result<(BTreeSet<String>, UnitsUntracked), StepFault> {
+        meta: &Value, batch: &mut ListingBuild) -> Result<(BTreeSet<String>, UnitsUntracked, Arc<RunEvidence>), StepFault> {
+        let evidence = Arc::new(cjin_execution::evidence_from_trace(trace));
+        self.build_evidence.lock().unwrap_or_else(|e| e.into_inner()).record_images(units, &evidence);
         let store = self.reads.ok_or_else(|| String::from("no build store"))?;
         let mut missing = BTreeSet::new();
         let mut gaps = BTreeSet::new();
@@ -54,7 +56,7 @@ impl Cargo<'_> {
             }
             if kinds.is_empty() {
                 let rows = self.untraced_inputs(&unit.image, workspace, target, explained, &mut gaps)?;
-                self.built_unchanged(&rows, started, batch)?;
+                self.built_unchanged(&rows, started, batch, Some(&evidence))?;
                 inputs_by_unit[index] = rows;
                 save.push((identity, &unit.hash, index));
                 continue;
@@ -88,7 +90,7 @@ impl Cargo<'_> {
                 seen[index].insert(path.clone(), unit.package.clone());
                 untracked[index].insert(path, unit.package.clone());
             }
-            self.built_unchanged(&rows, started, batch)?;
+            self.built_unchanged(&rows, started, batch, Some(&evidence))?;
             if script && unit.fresh {
                 let Some(prior) = prior else {
                     missing.insert(unit.package.clone());
@@ -118,12 +120,15 @@ impl Cargo<'_> {
             manifests: units.iter().map(|u| u.message["manifest_path"].as_str().map(Into::into)
                 .ok_or_else(|| String::from("missing Cargo manifest"))).collect::<Result<_, _>>()?,
             edges, files: untracked,
-        }))
+        }, evidence))
     }
 }
 
 #[path = "built_unchanged.rs"]
 mod built_unchanged;
+#[cfg(test)]
+#[path = "built_unchanged_tests.rs"]
+mod built_unchanged_tests;
 #[path = "untraced_inputs.rs"]
 mod untraced_inputs;
 #[path = "unit_paths.rs"]

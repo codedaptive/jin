@@ -5,7 +5,7 @@ use crate::{RecordTime, Unusable};
 #[test]
 fn reads_each_observation_output_once() {
     let row = |id: &str, outcome: &str, time| Observation {
-        id: id.into(), outcome: outcome.into(), cjin: None, time: RecordTime::At(time), reason: None,
+        id: id.into(), outcome: outcome.into(), cjin: None, time: RecordTime::At(time), reason: None, duration_ms: None,
     };
     let rows = [row("fail", "fail", 6), row("skip", "skipped", 5), row("unread", "error", 4),
         row("gone", "error", 3)];
@@ -26,7 +26,7 @@ fn reads_each_observation_output_once() {
 
 #[test]
 fn keeps_non_skips_in_order_and_reports_unreadable_output() {
-    let row = |id: &str, outcome: &str, time| Observation { id: id.into(), outcome: outcome.into(), cjin: None, time: RecordTime::At(time), reason: None };
+    let row = |id: &str, outcome: &str, time| Observation { id: id.into(), outcome: outcome.into(), cjin: None, time: RecordTime::At(time), reason: None, duration_ms: None };
     let rows = [row("skip", "skipped", 1), row("pytest", "error", 2), row("legacy", "skipped", 6),
         row("real", "error", 7), row("z", "pass", 5), row("a", "fail", 9),
         row("missing", "error", 3), row("unusable", "error", 0), row("empty", "error", 12), row("older", "error", 4),

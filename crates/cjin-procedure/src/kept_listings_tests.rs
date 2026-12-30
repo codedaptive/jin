@@ -42,7 +42,7 @@ fn keyed_listing_notes_require_the_sources_inventory() {
     ] {
         let store = Memory::default();
         if let Some((source, key)) = inventory {
-            store.save_inventory_needing(source, key, &[], &[], &[], None).unwrap();
+            store.save_inventory_needing(source, key, &[], &[], &[], None, &[]).unwrap();
         }
         let code = FileStates::default().code_hash(&["a".into()]);
         store.save_feedback(LISTING, &["py:a".into()], &format!("py:a\t{code}\t{why}\t{{}}\t{code}\tkey")).unwrap();

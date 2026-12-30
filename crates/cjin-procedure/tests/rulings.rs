@@ -109,9 +109,9 @@ fn r35_a_failure_removes_every_receipt_that_stood_on_it() {
     let zit = repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap();
     assert_eq!(zit.children, [zut.id()]);
     let test = id("a/test_one.py");
-    let run = SavedRun { test: &test, key: "elsewhere", rows: &[], duration_ms: 1, platform: "test", outcome: "fail", reason: None, output: "",
+    let run = SavedRun { test: &test, key: "elsewhere", rows: &[], duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "",
         caller: "other", group: None };
-    repo.store.save_runs(&[run]).unwrap();
+    repo.store.save_runs(&[run], &[]).unwrap();
     assert_eq!(repo.store.receipt(&zut.id()).unwrap(), None);
     assert_eq!(repo.store.receipt(&zit.id()).unwrap(), None);
     let (report, _) = repo.prove("zit", Some("a"), false, false);

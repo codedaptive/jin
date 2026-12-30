@@ -23,12 +23,12 @@ fn receipt(node: &str, level: &str, test: &str, result: &str, code: &str, childr
 #[test]
 fn a_result_that_did_not_pass_removes_every_receipt_that_stood_on_it_and_above() {
     both(|db| {
-        let ids = db.save_runs(&[run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "pass", &[]) }]).unwrap();
+        let ids = db.save_runs(&[run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "pass", &[]) }], &[]).unwrap();
         let zut = db.save_receipt(&receipt("zone:z", "zut", "a", &ids[0], "h", &[])).unwrap();
         let zit = db.save_receipt(&receipt("zone:z", "zit", "b", &ids[1], "h", &[&zut])).unwrap();
         let top = db.save_receipt(&receipt("repo", "rit", "c", "r", "h", &[&zit])).unwrap();
         let other = db.save_receipt(&receipt("zone:y", "zut", "b", &ids[1], "h", &[])).unwrap();
-        db.save_runs(&[run("other", "fail", &[])]).unwrap();
+        db.save_runs(&[run("other", "fail", &[])], &[]).unwrap();
         for gone in [&zut, &zit, &top] {
             assert_eq!(db.receipt(gone).unwrap(), None);
         }
@@ -41,12 +41,12 @@ fn a_result_that_did_not_pass_removes_every_receipt_that_stood_on_it_and_above()
 #[test]
 fn a_skipped_result_is_never_a_failure() {
     both(|db| {
-        let pass = db.save_run(&run("k", "pass", &[])).unwrap();
+        let pass = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
         let id = db.save_receipt(&proof(&pass, "h")).unwrap();
         db.save_runs(&[
             run("k", cjin_store::SKIPPED, &[]),
             SavedRun { test: "a_fail", ..run("k", "fail", &[]) },
-        ]).unwrap();
+        ], &[]).unwrap();
         assert!(db.receipt(&id).unwrap().is_some());
         assert_eq!(db.unsettled_among(&["a".into()]).unwrap(), ["a_fail".into()].into());
         assert!(db.save_receipt(&proof(&pass, "other")).is_ok());
@@ -56,15 +56,15 @@ fn a_skipped_result_is_never_a_failure() {
 #[test]
 fn a_receipt_on_a_disputed_result_or_a_missing_receipt_below_is_refused() {
     both(|db| {
-        let ids = db.save_runs(&[run("k", "pass", &[])]).unwrap();
+        let ids = db.save_runs(&[run("k", "pass", &[])], &[]).unwrap();
         let below = receipt("zone:z", "zut", "a", &ids[0], "h", &[]);
         let missing = db.save_receipt(&receipt("zone:z", "zit", "a", &ids[0], "h", &[&below.id()])).unwrap_err();
         assert!(missing.starts_with(cjin_store::REFUSED_RECEIPT) && missing.contains("no longer holds"), "{missing}");
-        db.save_runs(&[run("k", "fail", &[])]).unwrap();
+        db.save_runs(&[run("k", "fail", &[])], &[]).unwrap();
         let disputed = db.save_receipt(&below).unwrap_err();
         assert!(disputed.starts_with(cjin_store::REFUSED_RECEIPT) && disputed.contains("a is disputed"), "{disputed}");
         db.forget_test("a", &["k".into()], None).unwrap();
-        let ids = db.save_runs(&[run("k", "pass", &[])]).unwrap();
+        let ids = db.save_runs(&[run("k", "pass", &[])], &[]).unwrap();
         db.save_receipt(&receipt("zone:z", "zut", "a", &ids[0], "h", &[])).unwrap();
     });
 }
@@ -79,13 +79,13 @@ fn an_unreadable_error_takes_no_part_in_a_dispute() {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-            let error = db.save_run(&run("k", "error", &[])).unwrap();
+            let error = db.save_run(&run("k", "error", &[]), &[]).unwrap();
             let apply = || {
                 let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
                 assert_eq!(sql.execute(damage, [&error]).unwrap(), 1, "{case}");
             };
             if !after_pass { apply(); }
-            let pass = db.save_run(&run("k", "pass", &[])).unwrap();
+            let pass = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
             if after_pass { apply(); }
             let receipt = proof(&pass, "h");
             let id = db.save_receipt(&receipt).unwrap();
@@ -190,7 +190,7 @@ fn history_is_scoped_to_named_tests() {
             run("key", "pass", &rows),
             SavedRun { test: "b", ..run("other", "fail", &[]) },
             SavedRun { test: "c", ..run("key", "pass", &[]) },
-        ]).unwrap();
+        ], &[]).unwrap();
         let tests = ["a".into(), "b".into(), "missing".into()];
         let observed = db.observations_of(&tests).unwrap();
         assert_eq!(observed.len(), 2);
@@ -200,7 +200,7 @@ fn history_is_scoped_to_named_tests() {
         assert_eq!(regs.by_test.len(), 2);
         assert_eq!(*regs.by_test["a"]["key"], rows);
         assert!(regs.by_test["b"]["other"].is_empty());
-        assert_eq!(regs.duration_ms, [("a".into(), 42), ("b".into(), 42)].into());
+        assert_eq!(regs.duration_ms, [("a".into(), Some(42)), ("b".into(), Some(42))].into());
         assert_eq!(regs.latest_key, [
             ("a".into(), Newest::Usable("key".into())),
             ("b".into(), Newest::Usable("other".into())),
@@ -256,9 +256,9 @@ fn unsettled_among_names_each_test_of_the_prefixes_holding_a_result_not_forgotte
         db.save_runs(&[
             run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "fail", &[]) }, SavedRun { test: "c", ..run("k", "error", &[]) },
             SavedRun { test: "d", ..run("k", "fail", &[]) },
-        ]).unwrap();
+        ], &[]).unwrap();
         db.save_runs_replacing(&[SavedRun { test: "d", ..run("k", "pass", &[]) }], "cargo", "crates/a", &[],
-            &[("d".into(), vec!["k".into()])], &[]).unwrap();
+            &[("d".into(), vec!["k".into()])], &[], &[]).unwrap();
         let names: Vec<String> = db.unsettled_among(&["".to_string()]).unwrap().into_iter().collect();
         assert_eq!(names, ["b", "c"]);
         let names: Vec<String> = db.unsettled_among(&["b".to_string(), "d".to_string()]).unwrap().into_iter().collect();
@@ -272,7 +272,7 @@ fn unsettled_among_names_each_test_of_the_prefixes_holding_a_result_not_forgotte
 #[test]
 fn r86_unsettled_among_takes_any_number_of_prefixes() {
     both(|db| {
-        db.save_runs(&[SavedRun { test: "py:tests/t1999.py::test", ..run("k", "fail", &[]) }]).unwrap();
+        db.save_runs(&[SavedRun { test: "py:tests/t1999.py::test", ..run("k", "fail", &[]) }], &[]).unwrap();
         let prefixes: Vec<String> = (0..2000).flat_map(|n| [format!("py:tests/t{n}.py/"), format!("py:tests/t{n}.py::")]).collect();
         let names: Vec<String> = db.unsettled_among(&prefixes).unwrap().into_iter().collect();
         assert_eq!(names, ["py:tests/t1999.py::test"]);

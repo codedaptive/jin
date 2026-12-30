@@ -6,7 +6,7 @@ use std::convert::Infallible;
 #[test]
 fn judges_the_readable_records_of_every_group_together() {
     let read = |id: &str, outcome: &str| Recorded::Read(Observation {
-        time: RecordTime::At(1), id: id.into(), outcome: outcome.into(), cjin: None, reason: None,
+        time: RecordTime::At(1), id: id.into(), outcome: outcome.into(), cjin: None, reason: None, duration_ms: None,
     });
     let damaged = Recorded::Damaged(DamagedRecord {
         time: RecordTime::At(1), id: "damaged".into(), reason: "unknown outcome".into(),

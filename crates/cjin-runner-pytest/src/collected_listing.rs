@@ -1,3 +1,7 @@
+#[path = "failed_collection.rs"]
+mod failed_collection;
+
+use self::failed_collection::failed_collection;
 use crate::{
     bootstrap::bootstrap, collection::collection, failed::Failed, listing_failed::listing_failed,
     listing_incomplete::listing_incomplete, listing_reads, nodes,
@@ -22,11 +26,11 @@ impl Pytest<'_> {
         let path = ctx.state.join(format!("listing-{}-{n}.script", std::process::id()));
         let since = Instant::now();
         let started = cjin_execution::begin(ctx);
-        let judge = |rows: &[cjin_rows::Row], met| {
-            ctx.changed_first(started, since, root, rows, &[], StepFault::Tool(met).into())
+        let judge = |evidence, rows: &[cjin_rows::Row], met| {
+            ctx.changed_first(started, since, root, rows, &[], StepFault::Tool(met).into(), evidence)
         };
         std::fs::create_dir_all(ctx.state).and_then(|_| script_file::script_file(&path, &script))
-            .map_err(|e| judge(&[], MetFault {
+            .map_err(|e| judge(None, &[], MetFault {
                 fault: cjin_cases::ToolFault::internal(), cause: format!("cannot prepare pytest listing: {e}"), met: Instant::now(),
             }))?;
         let target = if root.is_empty() { "." } else { root };
@@ -46,11 +50,12 @@ impl Pytest<'_> {
             let kind = cjin_runner::launch_refused().unwrap_or(StopKind::Refused);
             return Err(stopped_fault(kind, &format!("Listing {root}")).into());
         }
+        let evidence = cjin_execution::evidence_from_trace(&run);
         if run.over_limit {
             if bounded {
                 return Err(stopped_fault(StopKind::Bound, &format!("Listing {root}")).into());
             }
-            return Err(judge(&[], cjin_runner::own_limit_fault(
+            return Err(judge(Some(&evidence), &[], cjin_runner::own_limit_fault(
                 &format!("Listing {root}"), limit, "listing-timeout", run.seen.unwrap_or_else(Instant::now),
             )));
         }
@@ -61,18 +66,20 @@ impl Pytest<'_> {
         let command = format!("{python} --collect-only {target}");
         if let Some(start) = run.fault.as_ref().filter(|start| cjin_runner::deadline().is_some_and(|end| start.met >= end)) {
             let message = cjin_runner::cut_text(&format!("Listing {root}"));
-            let fault = Some(MetFault::new(&python, &command, &start.cause, &start.reason, start.met));
-            return Err(ListingError::Pending { message, stop: Some(StopKind::Bound), tracer_reason: None, tests: Vec::new(), fault, changed: None });
+            return Err(ListingError::Pending {
+                message, stop: Some(StopKind::Bound), tracer_reason: None, tests: Vec::new(), unkept: None,
+                faults: vec![MetFault::new(&python, &command, &start.cause, &start.reason, start.met)],
+            });
         }
         if run.fault.is_none() && run.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text(&format!("Listing {root}"))).into());
         }
         let exit_unseen = run.seen.is_none_or(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline()));
         if let Some(start) = run.fault.as_ref().filter(|_| !run.not_installed && exit_unseen) {
-            return Err(judge(&carried, MetFault::new(&python, &command, &start.cause, &start.reason, start.met)));
+            return Err(judge(Some(&evidence), &carried, MetFault::new(&python, &command, &start.cause, &start.reason, start.met)));
         }
         if run.not_installed {
-            return Err(judge(&[], MetFault::new(&python, &command, "not installed", "tool-missing",
+            return Err(judge(Some(&evidence), &[], MetFault::new(&python, &command, "not installed", "tool-missing",
                 run.fault.as_ref().map_or_else(Instant::now, |start| start.met))));
         }
         if run.code.is_none() && run.signal.is_none() {
@@ -84,7 +91,7 @@ impl Pytest<'_> {
                     met: run.seen.unwrap_or_else(Instant::now),
                 },
             };
-            return Err(judge(&[], met));
+            return Err(judge(Some(&evidence), &[], met));
         }
         let mut rows = Vec::new();
         let forbidden = run.unseen.iter().any(|entry| cjin_execution::trace_forbidden(entry));
@@ -100,7 +107,7 @@ impl Pytest<'_> {
             Ok(found) => (found.nodes, Ok(found.uncollected)),
             Err(Failed::Incomplete(why)) => {
                 rows.extend(listing_reads::listing_reads(ctx.read_rows(&run), &|file| ctx.evaluator.now(cjin_rows::WT, file)));
-                return Err(judge(&rows, listing_incomplete(
+                return Err(judge(Some(&evidence), &rows, listing_incomplete(
                     &python, &command, &why, run.seen.unwrap_or_else(Instant::now),
                 )));
             }
@@ -121,7 +128,7 @@ impl Pytest<'_> {
         for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
             if session_rows(ctx, data, &mut rows).is_err() {
                 if reports.is_ok() {
-                    return Err(judge(&rows, listing_incomplete(&python, &command,
+                    return Err(judge(Some(&evidence), &rows, listing_incomplete(&python, &command,
                         "the listing's CJIN_ENV line cannot be read", run.seen.unwrap_or_else(Instant::now))));
                 }
                 env_lost = true;
@@ -130,7 +137,9 @@ impl Pytest<'_> {
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
         let roles = cjin_runner::test_file_roles(runner, &tests, &Default::default());
-        let keep = |uncollected| ctx.kept_listing(started, root, Discovery { rows, tests, ignored: vec![], uncollected, roles });
+        let keep = |uncollected| ctx.kept_listing(started, root, Discovery {
+            rows, tests, ignored: vec![], uncollected, roles,
+        }, Some(&evidence));
         match reports {
             Ok(uncollected) => keep(uncollected),
             Err((message, untracked, no_reads)) => failed_collection(
@@ -138,18 +147,4 @@ impl Pytest<'_> {
             ),
         }
     }
-}
-
-fn failed_collection(
-    message: String, untracked: &[String], unreliable: bool,
-    keep: impl FnOnce() -> Result<Discovery, ListingError>,
-) -> Result<Discovery, ListingError> {
-    if !untracked.is_empty() {
-        return Err(ListingError::Fatal(cjin_runner::untracked_detail(&message, untracked, "pytest collection")));
-    }
-    let discovery = keep()?;
-    if unreliable {
-        return Err(ListingError::Fatal(message));
-    }
-    Err(ListingError::Failed { message, reads: discovery.rows })
 }

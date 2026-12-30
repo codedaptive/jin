@@ -12,7 +12,7 @@ fn failed_listing_build_names_the_root_not_listed_when_a_file_changed() {
         cargo.build_changes.lock().unwrap().insert("r".into(), (failure.clone(), "src/lib.rs".into()));
         assert_eq!(cargo.failed_listing_build("r", SystemTime::now(), since, failure), ListingError::Pending {
             message: "src/lib.rs changed while r's listing was built; r is not listed, and how many tests are left is not yet known.".into(),
-            changed: Some("src/lib.rs".into()), tests: Vec::new(), stop: None, fault: None, tracer_reason: None,
+            unkept: Some(cjin_runner::Unkept::Changed("src/lib.rs".into())), tests: Vec::new(), stop: None, faults: vec![], tracer_reason: None,
         });
     });
 }
@@ -20,6 +20,7 @@ fn failed_listing_build_names_the_root_not_listed_when_a_file_changed() {
 struct ListingRows {
     untracked: bool,
     edited: bool,
+    listing_evidence: std::sync::Mutex<Option<cjin_rows::RunEvidence>>,
     empty: bool,
 }
 
@@ -49,7 +50,10 @@ impl cjin_rows::RowSource for ListingRows {
             outputs: Default::default(),
         }
     }
-    fn changed_since(&self, rows: &[cjin_rows::Row], started: SystemTime) -> Option<String> {
+    fn changed_since(&self, rows: &[cjin_rows::Row], started: SystemTime, evidence: Option<&cjin_rows::RunEvidence>) -> Option<String> {
+        if rows.iter().any(|row| row.kind == "list") {
+            *self.listing_evidence.lock().unwrap() = evidence.cloned();
+        }
         if self.edited && started == SystemTime::UNIX_EPOCH && rows.iter().any(|row| row.name == "src/lib.rs") {
             Some("src/lib.rs".into())
         } else {
@@ -69,7 +73,7 @@ fn failed_listing_case(case: &str) {
     };
     let source = ListingRows {
         untracked: case == "untracked", edited: case == "edited",
-        empty: matches!(case, "no_reads" | "no_reads_read_only"),
+        empty: matches!(case, "no_reads" | "no_reads_read_only"), listing_evidence: Default::default(),
     };
     let config = cjin_cases::JinConfig::default();
     let tracked = ["src/lib.rs".into()].into();
@@ -86,12 +90,16 @@ fn failed_listing_case(case: &str) {
         reads: vec![ReadSave::Kept { unit: "u".into(), artifact: "a".into(), rows: vec![] }],
         ..Default::default()
     }.stage(&cargo, &mem, (&["r".into()], true), None);
+    let evidence = cjin_rows::RunEvidence {
+        created: ["/repo/target/generated".into()].into(),
+        removed: ["/repo/r/tmp".into()].into(), ..Default::default()
+    };
     cargo.failed_reads.lock().unwrap().insert("r".into(), crate::failed_reads::FailedReads {
         fault: if case == "different_fault" { StepFault::Run(RunFault::Failed("1:other".into())) } else { failure.clone() },
         started: SystemTime::UNIX_EPOCH,
         reads: ["/repo/src/lib.rs".into()].into(),
         kinds: [("/repo/src/lib.rs".into(), "wt")].into(),
-        created: ["/repo/target/generated".into()].into(),
+        evidence: evidence.clone(),
         unresolved: Default::default(),
     });
     let result = cargo.failed_listing_build("r", SystemTime::now(), since, failure.clone());
@@ -102,6 +110,11 @@ fn failed_listing_case(case: &str) {
         });
         cargo.failed_listing_build("r", SystemTime::now(), since, failure.clone())
     } else { result };
+    let expected = match case {
+        "deadline" | "no_status" | "different_fault" | "second_failure" => None,
+        _ => Some(evidence),
+    };
+    assert_eq!(*source.listing_evidence.lock().unwrap(), expected, "{case}");
     cargo.settle_listing("r", &Err(result.clone()));
     match case {
         "tracked" => assert_eq!(result, ListingError::Failed {
@@ -118,10 +131,11 @@ fn failed_listing_case(case: &str) {
         },
         "edited" => assert_eq!(result, ListingError::Pending {
             message: "src/lib.rs changed while r's listing was built; r is not listed, and how many tests are left is not yet known.".into(),
-            changed: Some("src/lib.rs".into()), stop: None, fault: None, tracer_reason: None, tests: Vec::new(),
+            unkept: Some(cjin_runner::Unkept::Changed("src/lib.rs".into())), stop: None, faults: vec![], tracer_reason: None, tests: Vec::new(),
         }),
         "deadline" | "no_status" => match result {
-            ListingError::Pending { fault: Some(met), tests, .. } => {
+            ListingError::Pending { faults, tests, .. } => {
+                let [met]: [_; 1] = faults.try_into().unwrap();
                 assert_eq!(StepFault::Tool(met), failure);
                 assert!(tests.is_empty());
             }
@@ -130,7 +144,7 @@ fn failed_listing_case(case: &str) {
         "different_fault" | "second_failure" | "no_reads" => assert_eq!(result, ListingError::Fatal("1:build failed".into())),
         "no_reads_read_only" => assert_eq!(result, ListingError::Pending {
             message: "build failed\nNext: cjin prove.".into(),
-            changed: None, stop: None, fault: None, tracer_reason: None, tests: Vec::new(),
+            unkept: None, stop: None, faults: vec![], tracer_reason: None, tests: Vec::new(),
         }),
         _ => unreachable!(),
     }

@@ -1,4 +1,5 @@
 use super::{build_level_rows, cargo_graph::{cargo_graph, Compilation}, learned_group::learned_group, Cargo, RunError, TestCase, TestRun};
+use super::member_run::member_run;
 use super::producer_error::ProducerError;
 use cjin_rows::Row;
 use cjin_runner::{Ending, MetFault};
@@ -66,9 +67,9 @@ impl Cargo<'_> {
     }
 
     pub(super) fn reported(run: &TestRun, verdicts: Vec<Option<(String, String)>>) -> Vec<Option<TestRun>> {
-        let each = run.duration_ms / verdicts.len().max(1) as i64;
+        let members = verdicts.len();
         verdicts.into_iter().map(|verdict| verdict.map(|(outcome, output)| TestRun {
-            reason: Some(cjin_rows::Reason::Reported), fault: None, duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+            reason: Some(cjin_rows::Reason::Reported), fault: None, outcome, output, why: String::new(), ..member_run(run, members)
         })).collect()
     }
 

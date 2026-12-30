@@ -20,9 +20,9 @@ fn fixture() -> (TempDir, Db) {
     let tables = vec![
         table("input_links", vec![C::text("scope"), C::text("owner"), C::text("key"), C::text("digest")], &["scope", "owner", "key"]),
         table("input_sets", vec![C::text("digest"), C::text("members")], &["digest"]),
-        table("registrations", vec![C::text("test"), C::text("key"), C::int("duration_ms"), C::text("platform"), C::int("time")], &["test", "key"]),
+        table("registrations", vec![C::text("test"), C::text("key"), C::int("duration_ms").nullable(), C::text("platform"), C::int("time")], &["test", "key"]),
     ];
-    let raw = Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 21, tables), OpenMode::Write).unwrap();
+    let raw = Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 22, tables), OpenMode::Write).unwrap();
     (dir, raw)
 }
 
@@ -39,7 +39,7 @@ fn damage(raw: &Db, table: &str, column: &str, identity: &[(&str, &str)]) {
 }
 
 fn run<'a>(test: &'a str, key: &'a str, rows: &'a [cjin_rows::Row]) -> SavedRun<'a> {
-    SavedRun { test, key, rows, duration_ms: 1, platform: "p", outcome: "pass", reason: None, output: "", caller: "caller", group: None }
+    SavedRun { test, key, rows, duration_ms: Some(1), platform: "p", outcome: "pass", reason: None, output: "", caller: "caller", group: None }
 }
 
 #[test]
@@ -58,7 +58,7 @@ fn s1b_rows_of_skips_link_with_no_readable_owner_or_key() {
 fn s1b_latest_keys_skips_ownerless_registration_and_unrelated_link() {
     let (dir, raw) = fixture();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    store.save_run(&run("wanted", "key", &[])).unwrap();
+    store.save_run(&run("wanted", "key", &[]), &[]).unwrap();
     insert(&raw, "registrations", &[
         ("test", TypedValue::Blob(vec![0xff])), ("key", text("key")),
         ("duration_ms", TypedValue::Int(1)), ("platform", text("p")),
@@ -78,7 +78,7 @@ fn s1b_tests_for_paths_names_damaged_link_but_not_unrelated_set() {
     let (dir, raw) = fixture();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let rows = [cjin_rows::Row::new(cjin_rows::WT, "src/a.rs", "hash")];
-    store.save_runs(&[run("wanted", "good", &rows), run("wanted", "damaged", &rows)]).unwrap();
+    store.save_runs(&[run("wanted", "good", &rows), run("wanted", "damaged", &rows)], &[]).unwrap();
     damage(&raw, "input_links", "digest", &[("scope", "test"), ("owner", "wanted"), ("key", "damaged")]);
     insert(&raw, "input_sets", &[("digest", TypedValue::Blob(vec![0xfe])), ("members", text("[]"))]);
     let found = store.tests_for_paths("src/a.rs", Some("hash")).unwrap();

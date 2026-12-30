@@ -27,7 +27,7 @@ fn stored_held_collects_listed_tests_placed_in_path() {
         let row = std::panic::catch_unwind(|| {
             let db = Memory::default();
             for (source, id) in listings {
-                db.save_inventory_needing(source, "key", &[], &[id.into()], &[], None).unwrap();
+                db.save_inventory_needing(source, "key", &[], &[id.into()], &[], None, &[]).unwrap();
             }
             let runners = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec![root.into()], program: None }];
             let place = |id: &str| {
@@ -54,6 +54,7 @@ impl Inventories for PresetInventories {
     fn save_inventory_needing(
         &self, _source: &str, _key: &str, _rows: &[cjin_rows::Row], _tests: &[String], _ignored: &[String],
         _needs_features: Option<&BTreeMap<String, String>>,
+        _: &[(String, String)],
     ) -> Result<(), String> {
         Ok(())
     }
@@ -75,7 +76,7 @@ fn stored_held_names_no_test_from_a_failed_listing() {
         let row = std::panic::catch_unwind(|| {
             let inventories = listings.into_iter().map(|(key, test, failure)| cjin_store::StoredInventory {
                 key: key.into(), rows: vec![], tests: vec![test.into()], ignored: vec![],
-                needs_features: None, failure: failure.map(String::from),
+                needs_features: None, failure: failure.map(String::from), test_files: vec![],
             }).collect();
             let db = PresetInventories(BTreeMap::from([("r:tests".into(), inventories)]));
             let runners = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["tests".into()], program: None }];

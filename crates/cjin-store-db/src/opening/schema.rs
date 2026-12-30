@@ -20,12 +20,17 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         observations.push(C::int("serial"));
         outputs.push(C::int("serial"));
     }
+    let mut duration = C::int("duration_ms");
+    if version >= super::schema_versions::DURATION {
+        observations.push(C::int("duration_ms").nullable());
+        duration = duration.nullable();
+    }
     let mut tables = vec![
         t("inventory", vec![C::text("source"), C::text("key"), C::text("tests"), C::int("time")], &["source", "key"]),
         t("inventory_rows", [vec![C::text("source"), C::text("key")], row_cols()].concat(), &["source", "key", "kind", "name"]),
         t(
             "registrations",
-            vec![C::text("test"), C::text("key"), C::int("duration_ms"), C::text("platform"), C::int("time")],
+            vec![C::text("test"), C::text("key"), duration, C::text("platform"), C::int("time")],
             &["test", "key"],
         ),
         t("registration_rows", [vec![C::text("test"), C::text("key")], row_cols()].concat(), &["test", "key", "kind", "name"]),

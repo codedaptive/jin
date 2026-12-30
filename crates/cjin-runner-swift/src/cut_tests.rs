@@ -49,7 +49,7 @@ fn swift_cut_kind_takes_an_own_exit_after_a_stop_as_the_stop_only_when_a_test_wa
 #[test]
 fn swift_cut_keeps_what_finished_and_counts_once_an_own_exit_after_a_stop_with_a_test_left() {
     let run = TestRun {
-        outcome: "pass".into(), reason: None, why: String::new(), output: String::new(), duration_ms: 1,
+        outcome: "pass".into(), reason: None, why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         leftovers: vec![], input_gap: 0, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     let left = vec![Some(run.clone()), None];

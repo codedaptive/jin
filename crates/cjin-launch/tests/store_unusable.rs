@@ -3,7 +3,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_launch::Launch;
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
-use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun};
+use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun, Unkept};
 use cjin_store::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
@@ -120,21 +120,21 @@ impl Observations for FailingStore {
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
         self.check("observation_of", false)?; self.memory.observation_of(id)
     }
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.check("save_runs", true)?; self.memory.save_runs(runs)
+    fn save_runs(&self, runs: &[SavedRun], files: &[FileTime<'_>]) -> Result<Vec<String>, String> {
+        self.check("save_runs", true)?; self.memory.save_runs(runs, files)
     }
     fn save_runs_made_with(
-        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
         self.check(if root == self.failure { root } else { "save_runs_made_with" }, true)?;
-        self.memory.save_runs_made_with(runs, runner, root, tools)
+        self.memory.save_runs_made_with(runs, runner, root, tools, files)
     }
     fn save_runs_replacing(
         &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
-        replaced: &[(String, Vec<String>)], kept: &[String],
+        replaced: &[(String, Vec<String>)], kept: &[String], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
         self.check("save_runs_replacing", true)?;
-        self.memory.save_runs_replacing(runs, runner, root, tools, replaced, kept)
+        self.memory.save_runs_replacing(runs, runner, root, tools, replaced, kept, files)
     }
     fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
         self.check("clear_tests", true)?; self.memory.clear_tests(tests)
@@ -150,6 +150,9 @@ impl RegistrationIndex for FailingStore {
     }
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
         self.check("rows_of", false)?; self.memory.rows_of(test, key)
+    }
+    fn file_times_of(&self, files: &[(String, String)]) -> Result<HashMap<(String, String), i64>, String> {
+        self.check("file_times_of", false)?; self.memory.file_times_of(files)
     }
 }
 
@@ -174,9 +177,9 @@ impl Inventories for FailingStore {
     }
     fn save_inventory_needing(
         &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
-        needs_features: Option<&BTreeMap<String, String>>,
+        needs_features: Option<&BTreeMap<String, String>>, test_files: &[(String, String)],
     ) -> Result<(), String> {
-        self.check("save_inventory_needing", true)?; self.memory.save_inventory_needing(source, key, rows, tests, ignored, needs_features)
+        self.check("save_inventory_needing", true)?; self.memory.save_inventory_needing(source, key, rows, tests, ignored, needs_features, test_files)
     }
     fn save_failed_inventory(&self, source: &str, key: &str, rows: &[Row], failure: &str) -> Result<(), String> {
         self.check("save_failed_inventory", true)?; self.memory.save_failed_inventory(source, key, rows, failure)
@@ -241,7 +244,7 @@ fn passed() -> TestRun {
     TestRun {
         reason: None,
         input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     }
 }
@@ -296,7 +299,7 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), RunFault>, Re
             if mode == "save_pending" {
                 return Err(RunError::from(Ending::Pending {
                     retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
-                    message: "edited".into(), changed: Some("x".into()), tracer_fault: false, fault: None, reads: Vec::new(),
+                    message: "edited".into(), unkept: Some(Unkept::Changed("x".into())), tracer_fault: false, fault: None, reads: Vec::new(),
                 }));
             }
         }
@@ -562,7 +565,7 @@ fn run_writes_nothing_after_another_unit_shut_the_store() {
                 if method == "save_pending" {
                     return Err(RunError::from(Ending::Pending {
                         retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
-                        message: "edited".into(), changed: Some("x".into()), tracer_fault: false, fault: None, reads: Vec::new(),
+                        message: "edited".into(), unkept: Some(Unkept::Changed("x".into())), tracer_fault: false, fault: None, reads: Vec::new(),
                     }));
                 }
                 if is_a { Ok(vec![passed()]) } else { Err(RunError::from(Ending::Learned(vec!["app/bin/tool".into()]))) }

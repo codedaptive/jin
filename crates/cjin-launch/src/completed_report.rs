@@ -15,9 +15,14 @@ impl Completed<'_> {
             case: case.clone(),
             reason: cjin_store::reason_kept(kind, &run.outcome, &case.id, &run.output, run.reason.as_ref()).cloned(),
             outcome: cjin_store::saved_outcome(kind, &run.outcome, &case.id, &run.output).to_owned(),
-            why_error: run.why, seconds: run.duration_ms as f64 / 1000.0, result_id,
+            why_error: run.why, seconds: run.duration_ms.map(|ms| ms as f64 / 1000.0), result_id,
             output: if run.outcome == "pass" { String::new() } else { run.output },
-            rows: run.rows, reads, compiled, why: why.to_vec(), duration_ms: run.duration_ms,
+            rows: run.rows, reads, compiled, why: why.to_vec(),
+            duration_ms: run.duration_ms, file_duration_ms: run.file_duration_ms,
         });
     }
 }
+
+#[cfg(test)]
+#[path = "completed_report_tests.rs"]
+mod completed_report_tests;

@@ -31,12 +31,13 @@ fn stranded_lines_rows() {
         let db = Memory::default();
         let rows = [Row::new(WT, "src.py", "old")];
         for source in kept {
-            db.save_inventory_needing(source, "inventory", &rows, &[test.into()], &[], None).unwrap();
+            db.save_inventory_needing(source, "inventory", &rows, &[test.into()], &[], None,
+                &[(test.into(), "a/sub/t.py".into())]).unwrap();
         }
         db.save_run(&SavedRun {
-            test, key: "stored", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+            test, key: "stored", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "pass",
             output: "", caller: "test", group: None, reason: None,
-        }).unwrap();
+        }, &[]).unwrap();
         let actual = stranded_lines(&|_| ABSENT.into(), &MissingStore::new(&db), &runner, path);
         if actual != expected {
             failed_rows.push(format!("{name}: expected {expected:?}, got {actual:?}"));

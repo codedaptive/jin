@@ -12,7 +12,7 @@ fn tool_missing_is_only_a_fatal_tool_missing_fault() {
         ("fatal tool-failed", fatal("4:t: t: t could not start: denied").with_fault(met("t could not start: denied", "tool-failed")), false),
         ("fatal without a fault", fatal("4:t: t: not installed"), false),
         ("pending build-output-missing", RunError::from(Ending::Pending {
-            message: "missing".into(), fault: Some(gone.into()), tracer_fault: false, changed: None,
+            message: "missing".into(), fault: Some(gone.into()), tracer_fault: false, unkept: None,
             retry_on_change: None, reads: Vec::new(),
         }).with_fault(met("missing", "tool-missing")), false),
         ("not started", RunError::from(Ending::NotStarted { message: "t was not started".into() }), false),

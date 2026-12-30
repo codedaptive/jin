@@ -169,19 +169,22 @@ impl Observations for Refusing<'_> {
         check_unusable!(self);
         self.0.observation_of(id)
     }
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
+    fn save_runs(&self, runs: &[SavedRun], files: &[FileTime<'_>]) -> Result<Vec<String>, String> {
         check_unusable!(self, "save_runs");
-        self.0.save_runs(runs)
+        self.0.save_runs(runs, files)
     }
-    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
+    fn save_runs_made_with(
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], files: &[FileTime<'_>],
+    ) -> Result<Vec<String>, String> {
         check_unusable!(self, "save_runs");
-        self.0.save_runs_made_with(runs, runner, root, tools)
+        self.0.save_runs_made_with(runs, runner, root, tools, files)
     }
     fn save_runs_replacing(
-        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], replaced: &[(String, Vec<String>)], kept: &[String],
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
+        replaced: &[(String, Vec<String>)], kept: &[String], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
         check_unusable!(self, "save_runs_replacing");
-        self.0.save_runs_replacing(runs, runner, root, tools, replaced, kept)
+        self.0.save_runs_replacing(runs, runner, root, tools, replaced, kept, files)
     }
     fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
         check_unusable!(self);
@@ -217,6 +220,10 @@ impl RegistrationIndex for Refusing<'_> {
         check_unusable!(self);
         self.0.rows_of(test, key)
     }
+    fn file_times_of(&self, files: &[(String, String)]) -> Result<HashMap<(String, String), i64>, String> {
+        check_unusable!(self);
+        self.0.file_times_of(files)
+    }
 }
 
 impl Paths for Refusing<'_> {
@@ -245,10 +252,10 @@ impl Inventories for Refusing<'_> {
     }
     fn save_inventory_needing(
         &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
-        needs_features: Option<&BTreeMap<String, String>>,
+        needs_features: Option<&BTreeMap<String, String>>, test_files: &[(String, String)],
     ) -> Result<(), String> {
         check_unusable!(self);
-        self.0.save_inventory_needing(source, key, rows, tests, ignored, needs_features)
+        self.0.save_inventory_needing(source, key, rows, tests, ignored, needs_features, test_files)
     }
     fn save_failed_inventory(&self, source: &str, key: &str, rows: &[Row], failure: &str) -> Result<(), String> {
         check_unusable!(self);

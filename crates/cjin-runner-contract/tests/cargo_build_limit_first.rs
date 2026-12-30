@@ -32,7 +32,10 @@ fn build_limit_wins_before_a_later_stop() {
         let before = cjin_runner::runs_ended();
         let error = cargo.list(&ctx.config.runners[0], "sample").err().unwrap();
         match error {
-            ListingError::Pending { fault: Some(met), stop: None, .. } => assert_eq!(met.fault.reason, "listing-timeout"),
+            ListingError::Pending { faults, stop: None, .. } => {
+                let [met]: [_; 1] = faults.try_into().unwrap();
+                assert_eq!(met.fault.reason, "listing-timeout");
+            }
             other => panic!("{other:?}"),
         }
         assert_eq!(cjin_runner::runs_ended(), before);

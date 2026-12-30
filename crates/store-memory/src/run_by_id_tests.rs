@@ -5,9 +5,9 @@ use cjin_store::{Observation, Observations, RecordTime, SavedRun};
 
 fn save(memory: &Memory, test: &str, key: &str) -> String {
     memory.save_run(&SavedRun {
-        test, key, rows: &[], duration_ms: 0, platform: "", outcome: "pass",
+        test, key, rows: &[], duration_ms: Some(0), platform: "", outcome: "pass",
         reason: None, output: "output", caller: "", group: None,
-    }).unwrap()
+    }, &[]).unwrap()
 }
 
 #[test]
@@ -50,8 +50,8 @@ fn prune_unindexes_discarded_runs_and_unused_keys() {
         (4, "middle", "hides"), (5, "latest", "new"),
     ] {
         let key = ("test".into(), code.into());
-        state.index.insert(key.clone(), (1, time));
-        let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None };
+        state.index.insert(key.clone(), (Some(1), time));
+        let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None, duration_ms: None };
         state.add_run(key, (obs, false, String::new(), None, time));
     }
     for id in ["unused", "superseded", "hides"] {
@@ -73,7 +73,7 @@ fn prune_unindexes_discarded_runs_and_unused_keys() {
 fn added_runs_with_the_same_key_are_selected_by_id() {
     let mut state = State::default();
     for (time, id) in [(1, "first"), (2, "second")] {
-        let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None };
+        let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None, duration_ms: None };
         state.add_run(("t".into(), "k".into()), (obs, false, String::new(), None, time));
     }
     for id in ["first", "second"] {

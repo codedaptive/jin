@@ -22,7 +22,7 @@ fn the_newest_keys_registration_reason_goes_with_its_newest_own_record() {
         let own: Vec<(String, String)> = own.into_iter()
             .map(|id| (id.into(), if id == "keyless" { "unreadable key" } else { "unknown outcome" }.into())).collect();
         let readable: Vec<_> = readable.into_iter()
-            .map(|(id, time)| Observation { time: At(time), id: id.into(), outcome: "error".into(), reason: None, cjin: None }).collect();
+            .map(|(id, time)| Observation { time: At(time), id: id.into(), outcome: "error".into(), reason: None, cjin: None, duration_ms: None }).collect();
         let actual = lost_reason(&regs, "t", "k", &own, &readable,
             |id| Ok((id != "cleared").then(String::new)),
             |id| Ok([("old", 10), ("live", 30), ("keyless", 50)].into_iter().find(|(name, _)| *name == id).map(|(_, time)| StoredObservation {

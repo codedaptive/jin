@@ -230,9 +230,9 @@ fn errors_respect_findings_stops_and_failed_runs() {
                     id: "py:test_a.py::test_a".into(), runner: "py".into(),
                     kind: TestKind::Pytest { node: "test_a.py::test_a".into() },
                 },
-                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: 0.0, result_id: String::new(),
+                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: String::new(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
-                why: vec![], duration_ms: 0,
+                why: vec![], duration_ms: Some(0), file_duration_ms: None,
             });
         }
         let row = format!("{error:?} allow={allow} failed={run_failed} earlier={earlier:?} gone_around={gone_around} pending_fault={pending_fault} json={json}");
@@ -396,9 +396,9 @@ fn an_exit_1_text_names_each_fault_once() {
                     id: "py:test_a.py::test_a".into(), runner: "py".into(),
                     kind: TestKind::Pytest { node: "test_a.py::test_a".into() },
                 },
-                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: 0.0, result_id: String::new(),
+                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: String::new(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
-                why: vec![], duration_ms: 0,
+                why: vec![], duration_ms: Some(0), file_duration_ms: None,
             }],
             ..Report::default()
         };
@@ -468,9 +468,9 @@ fn a_store_fault_core_handed_back_makes_the_told_line_not_kept() {
                     id: "py:test_a.py::test_a".into(), runner: "py".into(),
                     kind: TestKind::Pytest { node: "test_a.py::test_a".into() },
                 },
-                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: 0.0, result_id: String::new(),
+                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: String::new(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
-                why: vec![], duration_ms: 0,
+                why: vec![], duration_ms: Some(0), file_duration_ms: None,
             });
         }
         let error = if run_failed {
@@ -844,9 +844,9 @@ fn exit_one_with_a_told_stop_ends_on_the_stop_without_a_repeat_suffix() {
                     id: "py:test_a.py::test_a".into(), runner: "py".into(),
                     kind: TestKind::Pytest { node: "test_a.py::test_a".into() },
                 },
-                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: 0.0, result_id: "result".into(),
+                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: "result".into(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
-                why: vec![], duration_ms: 0,
+                why: vec![], duration_ms: Some(0), file_duration_ms: None,
             });
         }
         let said = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);

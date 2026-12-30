@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 fn a_run() -> TestRun {
     TestRun {
-        outcome: "pass".into(), reason: None, why: String::new(), output: String::new(), duration_ms: 1,
+        outcome: "pass".into(), reason: None, why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         leftovers: vec![], input_gap: 0, rows: vec![], group: None, untracked: vec![], fault: None,
     }
 }
@@ -18,7 +18,7 @@ fn a_bound_stop_keeps_finished_cases_and_carries_no_fault() {
         ("wait error past a shorter test limit", Waited::Bound, false, None),
         ("coverage failed", Waited::Bound, true, Some(RunError::from(Ending::Fatal("coverage".into())))),
         ("inputs moved", Waited::Bound, false, Some(RunError::from(Ending::Pending {
-            message: "inputs moved".into(), fault: None, tracer_fault: false, changed: Some("x".into()),
+            message: "inputs moved".into(), fault: None, tracer_fault: false, unkept: Some(cjin_runner::Unkept::Changed("x".into())),
             retry_on_change: None, reads: vec![],
         }))),
         ("ordinary bound", Waited::Limit, true, None),

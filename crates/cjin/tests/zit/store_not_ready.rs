@@ -136,8 +136,8 @@ fn failed_forget_write_leaves_observations_unchanged() {
     let db = cjin_store_db::open_store(f.state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let test = "py:z/test_a.py::test_a";
     let result = db.save_run(&SavedRun {
-        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None,
-    }).unwrap();
+        test, key: "k", rows: &[], duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None,
+    }, &[]).unwrap();
     let before = db.observations_of(&[test.to_string()]).unwrap();
     let rows: Vec<_> = before[&(test.to_string(), "k".to_string())].iter().map(|record| match record {
         cjin_store::Recorded::Read(row) => row,

@@ -9,5 +9,5 @@ pub(super) fn plan_fault(read_only: bool, fault: StepFault) -> ListingError {
     if !message.contains("Next: cjin prove") {
         message.push_str("\nNext: cjin prove.");
     }
-    ListingError::Pending { message, tracer_reason: None, tests: Vec::new(), stop: None, fault: None, changed: None }
+    ListingError::Pending { message, tracer_reason: None, tests: Vec::new(), stop: None, faults: vec![], unkept: None }
 }

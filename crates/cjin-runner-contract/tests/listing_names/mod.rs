@@ -48,16 +48,16 @@ fn kept_listing_distinguishes_content_writes_from_name_changes() {
                     _ => unreachable!(),
                 };
                 WatchedChanges { written: written.iter().map(|s| (*s).to_owned()).collect(),
-                    named: named.iter().map(|s| (*s).to_owned()).collect(), lost: false }
+                    named: named.iter().map(|s| (*s).to_owned()).collect(), lost: false, late: false, mark_error: None }
             };
             let tracer = tracer_fake::Fake::new([]);
             let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &evaluator,
                 state: top, tracer: &tracer, tools: None, events: Some(&events),
                 permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
-            let found = ctx.kept_listing(started, "a", discovery);
+            let found = ctx.kept_listing(started, "a", discovery, None);
             match expected {
                 None => assert!(found.is_ok(), "{label}: {:?}", found.err()),
-                Some(name) => assert!(matches!(&found, Err(ListingError::Pending { changed: Some(changed), .. }) if changed == name), "{label}: {:?}", found.err()),
+                Some(name) => assert!(matches!(&found, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(changed)), .. }) if changed == name), "{label}: {:?}", found.err()),
             }
         });
         if result.is_err() { failed.push(label); }

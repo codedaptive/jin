@@ -107,6 +107,8 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
         (OUT, undeclared.as_str(), "", before, None),
         (OUT, created.as_str(), ABSENT, after, Some(created.as_str())),
         (OUT, missing.as_str(), ABSENT, before, None),
+        (OUT, missing.as_str(), ABSENT, after, None),
+        (WT, "still-missing", ABSENT, before, None),
         (WT, "src/a.rs", wt.as_str(), after, None),
         (STAT, "src/a.rs", stat.as_str(), after, None),
         (LIST, "src", list.as_str(), after, None),
@@ -115,11 +117,11 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
         (STAT, "removed-stat", "f", after, Some("removed-stat")),
         (LIST, "removed-list", "entry", after, Some("removed-list")),
         (OUT, removed.as_str(), "blob-id", after, Some(removed.as_str())),
-        (WT, "still-missing", ABSENT, before, None),
+        (WT, "still-missing", ABSENT, after, None),
     ];
     for (kind, name, hash, started, expected) in cases {
         let rows = [Row::new(kind, name, hash)];
-        assert_eq!(eval.changed_since(&rows, started).as_deref(), expected, "{kind} {name}");
+        assert_eq!(eval.changed_since(&rows, started, Some(&Default::default())).as_deref(), expected, "{kind} {name}");
     }
 }
 
@@ -150,7 +152,7 @@ fn changed_since_without_change_time_reads_the_bytes_and_the_write_time() {
         std::fs::File::options().write(true).open(tmp.path().join(name)).unwrap().set_modified(modified).unwrap();
     }
     for (row, expected) in rows.iter().zip([None, Some(names[1]), Some(names[2]), Some(names[3])]) {
-        assert_eq!(eval.changed_since(std::slice::from_ref(row), started).as_deref(), expected, "{}", row.name);
+        assert_eq!(eval.changed_since(std::slice::from_ref(row), started, None).as_deref(), expected, "{}", row.name);
     }
 }
 
@@ -168,8 +170,8 @@ fn changed_since_keeps_a_path_the_sparse_folder_leaves_out() {
     let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
     for (kind, name, hash) in [(WT, "sparse/a.rs", "blob-id"), (STAT, "sparse/a.rs", "f"), (LIST, "sparse", "entry")] {
         let rows = [Row::new(kind, name, hash)];
-        assert_eq!(sparse.changed_since(&rows, after), None, "{kind} left out");
-        assert_eq!(plain.changed_since(&rows, after).as_deref(), Some(name), "{kind} removed");
+        assert_eq!(sparse.changed_since(&rows, after, None), None, "{kind} left out");
+        assert_eq!(plain.changed_since(&rows, after, None).as_deref(), Some(name), "{kind} removed");
     }
 }
 
@@ -188,7 +190,7 @@ fn changed_since_names_a_file_whose_mtime_was_set_back_during_the_run() {
         .unwrap()
         .set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000))
         .unwrap();
-    assert_eq!(eval.changed_since(&[Row::new(WT, "src/back.rs", "")], started).as_deref(), Some("src/back.rs"));
+    assert_eq!(eval.changed_since(&[Row::new(WT, "src/back.rs", "")], started, None).as_deref(), Some("src/back.rs"));
 }
 
 #[cfg(unix)]
@@ -210,7 +212,7 @@ fn an_unreadable_declared_outside_file_remains_present() {
     let first = eval.current(&row);
     eval.forget();
     let second = eval.current(&row);
-    let changed = eval.changed_since(std::slice::from_ref(&row), after);
+    let changed = eval.changed_since(std::slice::from_ref(&row), after, None);
     std::fs::set_permissions(&file, permissions).unwrap();
     assert!(unreadable, "file must be unreadable");
     assert_ne!(row.hash, ABSENT);
@@ -238,7 +240,7 @@ fn unsearchable_paths_are_unreadable_and_named_once_readable_again() {
         .into_iter()
         .map(|(kind, name)| {
             let row = eval.now(kind, name);
-            let changed = eval.changed_since(std::slice::from_ref(&row), after);
+            let changed = eval.changed_since(std::slice::from_ref(&row), after, None);
             (kind, row, changed)
         })
         .collect();
@@ -248,8 +250,8 @@ fn unsearchable_paths_are_unreadable_and_named_once_readable_again() {
     assert!(filtered.starts_with(cjin_rows::UNREADABLE), "filtered LIST: {filtered:?}");
     for (kind, row, changed) in cases {
         assert!(row.hash.starts_with(cjin_rows::UNREADABLE), "{kind}: {:?}", row.hash);
-        assert_eq!(changed, None, "{kind}");
-        let readable = eval.changed_since(std::slice::from_ref(&row), after);
+        assert_eq!(changed.as_deref(), (kind == LIST).then_some("locked"), "{kind}");
+        let readable = eval.changed_since(std::slice::from_ref(&row), after, None);
         assert_eq!(readable.as_deref(), Some(row.name.as_str()), "{kind} readable again");
     }
 }
@@ -273,7 +275,7 @@ fn a_path_that_becomes_unreadable_during_a_run_has_changed() {
     std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o000)).unwrap();
     let denied = std::fs::metadata(open.join("b.rs")).is_err() && std::fs::read(&plain).is_err();
     let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
-    let changed: Vec<_> = rows.iter().map(|row| (row.name.clone(), eval.changed_since(std::slice::from_ref(row), after))).collect();
+    let changed: Vec<_> = rows.iter().map(|row| (row.name.clone(), eval.changed_since(std::slice::from_ref(row), after, None))).collect();
     std::fs::set_permissions(&open, folder).unwrap();
     std::fs::set_permissions(&plain, file).unwrap();
     assert!(denied, "open folder and plain.rs must be unreadable");

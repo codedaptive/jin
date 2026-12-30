@@ -4,7 +4,7 @@ mod stand_ins;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Runners, World};
 use cjin_report::Report;
-use cjin_rows::{ReadRows, Row, RowSource, ENV, WT};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence, ENV, WT};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, TestRun};
 use cjin_store::{Observations, Receipts, SavedRun};
 use stand_ins::{id, Repo};
@@ -66,8 +66,8 @@ impl RowSource for SignalOnEnv<'_> {
     ) -> ReadRows {
         self.inner.rows_from_reads(reads, kinds, failed_reads, tracked, created)
     }
-    fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {
-        self.inner.changed_since(rows, started)
+    fn changed_since(&self, rows: &[Row], started: SystemTime, evidence: Option<&RunEvidence>) -> Option<String> {
+        self.inner.changed_since(rows, started, evidence)
     }
 }
 
@@ -99,8 +99,8 @@ fn proven_fault_met_after_signal_is_late() {
     assert_eq!(first.exit, 0, "{}", first.text());
     repo.store.save_run(&SavedRun {
         test: &test, key: "held", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "prove", reason: None, group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "error", output: "error", caller: "prove", reason: None, group: None,
+    }, &[]).unwrap();
     let (report, result) = repo.with_world(|world| {
         let runners = SignalOnFault { inner: world.runners };
         let world = World { runners: &runners, ..*world };
@@ -162,8 +162,8 @@ fn proven_missing_before_later_signal_remains_not_proven() {
     assert_eq!(first.exit, 0, "{}", first.text());
     repo.store.save_run(&SavedRun {
         test: &test, key: "held", rows: &[Row::new(WT, "b/test_b.py", &repo.states["b/test_b.py"])],
-        duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "prove", reason: None, group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "error", output: "error", caller: "prove", reason: None, group: None,
+    }, &[]).unwrap();
     let (report, result) = repo.with_world(|world| {
         let runners = SignalOnFault { inner: world.runners };
         let world = World { runners: &runners, ..*world };

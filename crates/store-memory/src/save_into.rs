@@ -1,13 +1,15 @@
 use super::{remove_standing_on, replaced, sweep, Key, State};
-use cjin_store::{failed_tests, output_cut, saved_outcome, test_kind, Held, Observation, RecordTime, RunnerKinds, SavedRun};
+use cjin_store::{failed_tests, output_cut, saved_outcome, test_kind};
+use cjin_store::{FileTime, Held, Observation, RecordTime, RunnerKinds, SavedRun};
 
 pub(super) fn save_into(
-    state: &mut State, runs: &[SavedRun], (runner, root, tools): (&str, &str, &[Key]),
+    state: &mut State, (runs, files): (&[SavedRun], &[FileTime<'_>]), (runner, root, tools): (&str, &str, &[Key]),
     kinds: &RunnerKinds, build: Option<String>, own: Option<i64>, now: std::time::SystemTime,
 ) -> (Vec<String>, Held, bool) {
     let before_version = state.seq;
     let made = if runner.is_empty() { None } else { state.version(runner, root, tools) };
-    let changed = !runs.is_empty() || state.seq != before_version;
+    let changed = !runs.is_empty() || !files.is_empty() || state.seq != before_version;
+    state.file_times.extend(files.iter().map(|time| ((time.source.into(), time.file.into()), time.duration_ms)));
     let mut ids = Vec::with_capacity(runs.len());
     let mut groups = Vec::new();
     for run in runs {
@@ -28,6 +30,7 @@ pub(super) fn save_into(
         let obs = Observation {
             time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(kind, run.outcome, run.test, run.output).into(),
             cjin: build.clone(), reason: cjin_store::reason_kept(kind, run.outcome, run.test, run.output, run.reason.as_ref()).cloned(),
+            duration_ms: run.duration_ms,
         };
         state.add_run(key, (obs, false, output_cut(run.output).into_owned(), made.clone(), time));
         ids.push(id);

@@ -21,8 +21,8 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     let rows = [Row::new(WT, "Cargo.toml", hash)];
     let mut saved = run("k", "pass", &rows);
     saved.test = "p:sample/t.py::one";
-    db.save_inventory_needing("p:sample", "listing", &rows, &[saved.test.into()], &[], None).unwrap();
-    db.save_run(&saved).unwrap();
+    db.save_inventory_needing("p:sample", "listing", &rows, &[saved.test.into()], &[], None, &[(saved.test.into(), "sample/t.py".into())]).unwrap();
+    db.save_run(&saved, &[]).unwrap();
     drop(db);
 
     let path = store_path(dir.path(), id);
@@ -52,7 +52,7 @@ fn a_reader_open_during_prune_all_neither_faults_nor_latches_and_releases_the_lo
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", ccsrv_db::OpenMode::Write).unwrap();
     for key in ["k1", "k2", "k3", "k4", "k5", "k6", "k7"] {
-        db.save_run(&run(key, "pass", &[])).unwrap();
+        db.save_run(&run(key, "pass", &[]), &[]).unwrap();
     }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("BEGIN").unwrap();

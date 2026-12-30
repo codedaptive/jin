@@ -23,9 +23,9 @@ fn saved_runs_read_back_the_open_build() {
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let runs = [run(key, "pass", &[])];
                     match method {
-                        "plain" => store.save_runs(&runs).unwrap(),
-                        "made" => store.save_runs_made_with(&runs, "cargo", ".", &tools).unwrap(),
-                        _ => store.save_runs_replacing(&runs, "cargo", ".", &tools, &[("a".into(), vec![key.into()])], &[]).unwrap(),
+                        "plain" => store.save_runs(&runs, &[]).unwrap(),
+                        "made" => store.save_runs_made_with(&runs, "cargo", ".", &tools, &[]).unwrap(),
+                        _ => store.save_runs_replacing(&runs, "cargo", ".", &tools, &[("a".into(), vec![key.into()])], &[], &[]).unwrap(),
                     };
                     let observed = store.observations_of(&["a".into()]).unwrap();
                     let rows = read(&observed[&("a".into(), key.into())]);
@@ -50,13 +50,13 @@ fn different_builds_do_not_age_out_results_with_the_same_tools() {
             _ => Box::new(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap().with_build(Some("cjin A".into()))),
         };
         let tools = vec![("rustc".into(), "1".into())];
-        let older = first.save_runs_made_with(&[run("k", "pass", &[])], "cargo", ".", &tools).unwrap().remove(0);
+        let older = first.save_runs_made_with(&[run("k", "pass", &[])], "cargo", ".", &tools, &[]).unwrap().remove(0);
         drop(first);
         let second: Box<dyn Store> = match backend {
             "memory" => Box::new(memory.reopen().with_build(Some("cjin B".into()))),
             _ => Box::new(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap().with_build(Some("cjin B".into()))),
         };
-        let newer = second.save_runs_made_with(&[run("k", "fail", &[])], "cargo", ".", &tools).unwrap().remove(0);
+        let newer = second.save_runs_made_with(&[run("k", "fail", &[])], "cargo", ".", &tools, &[]).unwrap().remove(0);
         second.prune(&Prune { versions: vec![(("cargo".into(), ".".into()), tools)], ..prune() }).unwrap();
         for id in [&older, &newer] {
             assert!(second.observation_of(id).unwrap().is_some(), "{backend} {id}");
@@ -79,7 +79,7 @@ fn a_runnerless_save_records_no_build() {
             ("no-build", vec![("rustc".into(), "1".into())], None),
         ] {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                store.save_runs_made_with(&[run(key, "pass", &[])], "", ".", &tools).unwrap();
+                store.save_runs_made_with(&[run(key, "pass", &[])], "", ".", &tools, &[]).unwrap();
                 let observed = store.observations_of(&["a".into()]).unwrap();
                 let rows = read(&observed[&("a".into(), key.into())]);
                 assert_eq!(rows.len(), 1, "{} {key}", backend.get());
@@ -96,7 +96,7 @@ fn a_runnerless_save_records_no_build() {
 fn unreadable_build_makes_the_record_missing() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let id = db.save_run(&run("k", "pass", &[])).unwrap();
+    let id = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET build=X'ff' WHERE id=?1", [&id]).unwrap(), 1);
     let observed = db.observations_of(&["a".into()]).unwrap();
@@ -110,7 +110,7 @@ fn unreadable_build_makes_the_record_missing() {
 fn null_build_without_versions_reads_as_a_whole_result() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let id = db.save_run(&run("k", "pass", &[])).unwrap();
+    let id = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET build=NULL, versions=0 WHERE id=?1", [&id]).unwrap(), 1);
     let observed = db.observations_of(&["a".into()]).unwrap();

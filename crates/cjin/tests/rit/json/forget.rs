@@ -16,8 +16,8 @@ mod forget_judges_the_holding_keys_together_and_clears_only_an_error_or_a_disput
         let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
         for (key, outcome) in outcomes {
             db.save_run(&SavedRun {
-                test, key, rows: &[], duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
-            }).unwrap();
+                test, key, rows: &[], duration_ms: Some(1), platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
+            }, &[]).unwrap();
         }
         drop(db);
         let out = forget_command(&fixture, repo.path()).args([test, "--because", "flaky machine"]).output().unwrap();
@@ -67,8 +67,8 @@ fn forget_refuses_a_fail_when_a_newer_skip_on_another_key_drops_the_pass() {
     let mut saved = Vec::new();
     for (key, outcome, time) in [("a", "pass", 10), ("b", "skipped", 20), ("c", "fail", 30)] {
         let result = db.save_run(&SavedRun {
-            test, key, rows: &[], duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
-        }).unwrap();
+            test, key, rows: &[], duration_ms: Some(1), platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
+        }, &[]).unwrap();
         saved.push((key, outcome, time, result));
     }
     drop(db);
@@ -102,8 +102,8 @@ fn forget_leaves_out_a_key_whose_newest_answer_is_missing() {
     let mut saved = Vec::new();
     for (key, outcome, time) in [("d", "pass", 5), ("b", "error", 10), ("b", "skipped", 20)] {
         let result = db.save_run(&SavedRun {
-            test, key, rows: &[], duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
-        }).unwrap();
+            test, key, rows: &[], duration_ms: Some(1), platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
+        }, &[]).unwrap();
         saved.push((time, result));
     }
     drop(db);
@@ -281,8 +281,8 @@ fn forget_never_combines_results_recorded_for_different_code_into_a_dispute() {
     let test = "p:tests/test_forget.py::test_claimed";
     for (key, hash, outcome) in [("before", "an earlier content", "pass"), ("now", now.as_str(), "fail")] {
         let rows = [cjin_rows::Row::new(cjin_rows::CLAIM, file, hash)];
-        let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None };
-        db.save_run(&run).unwrap();
+        let run = SavedRun { test, key, rows: &rows, duration_ms: Some(1), platform: "p", outcome, reason: None, output: "", caller: "test", group: None };
+        db.save_run(&run, &[]).unwrap();
     }
     drop(db);
     let out = forget(&fixture, repo.path(), test);
@@ -300,8 +300,8 @@ fn forget_needs_every_claim_the_newest_result_carries_before_it_combines_results
     let db = fixture.store(&id);
     let test = "p:tests/test_forget.py::test_wider";
     for (key, rows, outcome) in [("older", vec![a.clone()], "pass"), ("newer", vec![a, b], "fail")] {
-        let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None };
-        db.save_run(&run).unwrap();
+        let run = SavedRun { test, key, rows: &rows, duration_ms: Some(1), platform: "p", outcome, reason: None, output: "", caller: "test", group: None };
+        db.save_run(&run, &[]).unwrap();
     }
     drop(db);
     let out = forget(&fixture, repo.path(), test);
@@ -317,8 +317,8 @@ fn two_errors(test: &str) -> (Fixture, tempfile::TempDir, String) {
     let db = fixture.store(&id);
     for (key, file) in [("old", "crates/cjin/Cargo.toml"), ("new", "crates/cjin-procedure/Cargo.toml")] {
         let rows = [claim(file)];
-        let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None };
-        db.save_run(&run).unwrap();
+        let run = SavedRun { test, key, rows: &rows, duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None };
+        db.save_run(&run, &[]).unwrap();
     }
     drop(db);
     (fixture, repo, id)
@@ -402,8 +402,8 @@ fn forget_leaves_unreadable_time_and_inputs_and_names_each_reason_in_key_order()
 
 fn keyless_error(fixture: &Fixture, id: &str, test: &str) -> String {
     let lost = fixture.store(id).save_run(&SavedRun {
-        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None,
-    }).unwrap();
+        test, key: "k", rows: &[], duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None,
+    }, &[]).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET key=X'ff', time=10 WHERE id=?1", [&lost]).unwrap(), 1);
     lost
@@ -456,8 +456,8 @@ fn forget_names_a_keyless_record_once_across_keys() {
     let test = "p:keyless";
     let (fixture, repo, id) = two_errors(test);
     let lost = fixture.store(&id).save_run(&SavedRun {
-        test, key: "lost", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None,
-    }).unwrap();
+        test, key: "lost", rows: &[], duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None,
+    }, &[]).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=20, outcome='skipped' WHERE test=?1 AND key!='lost'", [test]).unwrap(), 2);
     assert_eq!(sql.execute("UPDATE observations SET key=X'ff', time=30 WHERE id=?1", [&lost]).unwrap(), 1);
@@ -556,9 +556,9 @@ fn forget_clears_a_stored_doc_test_error_prove_still_answers() {
         Row::new(WT, ".cargo/config", "-"),
     ];
     db.save_run(&SavedRun {
-        test, key: "cargo-v3:k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "",
+        test, key: "cargo-v3:k", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "",
         caller: "test", group: Some(("cargo:a/doc/lib", &group.hash, &members)),
-    }).unwrap();
+    }, &[]).unwrap();
     drop(db);
     fs::write(repo.path().join("b/notes.txt"), "after").unwrap();
 
@@ -606,16 +606,16 @@ fn check_older_error(damage: Option<&str>, reason: &str) {
     std::fs::write(repo.path().join("a/src/governor.rs"), &governor).unwrap();
     let rows = [Row::new(WT, "a/src/governor.rs", blob_id(governor.as_bytes()))];
     let run = SavedRun {
-        test, key: "cargo-v3:k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed",
+        test, key: "cargo-v3:k", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed",
         caller: "test", group: None,
     };
     let db = fixture.store(&id);
     let older = if damage.is_none() {
-        db.save_run(&SavedRun { key: "old", rows: &[], reason: None, ..run }).unwrap()
+        db.save_run(&SavedRun { key: "old", rows: &[], reason: None, ..run }, &[]).unwrap()
     } else {
-        db.save_run(&run).unwrap()
+        db.save_run(&run, &[]).unwrap()
     };
-    let newer = db.save_run(&run).unwrap();
+    let newer = db.save_run(&run, &[]).unwrap();
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     for (id, time) in [(&older, 10), (&newer, 20)] {
@@ -681,9 +681,9 @@ fn forget_clears_an_error_stored_on_code_that_changed_since() {
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let rows = [Row::new(WT, "a/src/governor.rs", blob_id(GOVERNOR.as_bytes()))];
     db.save_run(&SavedRun {
-        test, key: "cargo-v3:k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "",
+        test, key: "cargo-v3:k", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "",
         caller: "test", group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     drop(db);
     std::fs::write(repo.path().join("a/src/governor.rs"), "changed").unwrap();
 
@@ -721,8 +721,8 @@ macro_rules! forget_cargo_pass_chain_cases {
                         ]);
                     }
                     db.save_run(&SavedRun {
-                        test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
-                    }).unwrap();
+                        test, key, rows: &rows, duration_ms: Some(1), platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
+                    }, &[]).unwrap();
                 }
                 drop(db);
 
@@ -755,8 +755,8 @@ fn forget_reports_unreadable_results_on_one_line_with_one_reason_per_record() {
     let test = "p:tests/test_forget.py::test_unreadable";
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let ids: Vec<_> = ["first", "second"].iter().map(|key| db.save_run(&SavedRun {
-        test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
-    }).unwrap()).collect();
+        test, key, rows: &[], duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
+    }, &[]).unwrap()).collect();
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     for result in &ids {
@@ -797,10 +797,10 @@ fn forget_clears_the_read_error_and_names_the_older_unreadable_record() {
     let test = "p:older-unreadable";
     let db = fixture.store(&id);
     let run = SavedRun {
-        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
+        test, key: "k", rows: &[], duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
     };
-    let older = db.save_run(&run).unwrap();
-    db.save_run(&run).unwrap();
+    let older = db.save_run(&run, &[]).unwrap();
+    db.save_run(&run, &[]).unwrap();
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("DELETE FROM outputs WHERE id=?1", [&older]).unwrap(), 1);
@@ -825,11 +825,11 @@ fn forget_names_unreadable_outputs_per_record_newest_first() {
     let test = "p:outputs";
     let db = fixture.store(&id);
     let run = SavedRun {
-        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
+        test, key: "k", rows: &[], duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
     };
-    let oldest = db.save_run(&run).unwrap();
-    let older = db.save_run(&run).unwrap();
-    let newer = db.save_run(&run).unwrap();
+    let oldest = db.save_run(&run, &[]).unwrap();
+    let older = db.save_run(&run, &[]).unwrap();
+    let newer = db.save_run(&run, &[]).unwrap();
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     for (id, time) in [(&oldest, 10), (&older, 20), (&newer, 30)] {
@@ -865,8 +865,8 @@ fn forget_says_once_which_result_has_an_unknown_outcome() {
     let test = "p:unknown";
     let db = fixture.store(&id);
     db.save_run(&SavedRun {
-        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
-    }).unwrap();
+        test, key: "k", rows: &[], duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
+    }, &[]).unwrap();
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET outcome = 'unknown' WHERE test = ?1 AND key = 'k'", [test]).unwrap(), 1);
@@ -923,10 +923,10 @@ fn forget_names_damaged_and_older_records_in_time_order() {
         let test = "p:history";
         let rows = [cjin_rows::Row::new(cjin_rows::WT, "file", "hash")];
         let run = SavedRun {
-            test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
+            test, key: "k", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
         };
-        let older = fixture.store(&id).save_run(&run).unwrap();
-        let newer = fixture.store(&id).save_run(&run).unwrap();
+        let older = fixture.store(&id).save_run(&run, &[]).unwrap();
+        let newer = fixture.store(&id).save_run(&run, &[]).unwrap();
         let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE id=?1", [&older]).unwrap(), 1);
         assert_eq!(sql.execute("UPDATE observations SET time=20, outcome='unknown' WHERE id=?1", [&newer]).unwrap(), 1);
@@ -955,8 +955,8 @@ fn forget_names_the_newest_record_once_when_both_inputs_and_output_are_unreadabl
     let file = "crates/cjin/Cargo.toml";
     let claim = cjin_rows::Row::new(cjin_rows::CLAIM, file, cjin_rows::blob_id(&std::fs::read(repo.path().join(file)).unwrap()));
     let result = fixture.store(&id).save_run(&SavedRun {
-        test, key: "new", rows: &[claim], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
-    }).unwrap();
+        test, key: "new", rows: &[claim], duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
+    }, &[]).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     let gone = "DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner=?1 AND key='new')";
     assert_eq!(sql.execute(gone, [test]).unwrap(), 1);
@@ -980,8 +980,8 @@ fn forget_says_once_which_result_is_unreadable_and_unknown() {
     let claim = cjin_rows::Row::new(cjin_rows::CLAIM, "a/Cargo.toml", cjin_rows::blob_id(&std::fs::read(repo.path().join("a/Cargo.toml")).unwrap()));
     let db = fixture.store(&id);
     db.save_run(&SavedRun {
-        test, key: "k", rows: &[claim], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
-    }).unwrap();
+        test, key: "k", rows: &[claim], duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
+    }, &[]).unwrap();
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET outcome = 'unknown' WHERE test = ?1 AND key = 'k'", [test]).unwrap(), 1);
@@ -1006,9 +1006,9 @@ fn forget_names_an_unreadable_result_stored_on_other_code() {
     let rows = [Row::new(WT, "a/src/governor.rs", blob_id(b"older"))];
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let result = db.save_run(&SavedRun {
-        test, key: "cargo-v3:old", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed",
+        test, key: "cargo-v3:old", rows: &rows, duration_ms: Some(1), platform: "p", outcome: "error", reason: None, output: "failed",
         caller: "test", group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("DELETE FROM outputs WHERE id = ?1", [&result]).unwrap(), 1);
@@ -1049,9 +1049,9 @@ mod forget_judges_only_the_answer_on_this_code {
         let mut ids = Vec::new();
         for (key, outcome, holds) in [("cargo-v3:a", "pass", a_holds), ("cargo-v3:b", "error", b_holds)] {
             ids.push(db.save_run(&SavedRun {
-                test, key, rows: if holds { &rows } else { &stale_rows }, duration_ms: 1, platform: "p", outcome,
+                test, key, rows: if holds { &rows } else { &stale_rows }, duration_ms: Some(1), platform: "p", outcome,
                 reason: None, output: "", caller: "test", group: None,
-            }).unwrap());
+            }, &[]).unwrap());
         }
         drop(db);
 

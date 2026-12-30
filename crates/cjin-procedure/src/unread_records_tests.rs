@@ -7,7 +7,7 @@ use std::collections::HashMap;
 fn missing_records_in_key_then_newest_first_order() {
     let pair = |id: &str, why: &str| (id.to_owned(), why.to_owned());
     let error = |id: &str, time| Observation {
-        id: id.into(), outcome: "error".into(), time: RecordTime::At(time), cjin: None, reason: None,
+        id: id.into(), outcome: "error".into(), time: RecordTime::At(time), cjin: None, reason: None, duration_ms: None,
     };
     let fail = |id: &str, time| Observation { outcome: "fail".into(), ..error(id, time) };
     let damaged = |id: &str, why: &str, time| Recorded::Damaged(DamagedRecord {
@@ -28,7 +28,7 @@ fn missing_records_in_key_then_newest_first_order() {
         (HashMap::from([(a.clone(), read(Vec::new())), (z.clone(), missing(&[("4", "bad")])),
             (pair("other", "z"), missing(&[("5", "lost")]))]), None, Ok(vec![pair("4", "bad")])),
         (HashMap::from([(a.clone(), read(vec![error("1", 1), Observation {
-            id: "ok".into(), outcome: "pass".into(), time: RecordTime::At(2), cjin: None, reason: None,
+            id: "ok".into(), outcome: "pass".into(), time: RecordTime::At(2), cjin: None, reason: None, duration_ms: None,
         }]))]), None, Ok(vec![pair("1", "no output")])),
         (HashMap::from([(a.clone(), read(vec![error("1", 1), error("ok", 2)]))]), None,
             Ok(vec![pair("1", "no output")])),

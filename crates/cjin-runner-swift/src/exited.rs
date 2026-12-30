@@ -1,4 +1,4 @@
-use crate::{reported::reported, result::result, End, Ended};
+use crate::{finished::finished, reported::reported, End, Ended};
 use cjin_cases::TestCase;
 use cjin_rows::Reason;
 use cjin_runner::{run_reason, Ending, RunError, TestRun};
@@ -16,7 +16,7 @@ pub(crate) fn exited(
             "{}: swift test also gave a result for {stray}, which was not asked for, so no result of the run is kept.", cases[0].id
         );
         return Err(RunError::from(Ending::Pending {
-            reads: Vec::new(), message, fault: None, tracer_fault: false, changed: None, retry_on_change: None,
+            reads: Vec::new(), message, fault: None, tracer_fault: false, unkept: None, retry_on_change: None,
         }));
     }
     let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
@@ -42,9 +42,11 @@ pub(crate) fn exited(
         }
         let said = if found.iter().flatten().any(|end| end.outcome == "skipped") { "was skipped" } else { "passed" };
         let why = format!("swift test exited with {status} though the test {said}");
-        return Ok(vec![TestRun { reason: Some(Reason::Unclear), why, output, ..base }]);
+        let duration_ms = found.iter().flatten().next().map(|end| (end.seconds * 1000.0) as i64);
+        let file_duration_ms = cjin_runner::unowned_ms(base.duration_ms, [duration_ms]);
+        return Ok(vec![TestRun {
+            reason: Some(Reason::Unclear), why, output, duration_ms, file_duration_ms, ..base
+        }]);
     }
-    let own: f64 = found.iter().flatten().map(|end| end.seconds).sum();
-    let overhead = (base.duration_ms - (own * 1000.0) as i64).max(0) / cases.len() as i64;
-    Ok(found.into_iter().flatten().map(|end| result(end, &base, overhead)).collect())
+    Ok(finished(ids, ended, &base).into_iter().flatten().collect())
 }

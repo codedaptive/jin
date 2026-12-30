@@ -3,9 +3,7 @@ use super::{dep_rows, package_of::package_of, Cargo, CargoBuild, DepRows};
 use cjin_rows::WT;
 use cjin_cases::ToolFault;
 use cjin_runner::MetFault;
-use std::time::Instant;
-use std::ffi::OsString;
-use std::path::{Path, PathBuf};
+use std::{ffi::OsString, path::{Path, PathBuf}, time::Instant};
 
 pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str, for_listing: bool) -> Result<CargoBuild, cjin_runner::StepFault> {
     runner.prebuild_roots([root.to_owned()].into(), reason, for_listing);
@@ -50,7 +48,7 @@ impl Cargo<'_> {
             }.into());
         }
         let manifest = self.ctx.evaluator.top().join(&wanted[0]).join("Cargo.toml");
-        let (out, untracked) = self.compile(workspace, &manifest.to_string_lossy(), &meta, &ids,
+        let (out, untracked, evidence) = self.compile(workspace, &manifest.to_string_lossy(), &meta, &ids,
             reason, (wanted, for_listing))?;
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
@@ -60,11 +58,18 @@ impl Cargo<'_> {
         } else {
             super::list_doctests::list_doctests(workspace, &manifest, &packages, &meta, self)?
         };
+        let mut ready = Vec::with_capacity(wanted.len());
         for root in wanted {
             let mut build = build_of(self, root, &out)?;
             build.untracked = untracked.for_root(&self.ctx.evaluator.top().join(root).join("Cargo.toml"));
             build.doctests = docs.as_mut().and_then(|docs| docs.remove(root));
-            self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.clone(), Ok(build));
+            ready.push((root.clone(), Ok(build)));
+        }
+        {
+            let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
+            let mut held = self.build_evidence.lock().unwrap_or_else(|e| e.into_inner());
+            held.publish_listing(wanted, for_listing, evidence.as_ref());
+            builds.extend(ready);
         }
         if docs_built_without_error && self.reads.is_some() {
             self.pend_cache(workspace, target);

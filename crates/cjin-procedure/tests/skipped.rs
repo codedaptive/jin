@@ -117,9 +117,9 @@ fn stored_legacy_skip_is_not_a_reason_to_run() {
             repo.outcomes.insert(test.clone(), "pass".into());
         }
         repo.store.save_run(&SavedRun {
-            test: &test, key: "current", rows: &[], duration_ms: 1, platform: "test", outcome: "error", reason: None,
+            test: &test, key: "current", rows: &[], duration_ms: Some(1), platform: "test", outcome: "error", reason: None,
             output, caller: "prove", group: None,
-        }).unwrap();
+        }, &[]).unwrap();
         let (report, proved) = repo.prove(if cargo { "zut" } else { "zit" }, Some("a"), false, false);
         let text = report.text();
         assert!(proved.is_ok(), "{output}: {proved:?} {text}");

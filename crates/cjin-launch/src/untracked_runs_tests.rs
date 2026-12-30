@@ -15,7 +15,7 @@ fn untracked_runs_count_in_order_but_only_clean_runs_are_saved() {
         .into_iter().map(|(case, outcome)| Completed {
             case, why: &[], run: TestRun {
                 reason: None, input_gap: usize::from(case != &clean), outcome: outcome.into(),
-                why: String::new(), output: String::new(), duration_ms: 1,
+                why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
                 leftovers: if case == &last { vec!["out.txt".into()] } else { vec![] },
                 rows: vec![], group: None,
                 untracked: if case == &clean { vec![] } else { vec!["a/new.rs".into()] }, fault: None,

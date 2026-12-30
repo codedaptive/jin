@@ -49,7 +49,9 @@ fn remove_unreadable_source(store: &dyn RowStore, row: &StorageRow) -> Result<bo
     if store.delete("inventory", &listing("inventory")).map_err(Db::kit)? == 0 {
         return Ok(false);
     }
-    store.delete("inventory_rows", &listing("inventory_rows")).map_err(Db::kit)?;
+    for table in ["inventory_rows", "inventory_files"] {
+        store.delete(table, &listing(table)).map_err(Db::kit)?;
+    }
     let link = StoragePredicate::And(vec![
         eq("input_links", "scope", "inventory"),
         exact("input_links", "owner", source),

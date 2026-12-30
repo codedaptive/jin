@@ -24,7 +24,7 @@ fn learned_cases_row(faulted: bool, output: &str, expected: &[&str]) {
     let run = TestRun {
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
         fault: faulted.then(|| MetFault::new("cargo", "cargo test", "wait failed", "internal", std::time::Instant::now())),
-        why: String::new(), output: output.into(), duration_ms: 0, rows: vec![], group: None, untracked: vec![],
+        why: String::new(), output: output.into(), duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
     };
     let learned = learned_cases(&run, &cases.each_ref(), &["a", "b"]);
     assert_eq!(learned.iter().map(|case| case.id.as_str()).collect::<Vec<_>>(), expected);

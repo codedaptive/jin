@@ -24,7 +24,7 @@ fn raw(path: &Path, version: i32, mode: OpenMode) -> Db {
 }
 
 fn identity(path: &Path, value: Option<&str>) {
-    let db = raw(path, 21, OpenMode::Write);
+    let db = raw(path, 22, OpenMode::Write);
     db.write(|store| {
         store.delete("store_identity", &StoragePredicate::Eq(Column::new("store_identity", "slot"), TypedValue::Int(0))).map_err(Db::kit)?;
         if let Some(id) = value {
@@ -105,7 +105,7 @@ fn set_aside() {
 fn later_steps() {
     let dir = tempfile::tempdir().unwrap();
     drop(db_open(dir.path(), SHORT, A, OpenMode::Write).unwrap());
-    let db = raw(&store_path(dir.path(), SHORT), 21, OpenMode::Write);
+    let db = raw(&store_path(dir.path(), SHORT), 22, OpenMode::Write);
     let text = |s: &str| TypedValue::Text(s.into());
     let cases: [(&str, Values); 3] = [
         ("calls", [("id".into(), TypedValue::Int(5)), ("pid".into(), TypedValue::Int(2)), ("started_ms".into(), TypedValue::Int(3)), ("folder".into(), text("/work")), ("head".into(), text("abc")), ("kind".into(), text("prove")), ("last_write".into(), text("now"))].into()),

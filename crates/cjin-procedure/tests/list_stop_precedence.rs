@@ -2,7 +2,7 @@
 mod stand_ins;
 
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_procedure::{Ask, DefaultBase, Runners, World};
+use cjin_procedure::{Ask, DefaultBase, Proved, Runners, World};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, StopKind, TestRun};
@@ -32,8 +32,8 @@ impl Runner for ToldListing<'_> {
         cjin_runner::request_stop();
         cjin_runner::note_run_end();
         Err(ListingError::Pending {
-            message: cjin_runner::told_to_stop("py:b listing"), tracer_reason: None, tests: vec![], stop: Some(StopKind::Ended), fault: None,
-            changed: None,
+            message: cjin_runner::told_to_stop("py:b listing"), tracer_reason: None, tests: vec![], stop: Some(StopKind::Ended), faults: vec![],
+            unkept: None,
         })
     }
 
@@ -127,9 +127,10 @@ fn told_listing_then_cut_reach_with_kept_inventory_names_zero_runs_once() {
     repo.edit("a/src.py", "2");
     repo.edit("a/extra.py", "2");
     repo.edit("b/src.py", "2");
+    let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py", "a/test_three.py"]);
     cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached",
         &[Row::new(WT, "a/src.py", "2"), Row::new(WT, "a/extra.py", "2")],
-        &[stand_ins::id("a/test_one.py"), stand_ins::id("a/test_three.py")], &[], None).unwrap();
+        &tests, &[], None, &test_files).unwrap();
     let stopped = AtomicBool::new(false);
     repo.with_fits(|_| !stopped.load(Ordering::SeqCst), |world| {
         let runners = ToldListing { inner: world.runners, stopped: &stopped };
@@ -183,9 +184,9 @@ fn partial_classification_keeps_its_root_listed_and_names_its_pick_left() {
     repo.base = repo.states.clone();
     let picked = stand_ins::id("a/test_three.py");
     repo.store.save_run(&SavedRun {
-        test: &picked, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: 1,
+        test: &picked, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: Some(1),
         platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.edit("a/data.json", "2");
     repo.edit("b/src.py", "2");
     repo.bounded_listings.push("py:b".into());
@@ -263,8 +264,18 @@ fn bound_cut_keeps_unclassified_cargo_unit_test_pending() {
         && (line.contains("no listing names it now") || line.contains("dropped from the picks"))), "{text}");
 }
 
-macro_rules! classification_without_listing_cut {
-    ($($name:ident: $bound:expr, $exit:expr),+ $(,)?) => {
+fn assert_bound_while_placing_sole_root(report: &Report, proved: &Proved) {
+    let text = report.text();
+    assert_eq!(report.exit, 4, "{text}");
+    assert!(text.lines().last().unwrap_or("").starts_with("tool fault: no-progress;"), "{text}");
+    assert_eq!((proved.launched, proved.listings_saved), (0, 0), "{text}");
+    assert_eq!(report.bound_left.roots, ["py:a"], "{text}");
+    assert!(report.bound_left.tests.is_empty() && report.pending.is_empty(), "{text}");
+    assert!(!text.lines().any(|line| line.starts_with("Jin was told to stop")), "{text}");
+}
+
+macro_rules! listing_placement_stop {
+    ($($name:ident: $bound:expr),+ $(,)?) => {
         $(#[test]
         fn $name() {
             let mut repo = Repo::new();
@@ -279,24 +290,26 @@ macro_rules! classification_without_listing_cut {
             };
             repo.file_of_error_after_listing = Some(("py:a".into(), picked.clone(), error));
 
-            let (report, _, result) = repo.prove_carried("zut", Some("a"), false, false);
+            let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
             let text = report.text();
-            assert!(report.pending.iter().any(|(case, _)| case.id == picked), "{text}");
+            assert!(result.is_ok(), "{result:?}: {text}");
             if $bound {
-                assert_eq!(report.exit, $exit, "{result:?}: {text}");
-                let last = text.lines().last().unwrap_or("");
-                assert!(last.starts_with("the bound passed") && last.contains("tests left: ") && last.contains(&picked), "{text}");
-                assert!(!text.lines().any(|line| line.starts_with("Jin was told to stop")), "{text}");
+                assert_bound_while_placing_sole_root(&report, &proved);
             } else {
-                assert!(matches!(&result, Err(RunFault::Failed(error)) if error.starts_with(&format!("{}:", $exit)) && error.contains("tool fault: tool-failed; slower path:")), "{result:?}: {text}");
+                assert_eq!(report.exit, 4, "{text}");
+                assert!(report.faults.iter().any(|fault| fault.reason == "listing-incomplete"), "{text}");
+                assert!(!report.faults.iter().any(|fault| fault.reason == "tool-failed"), "{text}");
+                assert!(text.contains(&picked) && text.contains("placement failed"), "{text}");
+                assert!(report.pending.is_empty(), "{text}");
+                assert_eq!((proved.launched, proved.listings_saved), (0, 0), "{text}");
             }
         })+
     };
 }
 
-classification_without_listing_cut! {
-    classification_bound_without_listing_cut: true, 5,
-    classification_fault_without_listing_cut: false, 4,
+listing_placement_stop! {
+    bound_during_listing_placement: true,
+    fault_during_listing_placement: false,
 }
 
 macro_rules! classification_ting_wait {
@@ -317,17 +330,22 @@ macro_rules! classification_ting_wait {
             let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said no state.", repo.top().display());
             repo.file_of_error_after_listing = Some((root.into(), stand_ins::id("a/test_one.py"), RunFault::Stopped(StopKind::Bound, format!("ting:{wait}"))));
 
-            let (report, _, result) = repo.prove_carried("zut", if $listing_cut { None } else { Some("a") }, false, false);
+            let (report, proved, result) = repo.prove_carried("zut", if $listing_cut { None } else { Some("a") }, false, false);
             let text = report.text();
-            assert_eq!(report.exit, 5, "{result:?}: {text}");
             assert_eq!(text.matches(&wait).count(), 1, "{text}");
-            assert!(text.lines().last().unwrap_or("").starts_with("the bound passed"), "{text}");
+            if $listing_cut {
+                assert_eq!(report.exit, 5, "{result:?}: {text}");
+                assert!(text.lines().last().unwrap_or("").starts_with("the bound passed"), "{text}");
+            } else {
+                assert!(result.is_ok(), "{result:?}: {text}");
+                assert_bound_while_placing_sole_root(&report, &proved);
+            }
         })+
     };
 }
 
 classification_ting_wait! {
-    ting_wait_without_listing_cut: false,
+    ting_wait_during_listing_placement: false,
     ting_wait_after_listing_bound: true,
 }
 
@@ -372,9 +390,9 @@ fn pend_fault_keeps_folder_test_built_from_outside_target_pending() {
     repo.base = repo.states.clone();
     let missing = "py:a/test_three.py::test_missing";
     repo.store.save_run(&SavedRun {
-        test: missing, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: 1,
+        test: missing, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: Some(1),
         platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.edit("a/data.json", "2");
     repo.edit("b/gen/shared.rs", "2");
     repo.bounded_listings.push("rs:b/late".into());
@@ -408,9 +426,9 @@ fn pend_fault_in_first_selection_keeps_second_selection_pending() {
     repo.base = repo.states.clone();
     let missing = "py:a/test_three.py::test_missing";
     repo.store.save_run(&SavedRun {
-        test: missing, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: 1,
+        test: missing, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: Some(1),
         platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-    }).unwrap();
+    }, &[]).unwrap();
     repo.edit("a/data.json", "2");
     repo.edit("b/src.py", "2");
     repo.bounded_listings.push("py:b/late".into());
@@ -448,9 +466,9 @@ macro_rules! pend_after_listing_cut {
             repo.base = repo.states.clone();
             let missing = "py:a/test_three.py::test_missing";
             repo.store.save_run(&SavedRun {
-                test: missing, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: 1,
+                test: missing, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: Some(1),
                 platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-            }).unwrap();
+            }, &[]).unwrap();
             repo.edit("a/data.json", "2");
             repo.edit("b/src.py", "2");
             let cut_root = if $early == "none" { "py:b" } else { "py:b/late" };
@@ -525,8 +543,9 @@ fn told_stop_before_kept_failed_listing_ends_on_told_line() {
     repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
+    let (tests, test_files) = stand_ins::py_listing(&["b/test_b.py"]);
     cjin_store::Inventories::save_inventory_needing(&repo.store, "py:b", "cached",
-        &[Row::new(WT, "b/src.py", "2")], &[stand_ins::id("b/test_b.py")], &[], None).unwrap();
+        &[Row::new(WT, "b/src.py", "2")], &tests, &[], None, &test_files).unwrap();
     cjin_procedure::remember_listing(&repo.store, &cjin_repo::FileStates(repo.states.clone()), "py:b", Some("b cannot be listed")).unwrap();
     repo.stopping.push("py:a".into());
 
@@ -544,8 +563,9 @@ fn fatal_and_told_after_kept_failure(source: &str) -> (Report, Result<(), RunFau
     repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
+    let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py"]);
     cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached",
-        &[Row::new(WT, "a/src.py", "2")], &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
+        &[Row::new(WT, "a/src.py", "2")], &tests, &[], None, &test_files).unwrap();
     cjin_store::Inventories::save_failed_inventory(&repo.store, source, "failure",
         &[Row::new(WT, "a/src.py", "2")], "a cannot be listed").unwrap();
     cjin_procedure::remember_listing(&repo.store, &cjin_repo::FileStates(repo.states.clone()), source, Some("a cannot be listed")).unwrap();

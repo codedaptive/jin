@@ -84,12 +84,12 @@ fn prune_after_stop_by_latch() {
     for (case, refused) in [("plain", Some("disk full")), ("fault", Some("offline")), ("budget", None)] {
         let memory = Memory::default();
         let run = |key| SavedRun {
-            test: "t", key, rows: &[], duration_ms: 1, platform: "local",
+            test: "t", key, rows: &[], duration_ms: Some(1), platform: "local",
             outcome: "pass", output: "log", caller: "", group: None, reason: None,
         };
-        let id = memory.save_run(&run("k1")).unwrap();
+        let id = memory.save_run(&run("k1"), &[]).unwrap();
         for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
-            memory.save_run(&run(key)).unwrap();
+            memory.save_run(&run(key), &[]).unwrap();
         }
         let store = MissingStore::new(&memory);
         match case {
@@ -114,12 +114,12 @@ fn prune_all_refuses_a_faulted_store() {
     for (case, refused) in [("plain", "disk full"), ("fault", "offline")] {
         let memory = Memory::default();
         let run = |key| SavedRun {
-            test: "t", key, rows: &[], duration_ms: 1, platform: "local",
+            test: "t", key, rows: &[], duration_ms: Some(1), platform: "local",
             outcome: "pass", output: "log", caller: "", group: None, reason: None,
         };
-        let id = memory.save_run(&run("k1")).unwrap();
+        let id = memory.save_run(&run("k1"), &[]).unwrap();
         for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
-            memory.save_run(&run(key)).unwrap();
+            memory.save_run(&run(key), &[]).unwrap();
         }
         let store = MissingStore::new(&memory);
         match case {
@@ -135,9 +135,9 @@ fn prune_all_refuses_a_faulted_store() {
 fn prune() {
     for (case, refused) in [("ready", None), ("plain", Some("disk full")), ("fault", Some("offline")), ("budget", None)] {
         let memory = Memory::default();
-        let run = |key| SavedRun { test: "t", key, rows: &[], duration_ms: 1, platform: "local", outcome: "pass", output: "log", caller: "", group: None, reason: None };
-        let id = memory.save_run(&run("k1")).unwrap();
-        for key in ["k2", "k3", "k4", "k5", "k6", "k7"] { memory.save_run(&run(key)).unwrap(); }
+        let run = |key| SavedRun { test: "t", key, rows: &[], duration_ms: Some(1), platform: "local", outcome: "pass", output: "log", caller: "", group: None, reason: None };
+        let id = memory.save_run(&run("k1"), &[]).unwrap();
+        for key in ["k2", "k3", "k4", "k5", "k6", "k7"] { memory.save_run(&run(key), &[]).unwrap(); }
         let store = MissingStore::new(&memory);
         match case {
             "plain" => store.write((), |_| Err("4:disk full".into())).unwrap(),

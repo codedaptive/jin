@@ -135,7 +135,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                     continue;
                 }
                 out.candidates.extend(newest.into_iter().flatten().filter_map(|r| r.candidate().map(str::to_owned)));
-                out.estimates.push(regs.duration_ms.get(&case.id).copied());
+                out.estimates.push(regs.duration_ms.get(&case.id).copied().flatten());
                 out.claims.insert(case.id.clone(), claims);
                 out.to_run.push((case, why));
             }

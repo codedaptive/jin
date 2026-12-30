@@ -49,14 +49,14 @@ fn newest_call_in_top_keeps_its_old_result() {
     let config = config();
     let store = Memory::default();
     let saved = store.save_run(&SavedRun {
-        test: "rs:test", key: "old", rows: &[], duration_ms: 1, platform: "test", outcome: "pass",
+        test: "rs:test", key: "old", rows: &[], duration_ms: Some(1), platform: "test", outcome: "pass",
         output: "held", caller: "prove", group: None, reason: None,
-    }).unwrap();
+    }, &[]).unwrap();
     for n in 0..7 {
         store.save_run(&SavedRun {
-            test: "rs:test", key: &format!("new-{n}"), rows: &[], duration_ms: 1, platform: "test", outcome: "pass",
+            test: "rs:test", key: &format!("new-{n}"), rows: &[], duration_ms: Some(1), platform: "test", outcome: "pass",
             output: "new", caller: "prove", group: None, reason: None,
-        }).unwrap();
+        }, &[]).unwrap();
     }
     store.start_call(&CallStart { pid: 1, started_ms: 1, folder: top.clone(), commit: None, kind: CallKind::Prove }).unwrap();
     store.hold_answered(&[saved.clone()], &[], &[]).unwrap();

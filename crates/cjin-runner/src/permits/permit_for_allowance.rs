@@ -5,9 +5,11 @@ use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 impl Permit for Allowance<'_> {
-    fn open(&self, durations: &BTreeMap<String, i64>) {
+    fn open(&self, durations: &BTreeMap<String, i64>, file_durations: &BTreeMap<String, i64>, files: &BTreeMap<String, String>) {
         let mut state = self.state();
         state.durations = durations.clone();
+        state.file_durations = file_durations.clone();
+        state.files = files.clone();
         state.halted = false;
         state.head.clear();
     }

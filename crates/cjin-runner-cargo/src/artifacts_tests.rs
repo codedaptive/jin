@@ -34,7 +34,7 @@ impl RowSource for Source {
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
         _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { unreachable!() }
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn register_keeps_an_unreadable_target_read_as_a_row_instead_of_refusing() {
         let mut inputs_not_known = Vec::new();
         let mut shared = BTreeSet::new();
         let trace = TraceInputs {
-            code: None, stop: None, ended: None, named: &named, processes: &processes, created: &created, writes: &writes,
+            code: None, output: "", stop: None, ended: None, named: &named, processes: &processes, created: &created, writes: &writes,
             reads: &mut reads, failed_reads: &mut BTreeSet::new(), kinds: &mut kinds, rows: &mut rows, built: &mut built,
             programs: &mut programs, changed: &mut changed, refusal: &mut refusal,
             inputs_not_known: &mut inputs_not_known, shared: &mut shared,
@@ -130,7 +130,7 @@ fn register_preserves_unresolved_reads_for_the_rows_source() {
     };
     let mut refusal = None;
     let trace = TraceInputs {
-        code: None, stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::from([(1, process)]),
+        code: None, output: "", stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::from([(1, process)]),
         created: &BTreeSet::new(), writes: &BTreeSet::from([write.clone()]), reads: &mut reads,
         failed_reads: &mut BTreeSet::new(), kinds: &mut kinds, programs: &mut programs, rows: &mut Vec::new(), built: &mut Vec::new(), changed: &mut None,
         refusal: &mut refusal, inputs_not_known: &mut Vec::new(), shared: &mut BTreeSet::new(),
@@ -162,7 +162,7 @@ fn register_refuses_an_unresolved_process_and_run_write_under_target() {
     };
     let mut refusal = None;
     let trace = TraceInputs {
-        code: None, stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::from([(1, process)]),
+        code: None, output: "", stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::from([(1, process)]),
         created: &BTreeSet::new(), writes: &BTreeSet::from([write.clone()]),
         reads: &mut BTreeSet::from([write.clone()]), failed_reads: &mut BTreeSet::from([write.clone()]),
         kinds: &mut BTreeMap::from([(write.clone(), WT)]), rows: &mut Vec::new(), built: &mut Vec::new(),
@@ -187,7 +187,7 @@ impl RowSource for Present {
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
         _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { unreachable!() }
 }
 
 struct Registered {
@@ -271,7 +271,7 @@ fn register_configured_with_unresolved(
     let mut inputs_not_known = Vec::new();
     let mut shared = BTreeSet::new();
     let trace = TraceInputs {
-        code: None, stop: None, ended: None, named: &named, processes: &processes, created: &created, writes: &writes,
+        code: None, output: "", stop: None, ended: None, named: &named, processes: &processes, created: &created, writes: &writes,
         reads: &mut reads, failed_reads: &mut BTreeSet::new(), kinds: &mut kinds, rows: &mut rows, built: &mut built,
         programs: &mut programs, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut inputs_not_known, shared: &mut shared,
@@ -307,7 +307,7 @@ fn register_skips_a_missing_write_under_a_created_folder() {
         let mut built = Vec::new();
         let mut refusal = None;
         let trace = TraceInputs {
-            code: None, stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::new(),
+            code: None, output: "", stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::new(),
             created: &created_paths, writes: &BTreeSet::from([write.clone()]),
             reads: &mut reads, failed_reads: &mut BTreeSet::new(),
             kinds: &mut BTreeMap::from([(write.clone(), WT)]), rows: &mut Vec::new(), built: &mut built,

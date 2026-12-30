@@ -63,7 +63,8 @@ fn keep_listings_current(repo: &Repo) {
     for source in ["py:a", "rs:a"] {
         let inventories = repo.store.inventories_of(source).unwrap();
         let inventory = inventories.first().unwrap();
-        repo.store.save_inventory_needing(source, &cjin_rows::registration_key(&rows), &rows, &inventory.tests, &inventory.ignored, None).unwrap();
+        repo.store.save_inventory_needing(source, &cjin_rows::registration_key(&rows), &rows,
+            &inventory.tests, &inventory.ignored, None, &inventory.test_files).unwrap();
     }
 }
 

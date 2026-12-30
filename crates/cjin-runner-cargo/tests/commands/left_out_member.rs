@@ -34,8 +34,9 @@ fn left_out_workspace(root_discovery: bool) {
         let runner = Cargo::new(ctx);
         runner.prebuild_cargo(&["w/a".into()]);
         let result = runner.list(&config, "w/a");
-        let Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) = result
+        let Err(cjin_runner::ListingError::Pending { message, faults, stop: None, unkept: None, .. }) = result
             else { panic!("{:?}", result.err()) };
+        let [met]: [_; 1] = faults.try_into().unwrap();
         assert_eq!(message, met.cause);
         assert_left_out(met)
     };
@@ -92,8 +93,9 @@ esac"#));
     let error = if build {
         runner.prebuild_cargo(&["w/a".into()]);
         let result = runner.list(&config, "w/a");
-        let Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) = result
+        let Err(cjin_runner::ListingError::Pending { message, faults, stop: None, unkept: None, .. }) = result
             else { panic!("{:?}", result.err()) };
+        let [met]: [_; 1] = faults.try_into().unwrap();
         assert_eq!(message, met.cause);
         assert_left_out(met)
     } else {
@@ -158,7 +160,8 @@ esac"#));
     runner.prebuild_cargo(&["w/a".into()]);
     let result = runner.list(&config, "w/a");
     let error = match result {
-        Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) => {
+        Err(cjin_runner::ListingError::Pending { message, faults, stop: None, unkept: None, .. }) => {
+            let [met]: [_; 1] = faults.try_into().unwrap();
             assert_eq!(message, met.cause);
             assert_left_out(met)
         }

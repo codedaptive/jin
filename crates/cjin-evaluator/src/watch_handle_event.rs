@@ -14,13 +14,15 @@ impl EventHandler for super::Changes {
                 let name_event = matches!(event.kind,
                     EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)));
                 let timed = event.paths.iter()
-                    .filter(|path| name_event || read_regular::shape(path) != PathShape::Directory)
+                    .filter(|path| !self.marks.is_mark(path))
+                    .filter(|path| name_event|| read_regular::shape(path) != PathShape::Directory)
                     .filter_map(|path| {
                         let rel = super::relevant(&self.root, path, self.tracked.as_deref(), true)?;
                         Some((rel, (self.change_time)(path)))
                     })
                     .collect();
                 self.record(timed, name_event);
+                self.marks.arrive(&event.paths);
             }
             Ok(_) => {}
             Err(_) => self.lost.store(true, Ordering::SeqCst),

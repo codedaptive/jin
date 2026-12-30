@@ -9,6 +9,6 @@ pub(super) struct FailedReads {
     pub(super) started: SystemTime,
     pub(super) reads: BTreeSet<PathBuf>,
     pub(super) kinds: BTreeMap<PathBuf, &'static str>,
-    pub(super) created: BTreeSet<PathBuf>,
+    pub(super) evidence: cjin_rows::RunEvidence,
     pub(super) unresolved: BTreeSet<PathBuf>,
 }

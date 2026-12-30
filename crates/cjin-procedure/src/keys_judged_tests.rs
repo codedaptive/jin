@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashMap};
 #[test]
 fn only_the_requested_tests_keys_are_judged_and_only_unanswered_histories_are_kept() {
     let pass = vec![Recorded::Read(Observation {
-        id: "p".into(), outcome: "pass".into(), time: RecordTime::At(1), cjin: None, reason: None,
+        id: "p".into(), outcome: "pass".into(), time: RecordTime::At(1), cjin: None, reason: None, duration_ms: None,
     })];
     let damaged = vec![Recorded::Damaged(DamagedRecord {
         id: "d".into(), time: RecordTime::At(1), reason: "damaged".into(),

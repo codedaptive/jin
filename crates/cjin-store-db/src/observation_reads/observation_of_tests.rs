@@ -16,8 +16,8 @@ fn observation_of_names_unreadable_cells() {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "lookup", "lookup", OpenMode::Write).unwrap();
         let id = db.save_run(&SavedRun {
-            test: "p:t", key: "k", outcome: "pass", rows: &[], duration_ms: 1, platform: "p", output: "log", caller: "t", group: None, reason: None,
-        }).unwrap();
+            test: "p:t", key: "k", outcome: "pass", rows: &[], duration_ms: Some(1), platform: "p", output: "log", caller: "t", group: None, reason: None,
+        }, &[]).unwrap();
         db.0.write(|store| {
             store.insert("outputs", values(&[("id", "other"), ("text", "other log")], &[("serial", 0)])).map_err(Db::kit)?;
             store.update("observations", Values::from([(field.into(), cell)]), &eq("observations", "id", &id)).map_err(Db::kit)?;

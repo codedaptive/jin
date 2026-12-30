@@ -5,7 +5,7 @@ use cjin_store::{DamagedRecord, Observation, RecordTime, Recorded};
 #[test]
 fn a_key_is_live_while_one_of_its_records_is_not_gone() {
     let read = |id: &str| Recorded::Read(Observation {
-        id: id.into(), outcome: "skipped".into(), time: RecordTime::At(1), cjin: None, reason: None,
+        id: id.into(), outcome: "skipped".into(), time: RecordTime::At(1), cjin: None, reason: None, duration_ms: None,
     });
     let damaged = || Recorded::Damaged(DamagedRecord { id: "d".into(), time: RecordTime::At(2), reason: "bad".into() });
     for (case, observed, expected) in [

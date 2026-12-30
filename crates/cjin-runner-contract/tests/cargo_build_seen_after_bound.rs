@@ -79,7 +79,8 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         let error = missing_before.list(&ctx.config.runners[0], "sample").err().unwrap();
         assert!(tracers[4].reply.lock().unwrap().is_none(), "missing before the bound: the build never ran");
         match error {
-            ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. } => {
+            ListingError::Pending { message, faults, stop: None, unkept: None, tracer_reason: None, .. } => {
+                let [met]: [_; 1] = faults.try_into().unwrap();
                 assert_eq!(met.fault.reason, "tool-missing");
                 assert_eq!(message, met.cause);
                 assert!(met.cause.contains("not installed"), "{message}");
@@ -97,7 +98,8 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
                 assert!(tracers[5].reply.lock().unwrap().is_none(), "missing met before, seen after: the build never ran");
                 assert!(missing_met_before_seen_after.faults_left().is_empty());
                 match error {
-                    ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. } => {
+                    ListingError::Pending { message, faults, stop: None, unkept: None, tracer_reason: None, .. } => {
+                        let [met]: [_; 1] = faults.try_into().unwrap();
                         assert_eq!(met.fault.reason, "tool-missing");
                         assert_eq!(message, met.cause);
                         assert!(met.cause.contains("not installed"), "{message}");
@@ -117,15 +119,15 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
                     let returned = Instant::now();
                     assert!(tracer.reply.lock().unwrap().is_none(), "{name}: the build never ran");
                     match error {
-                        ListingError::Pending { message, stop, fault, .. } => {
+                        ListingError::Pending { message, stop, faults, .. } => {
                             assert!(!message.starts_with("1:"), "{name}: {message}");
                             assert_eq!(stop, Some(cjin_runner::StopKind::Bound), "{name}: {message}");
                             assert!(message.contains("the Cargo build was stopped at the bound --within gave this invocation. Give a larger --within, or none."), "{name}: {message}");
                             for classified in ["tool fault", left_out.as_str(), stale] {
                                 assert!(!message.contains(classified), "{name}: {message}");
                             }
-                            assert_eq!(fault.as_ref().map(|f| f.fault.reason.as_str()), reason, "{name}");
-                            if let Some(fault) = fault {
+                            assert_eq!(faults.iter().map(|f| f.fault.reason.as_str()).collect::<Vec<_>>(), reason.as_slice(), "{name}");
+                            for fault in faults {
                                 assert!((bound..=returned).contains(&fault.met), "{name}: {:?}", fault.met);
                             }
                         }

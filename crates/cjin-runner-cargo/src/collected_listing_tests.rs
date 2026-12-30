@@ -2,6 +2,9 @@ use crate::call_store::fixture::with_reads;
 use cjin_runner::{ListingError, MetFault, StepFault};
 use std::time::{Duration, Instant, SystemTime};
 
+#[path = "collected_listing_evidence_tests.rs"]
+mod evidence_tests;
+
 #[test]
 fn inputs_unknown_keeps_the_full_tracer_reason_and_message() {
     let message = "inputs are unknown\nfirst detail\nsecond detail";
@@ -32,12 +35,12 @@ fn a_prebuild_belongs_to_its_listing_but_an_earlier_fault_is_carried() {
             assert_eq!(cargo.listing_since("r", now), now);
             assert_eq!(cargo.listing_since("other", now), now);
             let error = cargo.failed_listing_build("r", SystemTime::now(), since, failure);
-            let ListingError::Pending { changed, message, fault, stop: None, tracer_reason: None, .. } = error
+            let ListingError::Pending { unkept, message, faults, stop: None, tracer_reason: None, .. } = error
                 else { panic!("{error:?}") };
-            assert_eq!(changed.as_deref(), Some("src/lib.rs"));
+            assert_eq!(unkept, Some(cjin_runner::Unkept::Changed("src/lib.rs".into())));
             assert!(message.starts_with("src/lib.rs changed while r's listing was built; r is not listed, and how many tests are left is not yet known."));
             assert!(!message.contains("cargo: cargo build: failed"));
-            assert_eq!(fault, carried.then_some(met));
+            assert_eq!(faults, if carried { vec![met] } else { vec![] });
         });
     }
 }

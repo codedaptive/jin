@@ -22,7 +22,7 @@ impl RowSource for Source {
     ) -> ReadRows {
         unreachable!()
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { unreachable!() }
 }
 
 #[test]

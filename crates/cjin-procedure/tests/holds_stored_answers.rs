@@ -141,10 +141,10 @@ fn prove_holds_stored_answers_outside_judging() {
                 rows.push(Row::new(WT, "b/test_b.py", &repo.states["b/test_b.py"]));
             }
             let expected = repo.store.save_run(&SavedRun {
-                test: &test, key: "stored", rows: &rows, duration_ms: 1,
+                test: &test, key: "stored", rows: &rows, duration_ms: Some(1),
                 platform: "test", outcome: if ignored { "pass" } else { "fail" },
                 output: "", caller: "prove", reason: None, group: None,
-            }).unwrap();
+            }, &[]).unwrap();
             if name == "refused failure hold before listing" {
                 repo.reads_window.hold_fails = Some((expected.clone(), "disk I/O error".into()));
                 let (report, result) = repo.prove("zut", Some("a"), false, false);
@@ -207,9 +207,9 @@ fn placement_cut_holds_stored_answers() {
             repo.edit("a/src.py", "2");
             let rows = [Row::new(WT, "a/src.py", "2")];
             let mut expected: Vec<String> = stored.iter().map(|test| repo.store.save_run(&SavedRun {
-                test, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
+                test, key: "stored", rows: &rows, duration_ms: Some(1), platform: "test",
                 outcome: "pass", output: "", caller: "prove", reason: None, group: None,
-            }).unwrap()).collect();
+            }, &[]).unwrap()).collect();
             expected.sort();
             repo.placement_error = Some(stand_ins::ting_cut());
             let (report, result, holds) = repo.prove_holds("zut", Some("a"));
@@ -258,9 +258,9 @@ fn failed_hold_ends_store_not_ready() {
             repo.outcomes.retain(|test, _| [&placed, &widened, &other].contains(&test));
             repo.inline.insert(widened.clone(), "a/".into());
             let save = |repo: &Repo, test: &str, source: &str, outcome: &str| repo.store.save_run(&SavedRun {
-                test, key: "stored", rows: &[Row::new(WT, source, "2")], duration_ms: 1, platform: "test",
+                test, key: "stored", rows: &[Row::new(WT, source, "2")], duration_ms: Some(1), platform: "test",
                 outcome, output: "", caller: "prove", reason: None, group: None,
-            }).unwrap();
+            }, &[]).unwrap();
             repo.edit("a/src.py", "2");
             let mut refused = save(&repo, &placed, "a/src.py", earlier);
             if later_node {
@@ -269,7 +269,8 @@ fn failed_hold_ends_store_not_ready() {
             }
             repo.reads_window.hold_fails = Some((refused, "disk I/O error".into()));
             if listing_kept {
-                repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], std::slice::from_ref(&placed), &[], None).unwrap();
+                repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")],
+                    std::slice::from_ref(&placed), &[], None, &[(placed.clone(), "a/test_one.py".into())]).unwrap();
             }
             if bound.is_some() {
                 repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());

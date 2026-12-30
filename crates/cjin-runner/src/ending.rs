@@ -1,4 +1,4 @@
-use crate::StopKind;
+use crate::{StopKind, Unkept};
 use cjin_rows::{Reason, Row};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,7 +13,7 @@ pub enum Ending {
         message: String,
         fault: Option<String>,
         tracer_fault: bool,
-        changed: Option<String>,
+        unkept: Option<Unkept>,
         retry_on_change: Option<Vec<Row>>,
         reads: Vec<Row>,
     },

@@ -33,11 +33,11 @@ settlement_rows! {
     failed_build => (ListingError::Fatal("1:failed".into()), false, false, true),
     traced_failed_build => (ListingError::Failed { message: "1:failed".into(), reads: vec![] }, false, false, true),
     tracer_pending => (ListingError::Pending { message: "missing harness".into(), tracer_reason: Some("missing harness".into()), tests: vec![],
-        changed: None, fault: None, stop: None }, false, false, false),
+        unkept: None, faults: vec![], stop: None }, false, false, false),
     plain_pending => (ListingError::Pending { message: "build failed".into(), tracer_reason: None, tests: vec![],
-        changed: None, fault: None, stop: None }, false, false, true),
+        unkept: None, faults: vec![], stop: None }, false, false, true),
     unread_plain_pending => (ListingError::Pending { message: "build failed".into(), tracer_reason: None, tests: vec![],
-        changed: None, fault: None, stop: None }, false, true, false),
+        unkept: None, faults: vec![], stop: None }, false, true, false),
 }
 
 #[test]

@@ -5,6 +5,7 @@ use crate::support::predicates::{all_eq, eq};
 use super::sweep_sets::sweep_sets;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::{unread_input, unread_stored, Unmet, LEFT_AS_IT_IS, PRUNE_REMOVED};
+use crate::support::inventory_files::inventory_files;
 use crate::support::owner_words::owner_words;
 use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, TypedValue::{self, Text}};
 use ccsrv_db::{Db, DbError};
@@ -19,16 +20,18 @@ pub(crate) fn prune_listings(
     let mut listings = Vec::new();
     let mut ids = BTreeMap::new();
     let mut damaged = Vec::new();
+    let mut files = inventory_files(store, source, unread)?;
     for row in store.query_projected("inventory", &["source", "key", "time"], Some(&which), &[], None, None).map_err(Db::kit)? {
         let key = row.text_in("key", "key");
         let id = key.as_ref().ok().map(|key| listing_id(source, key)).transpose()?;
-        match (key, row.int_in("time", "time")) {
-            (Ok(key), Ok(time)) => {
+        let issue = key.as_ref().ok().and_then(|key| files.remove(*key)).and_then(Result::err);
+        match (key, row.int_in("time", "time"), issue) {
+            (Ok(key), Ok(time), None) => {
                 ids.extend(id.map(|id| (key.to_owned(), id)));
                 listings.push((key.to_owned(), time));
             }
-            (key, time) => {
-                let reasons: Vec<_> = [key.err(), time.err()].into_iter().flatten().collect();
+            (key, time, issue) => {
+                let reasons: Vec<_> = [key.err(), time.err(), issue].into_iter().flatten().collect();
                 damaged.push((row.get("key").cloned(), id, reasons.join("; ")));
             }
         }
@@ -71,7 +74,7 @@ fn remove_listing(
         }
     }
     store.delete("input_links", &link).map_err(Db::kit)?;
-    for table in ["inventory", "inventory_rows"] {
+    for table in ["inventory", "inventory_rows", "inventory_files"] {
         let which = StoragePredicate::And(vec![eq(table, "source", source), keyed(table, "key")]);
         store.delete(table, &which).map_err(Db::kit)?;
     }

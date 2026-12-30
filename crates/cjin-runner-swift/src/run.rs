@@ -50,7 +50,7 @@ impl Swift<'_> {
             Waited::Exited(status) => Some(*status),
             Waited::Limit | Waited::Told | Waited::Bound => None,
         };
-        let wall = started.elapsed().as_millis() as i64;
+        let wall = i64::try_from(started.elapsed().as_millis()).ok();
         let drained = pipes.drain();
         crate::note_held::note_held(&swift, status.is_some(), &drained);
         let output = format!("{}{}", String::from_utf8_lossy(&drained.stdout), String::from_utf8_lossy(&drained.stderr));
@@ -76,7 +76,7 @@ impl Swift<'_> {
         rows.sort();
         let base = TestRun {
             leftovers: Vec::new(), reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
-            duration_ms: wall, rows, group, untracked: untracked.into_iter().collect(), fault: None,
+            duration_ms: wall, file_duration_ms: None, rows, group, untracked: untracked.into_iter().collect(), fault: None,
         };
         let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));
@@ -89,7 +89,7 @@ impl Swift<'_> {
             Ok(None) => None,
             Ok(Some(moved)) => Some(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::from(Ending::Pending {
                 message: format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id),
-                fault: None, tracer_fault: false, changed: Some(moved), retry_on_change: None, reads: Vec::new(),
+                fault: None, tracer_fault: false, unkept: Some(cjin_runner::Unkept::Changed(moved)), retry_on_change: None, reads: Vec::new(),
             }))),
         };
         if let Some(error) = interrupted::interrupted(
@@ -105,14 +105,22 @@ impl Swift<'_> {
             if cases.len() > 1 {
                 return Err(RunError::unknown(&case.id));
             }
-            let why = cjin_runner::slow_test(None);
-            return Ok(vec![TestRun { reason: Some(Reason::Limit), why, output, ..base }]);
+            return Ok(vec![limited(base, output, ended.get(&ids[0]))]);
         };
         exited::exited(cases, &ids, &ended, base, output, status, |name| {
             self.listed_now(&swift, &scratch, &package.root)
                 .map(|listed| listed.lines().any(|line| line.trim() == name))
                 .map_err(tool_fault).map_err(attach)
         })
+    }
+}
+
+fn limited(base: TestRun, output: String, end: Option<&crate::End>) -> TestRun {
+    let duration_ms = end.and_then(|end| crate::result::result(end, &base).duration_ms);
+    let file_duration_ms = cjin_runner::unowned_ms(base.duration_ms, [duration_ms]);
+    TestRun {
+        reason: Some(Reason::Limit), why: cjin_runner::slow_test(None), output,
+        duration_ms, file_duration_ms, ..base
     }
 }
 

@@ -12,8 +12,8 @@ use support::{both, both_with_damage, run};
 #[test]
 fn output_for_unreadable_id() {
     support::both_with_id_damage(|store, damage, _, _| {
-        let damaged = store.save_run(&SavedRun { output: "output A", ..run("a", "pass", &[]) }).unwrap();
-        let intact = store.save_run(&SavedRun { output: "output B", ..run("b", "pass", &[]) }).unwrap();
+        let damaged = store.save_run(&SavedRun { output: "output A", ..run("a", "pass", &[]) }, &[]).unwrap();
+        let intact = store.save_run(&SavedRun { output: "output B", ..run("b", "pass", &[]) }, &[]).unwrap();
         damage(&damaged);
         assert_eq!(store.output_for(&damaged).unwrap(), None);
         assert_eq!(store.output_for(&intact).unwrap().as_deref(), Some("output B"));
@@ -27,7 +27,7 @@ fn reason_kept() {
         ("skip", "skipped", Some(Reason::Exit(3)), None),
     ] {
         both(|store| {
-            let id = store.save_run(&SavedRun { reason: saved.clone(), ..run("k", outcome, &[]) }).unwrap();
+            let id = store.save_run(&SavedRun { reason: saved.clone(), ..run("k", outcome, &[]) }, &[]).unwrap();
             let history = store.observations_of(&["a".into()]).unwrap();
             let rows = &history[&(String::from("a"), String::from("k"))];
             assert_eq!(rows.len(), 1, "{case}");
@@ -50,7 +50,7 @@ fn observations_of_damaged_history() {
         both_with_damage(|store, damage, tick| {
             let mut ids = Vec::new();
             for _ in 0..count {
-                ids.push(store.save_run(&run("k", "fail", &[])).unwrap());
+                ids.push(store.save_run(&run("k", "fail", &[]), &[]).unwrap());
                 tick();
             }
             let times: Vec<_> = ids.iter().map(|id| store.observation_of(id).unwrap().unwrap().time).collect();
@@ -79,8 +79,8 @@ fn observations_of_damaged_history() {
 fn observations_of_equal_time() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let bad = db.save_run(&run("k", "fail", &[])).unwrap();
-    let good = db.save_run(&run("k", "pass", &[])).unwrap();
+    let bad = db.save_run(&run("k", "fail", &[]), &[]).unwrap();
+    let good = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=100 WHERE id IN (?1, ?2)", (&bad, &good)).unwrap(), 2);
     assert_eq!(sql.execute("UPDATE observations SET reason=X'00' WHERE id=?1", [&bad]).unwrap(), 1);
@@ -92,9 +92,9 @@ fn observations_of_equal_time() {
 #[test]
 fn forget_test_leaves_damaged_records() {
     both_with_damage(|store, damage, tick| {
-        let bad = store.save_run(&run("k", "fail", &[])).unwrap();
+        let bad = store.save_run(&run("k", "fail", &[]), &[]).unwrap();
         tick();
-        let pass = store.save_run(&run("k", "pass", &[])).unwrap();
+        let pass = store.save_run(&run("k", "pass", &[]), &[]).unwrap();
         damage(&bad);
         assert_eq!(store.forget_test("a", &["k".into()], None).unwrap(), 0);
         let history = store.observations_of(&["a".into()]).unwrap();
@@ -107,10 +107,10 @@ fn forget_test_leaves_damaged_records() {
 fn save_runs_replacing_unreadable() {
     for (outcome, retained) in [("pass", false), ("skipped", true)] {
         both_with_damage(|store, damage, tick| {
-            let bad = store.save_run(&run("k", "fail", &[])).unwrap();
+            let bad = store.save_run(&run("k", "fail", &[]), &[]).unwrap();
             damage(&bad);
             tick();
-            let saved = store.save_runs_replacing(&[run("k", outcome, &[])], "cargo", "root", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+            let saved = store.save_runs_replacing(&[run("k", outcome, &[])], "cargo", "root", &[], &[("a".into(), vec!["k".into()])], &[], &[]).unwrap();
             let history = store.observations_of(&["a".into()]).unwrap();
             let rows = &history[&(String::from("a"), String::from("k"))];
             assert_eq!(rows.iter().any(|r| matches!(r, Recorded::Damaged(d) if d.id == bad)), retained, "{outcome}");
@@ -129,8 +129,8 @@ fn observations_of_bad_cells() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-        let good = db.save_run(&run("k", "fail", &[])).unwrap();
-        let bad = db.save_run(&run("k", "fail", &[])).unwrap();
+        let good = db.save_run(&run("k", "fail", &[]), &[]).unwrap();
+        let bad = db.save_run(&run("k", "fail", &[]), &[]).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=100 WHERE id=?1", [&good]).unwrap(), 1);
         assert_eq!(sql.execute("UPDATE observations SET time=200 WHERE id=?1", [&bad]).unwrap(), 1);
@@ -145,7 +145,7 @@ fn observations_of_bad_cells() {
 #[test]
 fn observations_of_memory_unreadable_output() {
     let store = Memory::default();
-    let id = store.save_run(&run("k", "error", &[])).unwrap();
+    let id = store.save_run(&run("k", "error", &[]), &[]).unwrap();
     assert!(store.lose(Damage::Unreadable { id: id.clone(), reason: "its output cannot be decoded".into() }).unwrap());
     let history = store.observations_of(&["a".into()]).unwrap();
     assert!(matches!(&history[&(String::from("a"), String::from("k"))][..], [Recorded::Damaged(r)] if r.id == id && r.reason == "its output cannot be decoded"));
@@ -161,12 +161,12 @@ fn lose_unknown_record() {
 #[test]
 fn unsettled_among_unreadable_error_output() {
     let memory = Memory::default();
-    let id = memory.save_run(&SavedRun { output: "the test was skipped when run, so it proves nothing", ..run("k", "error", &[]) }).unwrap();
+    let id = memory.save_run(&SavedRun { output: "the test was skipped when run, so it proves nothing", ..run("k", "error", &[]) }, &[]).unwrap();
     assert!(memory.lose(Damage::Unreadable { id, reason: "its output cannot be decoded".into() }).unwrap());
     assert_eq!(memory.unsettled_among(&["a".into()]).unwrap(), [String::from("a")].into());
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let id = db.save_run(&SavedRun { output: "the test was skipped when run, so it proves nothing", ..run("k", "error", &[]) }).unwrap();
+    let id = db.save_run(&SavedRun { output: "the test was skipped when run, so it proves nothing", ..run("k", "error", &[]) }, &[]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE outputs SET text=X'00' WHERE id=?1", [&id]).unwrap(), 1);
     assert_eq!(db.unsettled_among(&["a".into()]).unwrap(), [String::from("a")].into());

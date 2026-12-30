@@ -53,21 +53,21 @@ fn slower_path_proven_check_deadline() {
 
 fn save_pass(repo: &Repo, test: &str, rows: &[Row]) {
     repo.store.save_run(&SavedRun {
-        test, key: "stored", rows, duration_ms: 1, platform: "test", outcome: "pass", reason: None,
+        test, key: "stored", rows, duration_ms: Some(1), platform: "test", outcome: "pass", reason: None,
         output: "", caller: "prove", group: None,
-    }).unwrap();
+    }, &[]).unwrap();
 }
 
 fn two_stored_tests() -> Repo {
     let mut repo = Repo::new();
     repo.outcomes.clear();
-    for file in ["a/test_one.py", "a/test_three.py"] {
-        let test = id(file);
+    let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py", "a/test_three.py"]);
+    for (test, file) in &test_files {
         repo.outcomes.insert(test.clone(), "pass".into());
-        save_pass(&repo, &test, &[Row::new(WT, file, &repo.states[file])]);
+        save_pass(&repo, test, &[Row::new(WT, file, &repo.states[file])]);
     }
     repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
-        &[id("a/test_one.py"), id("a/test_three.py")], &[], None).unwrap();
+        &tests, &[], None, &test_files).unwrap();
     repo
 }
 
@@ -153,7 +153,8 @@ fn a_kept_listing_past_the_deadline_is_listed_afresh() {
         repo.base.insert("a/listing-only.py".into(), "1".into());
         repo.outside.insert("/external/one".into(), "1".into());
         let listing_row = Row::new(WT, "a/listing-only.py", "1");
-        repo.store.save_inventory_needing("py:a", "listing", std::slice::from_ref(&listing_row), &[test.clone()], &[], None).unwrap();
+        repo.store.save_inventory_needing("py:a", "listing", std::slice::from_ref(&listing_row),
+            std::slice::from_ref(&test), &[], None, &[(test.clone(), "a/test_one.py".into())]).unwrap();
         save_pass(&repo, &test, &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])]);
         repo.save_receipt_now(&Receipt {
             node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
@@ -197,7 +198,8 @@ fn a_root_whose_kept_listing_does_not_answer_is_listed_afresh(jump: bool) {
     repo.base = repo.states.clone();
     repo.outside.insert("/external/one".into(), "1".into());
     let listing_row = Row::new(WT, "a/pkg/listing.rs", "1");
-    repo.store.save_inventory_needing("rs:a/pkg", "listing", std::slice::from_ref(&listing_row), &[test.into()], &[], None).unwrap();
+    repo.store.save_inventory_needing("rs:a/pkg", "listing", std::slice::from_ref(&listing_row),
+        &[test.into()], &[], None, &[(test.into(), repo.inline[test].clone())]).unwrap();
     repo.save_receipt_now(&Receipt {
         node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
         files: repo.states.iter().filter(|(path, _)| path.starts_with("a/")).map(|(path, hash)| (path.clone(), hash.clone())).collect(),
@@ -241,7 +243,8 @@ fn the_deadline_reaches_a_stored_result_s_claim() {
         Row::new(CLAIM, "a/claim_one.py", "1"),
         Row::new(CLAIM, "a/claim_two.py", "1"),
     ]);
-    repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[], None).unwrap();
+    repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
+        &[test.clone()], &[], None, &[(test, "a/test_one.py".into())]).unwrap();
     let clock = Arc::new(AtomicU64::new(0));
     repo.clock_jump = Some(("a/claim_one.py".into(), clock.clone()));
     let (report, result) = repo.prove_on_clock(&clock);
@@ -269,9 +272,10 @@ fn unanswered_failure_deadline() {
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(CLAIM, "a/claim_one.py", "1"),
             Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
-    }).unwrap();
-    repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/listing_only.py", "1")], &[test.clone()], &[], None).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
+    repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/listing_only.py", "1")],
+        std::slice::from_ref(&test), &[], None, &[(test.clone(), "a/test_one.py".into())]).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove_picked_on_clock(&clock);
     result.unwrap();
@@ -292,8 +296,8 @@ fn failure_under_old_tool_versions_still_answers() {
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(PROGRAM, "/usr/bin/python3", "1"),
             Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
@@ -314,12 +318,12 @@ fn newest_failure_not_holding_over_a_holding_pass_is_run() {
     repo.base.insert("a/old_input.py".into(), "1".into());
     repo.store.save_run(&SavedRun {
         test: &test, key: "old", rows: &[Row::new(WT, "a/old_input.py", "1")],
-        duration_ms: 1, platform: "test", outcome: "pass", reason: None, output: "", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "pass", reason: None, output: "", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.edit("a/src.py", "2");
     let clock = Arc::new(AtomicU64::new(0));
     repo.clock_jump = Some(("a/old_input.py".into(), clock.clone()));
@@ -343,8 +347,8 @@ fn unreadable_output_of_a_non_holding_newest_failure_is_picked() {
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(CLAIM, "a/claim_one.py", "1"),
             Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.unreadable_output = Some("output unavailable".into());
     repo.edit("a/src.py", "2");
     let clock = Arc::new(AtomicU64::new(0));
@@ -423,11 +427,12 @@ fn a_listing_walk_past_the_deadline_is_made_afresh() {
         let members = [Row::new(LIST, "a/z", "-")];
         let group = group_row("build:listing", &members);
         repo.store.save_run(&SavedRun {
-            test: &test, key: "stored", rows: std::slice::from_ref(&group), duration_ms: 1,
+            test: &test, key: "stored", rows: std::slice::from_ref(&group), duration_ms: Some(1),
             platform: "test", outcome: "pass", reason: None, output: "", caller: "prove",
             group: Some((&group.name, &group.hash, &members)),
-        }).unwrap();
-        repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[], None).unwrap();
+        }, &[]).unwrap();
+        repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
+            std::slice::from_ref(&test), &[], None, &[(test.clone(), "a/test_one.py".into())]).unwrap();
         repo.edit("a/b/new.py", "1");
         repo.edit("a/z/new.py", "1");
         let clock = Arc::new(AtomicU64::new(0));

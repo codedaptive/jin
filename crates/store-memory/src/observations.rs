@@ -5,19 +5,20 @@ use cjin_store::*;
 use std::collections::{BTreeSet, HashMap};
 
 impl Observations for Memory {
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.save_runs_made_with(runs, "", "", &[])
+    fn save_runs(&self, runs: &[SavedRun], files: &[FileTime<'_>]) -> Result<Vec<String>, String> {
+        self.save_runs_made_with(runs, "", "", &[], files)
     }
     fn save_runs_made_with(
-        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
         self.access_holding("save_runs", |state, own, _| {
-            Ok(save_into::save_into(state, runs, (runner, root, tools), &self.8, self.7.clone(), own, self.now()))
+            let saved = (runs, files);
+            Ok(save_into::save_into(state, saved, (runner, root, tools), &self.8, self.7.clone(), own, self.now()))
         })
     }
     fn save_runs_replacing(
         &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
-        replaced: &[(String, Vec<String>)], kept: &[String],
+        replaced: &[(String, Vec<String>)], kept: &[String], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
         self.access_holding("save_runs_replacing", |state, own, _| {
             let mut forgotten = false;
@@ -30,7 +31,7 @@ impl Observations for Memory {
                 }
             }
             let (ids, held, changed) = save_into::save_into(
-                state, runs, (runner, root, tools), &self.8, self.7.clone(), own, self.now(),
+                state, (runs, files), (runner, root, tools), &self.8, self.7.clone(), own, self.now(),
             );
             Ok((ids, held, changed || forgotten))
         })

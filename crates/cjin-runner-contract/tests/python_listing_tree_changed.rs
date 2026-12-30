@@ -28,9 +28,9 @@ fn listing_rejects_a_file_rewritten_during_collection() {
                 let ctx = cjin_execution::Execution { events: if fail { Some(&events) } else { None }, ..ctx };
                 let result = Pytest::new(ctx).list(&ctx.config.runners[0], "sample");
                 if fail {
-                    assert!(matches!(result, Err(ListingError::Pending { changed: Some(_), stop: None, .. })), "expected changed listing: {:?}", result.err());
+                    assert!(matches!(result, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(_)), stop: None, .. })), "expected changed listing: {:?}", result.err());
                 } else if rewrite {
-                    assert!(matches!(result, Err(ListingError::Pending { changed: Some(ref file), .. }) if file == "sample/local_helper.py"), "expected changed helper");
+                    assert!(matches!(result, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(ref file)), .. }) if file == "sample/local_helper.py"), "expected changed helper");
                 } else {
                     assert!(result.is_ok(), "expected unchanged listing: {:?}", result.err());
                 }

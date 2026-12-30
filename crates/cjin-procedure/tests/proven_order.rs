@@ -106,9 +106,9 @@ fn a_listing_stop_met_first_survives_a_later_non_store_error() {
     result.unwrap();
     assert_eq!(first.exit, 0, "{}", first.text());
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test: "py:b/test_b.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
+        test: "py:b/test_b.py::other", key: "stored", rows: &[], duration_ms: Some(1), platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     cjin_store::Inventories::save_failed_inventory(&repo.store, "py:a", "failure",
         &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", &repo.states["a/src.py"])], "a cannot be listed").unwrap();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
@@ -132,9 +132,9 @@ fn a_fault_that_does_not_end_the_walk_leaves_a_later_unlistable_node_exit_1() {
     result.unwrap();
     assert_eq!(first.exit, 0, "{}", first.text());
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
+        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: Some(1), platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     cjin_store::Inventories::save_failed_inventory(&repo.store, "py:b", "failure",
         &[cjin_rows::Row::new(cjin_rows::WT, "b/src.py", &repo.states["b/src.py"])], "b cannot be listed").unwrap();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:b", Some("b cannot be listed")).unwrap();
@@ -159,9 +159,9 @@ fn a_fault_then_a_later_missing_receipt_exits_1_with_the_fault_named_first() {
     result.unwrap();
     assert_eq!(first.exit, 0, "{}", first.text());
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
+        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: Some(1), platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     repo.file_of_error = Some(cjin_runner::RunFault::Failed("4:cannot place test\ntool fault: internal".into()));
     let (report, result) = repo.proven("zut", None);
     let text = report.text();
@@ -183,9 +183,9 @@ fn a_fault_with_no_stop_ends_proven_on_that_fault() {
     result.unwrap();
     assert_eq!(first.exit, 0, "{}", first.text());
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
+        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: Some(1), platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     repo.file_of_error = Some(cjin_runner::RunFault::Failed("4:cannot place test\ntool fault: internal".into()));
     let (report, result) = repo.proven("zut", Some("a"));
     assert_eq!(result, Err(cjin_runner::RunFault::Failed("4:cannot place test\ntool fault: internal".into())), "{}", report.text());
@@ -201,9 +201,9 @@ fn a_fault_held_before_a_store_failure_is_still_named() {
     result.unwrap();
     assert_eq!(first.exit, 0, "{}", first.text());
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
+        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: Some(1), platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     repo.file_of_error = Some(cjin_runner::RunFault::Failed("4:cannot place test\ntool fault: internal".into()));
     repo.reads_window.calls_before_failure.store(1, Ordering::SeqCst);
     repo.unusable_at = Some(("receipt_for", "disk I/O error".into()));
@@ -230,9 +230,9 @@ fn repo_with_zit_receipts_and_failure(row: &str) -> Repo {
         assert!(repo.store.latest_receipt("zone:a", word).unwrap().is_some(), "{row}: missing {word} receipt: {}", report.text());
     }
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
+        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: Some(1), platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     repo
 }
 
@@ -314,9 +314,9 @@ fn told_during_a_receipt_check_leaves_the_next_listing_unnamed() {
     result.unwrap();
     assert_eq!(first.exit, 0, "{}", first.text());
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
-        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
+        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: Some(1), platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None, reason: None,
-    }]).unwrap();
+    }], &[]).unwrap();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:b", Some("b cannot be listed")).unwrap();
     repo.file_of_error = Some(cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Refused, "told to stop".into()));
     let (report, result) = repo.proven("zut", None);

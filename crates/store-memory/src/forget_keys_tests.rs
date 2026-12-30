@@ -15,7 +15,7 @@ fn only_a_readable_standing_pass_can_dispute_a_failure() {
             state.unreadable.insert(String::new(), "its id cannot be read".into());
         }
         for (time, id, outcome, cleared) in [(1, pass, "pass", forgotten), (2, "failure", "fail", false)] {
-            let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
+            let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: outcome.into(), cjin: None, reason: None, duration_ms: None };
             state.add_run(key.clone(), (obs, cleared, String::new(), None, time));
         }
         assert_eq!(forget_keys(&RunnerKinds::new(), &mut state, "t", &["k".into()], &Forgetting::all()), count, "{pass}");
@@ -25,7 +25,7 @@ fn only_a_readable_standing_pass_can_dispute_a_failure() {
 
 #[test]
 fn counts_only_newly_forgotten_records() {
-    let runs = [SavedRun { test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
+    let runs = [SavedRun { test: "t", key: "k", rows: &[], duration_ms: Some(1), platform: "local",
         outcome: "pass", reason: None, output: "", caller: "", group: None }];
     let kept = ["keep".into()];
     let replacing = Forgetting::replacing(&RunnerKinds::new(), &runs, "t", "k", &kept);
@@ -39,7 +39,7 @@ fn counts_only_newly_forgotten_records() {
         ("k", replacing, false, 2, [true, false, true, true]),
     ] {
         let mut state = State::default();
-        state.index.insert(("t".into(), "k".into()), (1, 1));
+        state.index.insert(("t".into(), "k".into()), (Some(1), 1));
         if lost {
             state.lost.insert(("t".into(), "k".into()));
         } else {
@@ -48,7 +48,7 @@ fn counts_only_newly_forgotten_records() {
         for (id, outcome, forgotten) in [
             ("gone", "pass", true), ("keep", "pass", false), ("failed", "skipped", false), ("new", "pass", false),
         ] {
-            let obs = Observation { time: RecordTime::At(1), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
+            let obs = Observation { time: RecordTime::At(1), id: id.into(), outcome: outcome.into(), cjin: None, reason: None, duration_ms: None };
             state.add_run(("t".into(), "k".into()), (obs, forgotten, String::new(), None, 1));
         }
         assert_eq!(forget_keys(&RunnerKinds::new(), &mut state, "t", &[key.into()], &policy), count, "{key} {policy:?}");

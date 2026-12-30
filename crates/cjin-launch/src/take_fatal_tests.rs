@@ -60,7 +60,7 @@ fn take_reports_a_finished_run_from_a_fatal() {
     let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
     let run = cjin_runner::TestRun {
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![], fault: None,
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     for (line, every) in [
         ("4:runner failed\ntool fault: internal; slower path: x", false),

@@ -2,6 +2,8 @@ mod builds_of;
 mod cleared;
 mod decode;
 mod decode_version_set;
+mod duration_of;
+pub(crate) use duration_of::duration_of;
 mod groups;
 mod key_times;
 mod keyless;

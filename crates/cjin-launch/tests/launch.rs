@@ -3,7 +3,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_launch::Launch;
 use cjin_report::{finish::exit_code, Report};
 use cjin_rows::{Row, WT};
-use cjin_runner::{Ending, RunError, RunFault, TestRun};
+use cjin_runner::{Ending, RunError, RunFault, TestRun, Unkept};
 use cjin_store::{Observations, RegistrationIndex};
 use store_memory::Memory;
 
@@ -19,7 +19,7 @@ fn pending(message: &str, tracer_fault: bool, changed: bool) -> RunError {
         message: message.into(),
         fault: (!changed).then(|| message.into()),
         tracer_fault,
-        changed: changed.then(|| "x".into()), retry_on_change: None,
+        unkept: changed.then(|| Unkept::Changed("x".into())), retry_on_change: None,
         reads: Vec::new(),
     })
 }
@@ -60,7 +60,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
                 outcome: "pass".into(),
                 why: String::new(),
                 output: String::new(),
-                duration_ms: 20,
+                duration_ms: Some(20), file_duration_ms: None,
                 leftovers: vec![],
                 rows: vec![Row::new(WT, &case.id, "h")],
                 group: None,
@@ -139,7 +139,7 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_
     let mut launch = Launch::default();
     launch.files = files_of(&cases);
     launch.run(&store, "host", &cases, &mut second, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| Ok(vec![TestRun {
-        reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+        reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         leftovers: vec![], rows: vec![Row::new(WT, "x", "after")], group: None,
         untracked: Vec::new(), fault: None,
     }])).unwrap();
@@ -168,7 +168,7 @@ fn each_launch_saves_caller_env_without_reporting_values_or_digests() {
     for set in [&value, &changed] {
         let mut report = Report::default();
         Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "host", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| Ok(vec![TestRun {
-            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
             leftovers: vec![], group: None, untracked: Vec::new(), fault: None,
             rows: vec![Row::new(ENV, "SET", set), Row::new(ENV, "UNSET", &unset), Row::new(ENV, "EMPTY", &empty)],
         }])).unwrap();
@@ -208,7 +208,7 @@ fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() 
         if *calls == 1 {
             return Err(RunError::from(Ending::Learned(vec!["app/bin/tool".into()])));
         }
-        Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+        Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
             leftovers: vec![], rows: vec![Row::new(WT, "new", "h")], group: None, untracked: Vec::new(), fault: None }])
     }).unwrap();
     assert_eq!(*calls.lock().unwrap(), 2);
@@ -257,7 +257,7 @@ fn unreported_single_test_is_an_error() {
                     return response.clone();
                 }
                 Ok(vec![TestRun {
-                    reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+                    reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
                     leftovers: vec![], rows: vec![Row::new(WT, id, "h")], group: None,
                     untracked: Vec::new(), fault: None,
                 }])
@@ -308,7 +308,7 @@ fn a_gone_test_is_dropped_without_storing_a_result() {
             return Err(RunError::gone("new"));
         }
         Ok(vec![TestRun {
-            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
+            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
             leftovers: vec![], rows: vec![Row::new(WT, id, "h")], group: None,
             untracked: Vec::new(), fault: None,
         }])
@@ -343,7 +343,7 @@ fn a_failure_for_good_starts_nothing_new_and_still_saves_the_runs_that_finished(
         }
         std::thread::sleep(std::time::Duration::from_millis(400));
         Ok(vec![TestRun {
-            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 400,
+            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(400), file_duration_ms: None,
             leftovers: vec![], rows: vec![Row::new(WT, &id, "h")], group: None,
             untracked: Vec::new(), fault: None,
         }])

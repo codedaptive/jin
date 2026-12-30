@@ -78,9 +78,9 @@ fn a_deleted_undeclared_file_is_looked_for_only_when_changed_since_the_receipt()
             assert!(ran(&first).contains(&test.to_string()), "{name}: {}", first.text());
             assert!(repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().unwrap().files.contains_key(file), "{name}: {}", first.text());
             repo.store.save_run(&SavedRun {
-                test, key: "failure", rows: &[Row::new(WT, file, "1")], duration_ms: 1, platform: "test",
+                test, key: "failure", rows: &[Row::new(WT, file, "1")], duration_ms: Some(1), platform: "test",
                 outcome: "fail", output: "", caller: "prove", group: None, reason: None,
-            }).unwrap();
+            }, &[]).unwrap();
             repo.states.remove(file);
             repo.outcomes.remove(test);
             if deleted_before_receipt {

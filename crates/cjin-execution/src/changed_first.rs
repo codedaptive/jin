@@ -1,4 +1,4 @@
-use super::{rank_change, Execution};
+use super::{listing_ended::listing_ended, rank_change, Execution};
 use cjin_rows::Row;
 use cjin_runner::{Discovery, ListingError};
 use std::time::{Instant, SystemTime};
@@ -6,9 +6,9 @@ use std::time::{Instant, SystemTime};
 impl Execution<'_> {
     pub fn changed_first(
         &self, started: SystemTime, since: Instant, root: &str, rows: &[Row], tests: &[String],
-        error: ListingError,
+        error: ListingError, evidence: Option<&cjin_rows::RunEvidence>,
     ) -> ListingError {
-        if let ListingError::Pending { stop: Some(_), .. } = error {
+        if listing_ended(&error) {
             return error;
         }
         let mut rows = rows.to_vec();
@@ -19,7 +19,7 @@ impl Execution<'_> {
             ignored: vec![],
             uncollected: vec![],
             roles: Default::default(),
-        }) else { return error };
+        }, evidence) else { return error };
         rank_change(since, error, unkept)
     }
 }
