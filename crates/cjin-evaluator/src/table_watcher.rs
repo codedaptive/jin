@@ -1,20 +1,42 @@
 use cjin_rows::{
-    CannotWatch, RunWatchReports, WatchClock, WatchEvent, WatchEventSource, WatchMode, WatchReport, WatchSignal,
-    Watcher,
+    CannotWatch, GitView, RunWatchReports, WatchClock, WatchEvent, WatchEventSource, WatchMode,
+    WatchReport, WatchSignal, Watcher,
 };
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::time::{Instant, SystemTime};
 
+#[path = "table_folder_changed.rs"]
+mod table_folder_changed;
+#[path = "table_watcher_judge.rs"]
+mod table_watcher_judge;
+#[path = "table_watcher_judging.rs"]
+mod table_watcher_judging;
 #[path = "table_watcher_new.rs"]
 mod table_watcher_new;
 #[cfg(test)]
 #[path = "table_watcher_tests.rs"]
 mod table_watcher_tests;
+#[cfg(test)]
+#[path = "table_watcher_judge_tests.rs"]
+mod table_watcher_judge_tests;
 
 pub struct TableWatcher<'a> {
     mode: WatchMode,
     source: &'a dyn WatchEventSource,
     clock: &'a dyn WatchClock,
+    inputs: Option<JudgeInputs<'a>>,
+}
+
+struct JudgeInputs<'a> {
+    top: PathBuf,
+    git: &'a dyn GitView,
+    tracked: &'a BTreeSet<String>,
+}
+
+fn in_walk(inputs: &JudgeInputs<'_>, path: &Path) -> bool {
+    path == inputs.top || !path.starts_with(&inputs.top)
+        || super::relevant(&inputs.top, path, Some(inputs.tracked), false).is_some()
 }
 
 impl Watcher for TableWatcher<'_> {
