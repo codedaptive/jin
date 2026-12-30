@@ -40,6 +40,7 @@ fn check_prepare_error(case: u8) {
             failed("unknown test py:t"), vec![]),
         14 => (RunError::from(Ending::Unknown { message: UnknownMessage::build("py:t", "the bound passed. cut"), reason: Reason::Unclear }),
             failed("unknown test py:t"), vec![]),
+        15 => (RunError::from(Ending::LeftOut("a/data.txt".into(), Instant::now())), failed("a/data.txt"), vec![]),
         _ => unreachable!(),
     };
     let mut report = Report::default();
@@ -91,4 +92,5 @@ cases! {
     unknown_finding_bounds_output: 12,
     unknown_finding_has_header_when_output_empty: 13,
     unknown_finding_keeps_ending_phrase_in_output: 14,
+    left_out_returns_failed_path: 15,
 }

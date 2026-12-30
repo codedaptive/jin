@@ -53,13 +53,12 @@ impl Run<'_> {
             }
             world.checks_passed.store(true, std::sync::atomic::Ordering::SeqCst);
         }
-        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report);
+        let taken = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, &files, report);
         report.first_stop(answered_before, ran);
-        if let Some(step) = crate::failed_build_step::failed_build_step(&read, report, level, id) {
+        if let Some(step) = crate::failed_build_step::failed_build_step(&taken, report, level, id) {
             return Ok(step);
         }
-        let read = read?;
-        let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
+        let taken = taken?;
         if id != ROOT {
             let wide = self.undeclared_cases();
             for ran in &report.ran[ran..] {

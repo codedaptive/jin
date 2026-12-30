@@ -23,7 +23,7 @@ pub(crate) fn prepare_error(error: RunError, report: &mut Report) -> RunFault {
             });
             RunFault::Failed(header.to_owned())
         }
-        Ending::LeftOut(message)
+        Ending::LeftOut(message, _)
         | Ending::Gone { message }
         | Ending::FileNotFound { message, .. }
         | Ending::Pending { message, .. } => RunFault::Failed(message),

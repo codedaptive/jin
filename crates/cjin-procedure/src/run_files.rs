@@ -21,7 +21,8 @@ fn durations_by_file(estimates: HashMap<(String, String), i64>) -> BTreeMap<Stri
 
 impl Run<'_> {
     pub(crate) fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
-        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, RunFault> {
+        claims: &BTreeMap<String, Vec<Row>>, listed_files: &BTreeMap<String, String>, report: &mut Report)
+        -> Result<BTreeSet<String>, RunFault> {
         use std::sync::{Mutex, PoisonError};
         use std::time::Duration;
 
@@ -38,7 +39,7 @@ impl Run<'_> {
         };
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), ms?))).collect();
         if to_run.is_empty() {
-            return Ok(Vec::new());
+            return Ok(BTreeSet::new());
         }
         let prepare_stop = |fault: &RunFault, report: &mut Report| {
             let RunFault::Stopped(kind, _) = fault else { return };
@@ -59,7 +60,7 @@ impl Run<'_> {
         if missing.unusable() {
             report.pending.extend_from_slice(&to_run);
             report.remaining = report.pending.len();
-            return Ok(Vec::new());
+            return Ok(BTreeSet::new());
         }
         if !crate::launch_look::launch_look(world.permit, &launch, &to_run) {
             report.pending.extend_from_slice(&to_run);
@@ -70,7 +71,7 @@ impl Run<'_> {
                 None => true,
             };
             report.add_bound_left(&[], to_run.iter().map(|(case, _)| case.id.clone()));
-            return Ok(Vec::new());
+            return Ok(BTreeSet::new());
         }
         launch.exclusive = world.runners.prepare(&to_run, self.ask.jobs.max(1))
             .map_err(|error| crate::prepare_error::prepare_error(error, report))
@@ -142,7 +143,8 @@ impl Run<'_> {
         }
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
+        let taken = crate::ran_left_out::ran_left_out(report, &mut launch.read_left_out, listed_files);
         self.end_runner(outcome, launch.end.as_ref(), fatal_runners.into_inner().unwrap_or_else(PoisonError::into_inner), report)?;
-        Ok(launch.read_left_out)
+        Ok(taken)
     }
 }
