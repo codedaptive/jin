@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::{Answer, Ran, Report};
+use crate::{ran_line_tests::row, Answer, Ran, Report};
 use cjin_cases::{TestCase, TestKind};
 use cjin_rows::Reason;
 
@@ -96,9 +96,8 @@ fn ran_block_gives_the_reason_word_and_the_why() {
     ] {
         let report = Report {
             ran: vec![Ran {
-                case: case.clone(), outcome: outcome.into(), result_id: String::new(),
-                why_error: why_error.into(), reason: reason.clone(), seconds: Some(0.0), output: output.into(),
-                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
+                case: case.clone(), why_error: why_error.into(), reason: reason.clone(), seconds: Some(0.0),
+                output: output.into(), duration_ms: Some(0), ..row(outcome)
             }],
             ..Report::default()
         };
@@ -169,9 +168,8 @@ fn text_why_lines_under_the_ran_line_before_the_output() {
     let case = || TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
     let mut report = Report {
         ran: vec![Ran {
-            case: case(), outcome: "error".into(), why_error: (1..=60).map(|n| format!("e{n}")).collect::<Vec<_>>().join("\n"),
-            reason: None, seconds: Some(0.0), result_id: String::new(), output: String::new(), rows: vec![], reads: vec![],
-            compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
+            case: case(), why_error: (1..=60).map(|n| format!("e{n}")).collect::<Vec<_>>().join("\n"),
+            seconds: Some(0.0), duration_ms: Some(0), ..row("error")
         }],
         ..Report::default()
     };

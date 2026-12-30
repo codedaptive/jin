@@ -1,4 +1,5 @@
 use cjin_cases::TestCase;
+use std::time::{Instant, SystemTime};
 
 pub struct Ran {
     pub case: TestCase,
@@ -14,4 +15,10 @@ pub struct Ran {
     pub why: Vec<String>,
     pub duration_ms: Option<i64>,
     pub file_duration_ms: Option<i64>,
+    pub started: SystemTime,
+    pub started_monotonic: Instant,
+    pub ended_at: SystemTime,
+    pub evidence: cjin_rows::RunEvidence,
+    pub tests_left: Vec<String>,
+    pub staged_run: Option<String>,
 }

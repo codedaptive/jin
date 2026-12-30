@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::{finish::exit_code, Ran, Report};
+use crate::{finish::exit_code, ran_line_tests::row, Ran, Report};
 use cjin_cases::{TestCase, TestKind};
 
 #[test]
@@ -13,9 +13,8 @@ fn skips_are_named_once_and_not_failures() {
         for (id, outcome) in ["a", "b"].into_iter().zip(outcomes) {
             report.ran.push(Ran {
                 case: TestCase { id: id.into(), runner: "py".into(), kind: TestKind::Pytest { node: id.into() } },
-                outcome: outcome.into(), seconds: Some(0.0), duration_ms: Some(0), file_duration_ms: None, result_id: id.into(),
-                why_error: String::new(), reason: None, output: String::new(), rows: vec![], reads: vec![],
-                compiled: Default::default(), why: vec![],
+                seconds: Some(0.0), duration_ms: Some(0), result_id: id.into(),
+                ..row(outcome)
             });
         }
         report.exit = exit_code(&report);

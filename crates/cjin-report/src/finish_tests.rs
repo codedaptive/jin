@@ -1,5 +1,5 @@
-use crate::{LateFault, Ran, Report};
-use cjin_cases::{TestCase, TestKind, ToolFault};
+use crate::{ran_line_tests::row, LateFault, Ran, Report};
+use cjin_cases::ToolFault;
 use std::time::Instant;
 
 macro_rules! exit_code_rows {
@@ -12,12 +12,7 @@ macro_rules! exit_code_rows {
                     fault: ToolFault::new("wait-error", "retry"), met: Instant::now(),
                 }),
                 "early" => report.add_fault(ToolFault::new("wait-error", "retry")),
-                "failed" => report.ran.push(Ran {
-                    case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
-                    outcome: "fail".into(), why_error: String::new(), reason: None, seconds: Some(0.0), result_id: String::new(),
-                    output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
-                    why: vec![], duration_ms: Some(0), file_duration_ms: None,
-                }),
+                "failed" => report.ran.push(Ran { seconds: Some(0.0), duration_ms: Some(0), ..row("fail") }),
                 "unknown left" => report.bound_left_unknown = true,
                 _ => {}
             }

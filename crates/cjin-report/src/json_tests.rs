@@ -1,5 +1,6 @@
 // codechi:test zut
 use super::{Answer, CheckDeadline, LateFault, NotKept, NotKeptReason, Ran, Report};
+use crate::ran_line_tests::row;
 use cjin_cases::{TestCase, TestKind, ToolFault};
 use serde_json::{json, Value};
 use std::time::Instant;
@@ -55,9 +56,8 @@ fn json_cuts_reasons_and_carries_run_error() {
             report.pending.push((case, why.to_vec()));
         } else {
             report.ran.push(Ran {
-                case, outcome: outcome.into(), why_error: why_error.into(), seconds: Some(0.0),
-                result_id: String::new(), output: String::new(), rows: vec![], reads: vec![],
-                compiled: Default::default(), why: why.to_vec(), duration_ms: Some(0), file_duration_ms: None, reason: None,
+                case, why_error: why_error.into(), seconds: Some(0.0), why: why.to_vec(), duration_ms: Some(0),
+                ..row(outcome)
             });
         }
         let output: Value = serde_json::from_str(&report.json()).unwrap();
@@ -82,9 +82,7 @@ fn json_reports_measured_and_unmeasured_seconds() {
         ("zero", Some(0.0), Some(0), None),
     ] {
         report.ran.push(Ran {
-            case: case(id), outcome: "pass".into(), why_error: String::new(), reason: None,
-            seconds, duration_ms, file_duration_ms, result_id: String::new(), output: String::new(),
-            rows: vec![], reads: vec![], compiled: Default::default(), why: vec![],
+            case: case(id), seconds, duration_ms, file_duration_ms, ..row("pass")
         });
     }
     report.pending.push((case("pending"), vec![]));
@@ -130,9 +128,7 @@ fn reports_only_stored_result_ids() {
                 outcome: "pass".into(), result_id: id.into(), message: String::new(), reason: None,
             })],
             ran: vec![Ran {
-                case: case("fresh"), outcome: "pass".into(), result_id: id.into(),
-                why_error: String::new(), reason: None, seconds: Some(0.0), output: String::new(),
-                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
+                case: case("fresh"), result_id: id.into(), seconds: Some(0.0), duration_ms: Some(0), ..row("pass")
             }],
             ..Report::default()
         };
@@ -165,9 +161,8 @@ fn ran_rows_carry_their_reason_word_or_null() {
     ] {
         let report = Report {
             ran: vec![Ran {
-                case: case.clone(), outcome: outcome.into(), result_id: "1".into(),
-                why_error: String::new(), reason: reason.clone(), seconds: Some(0.0), output: String::new(),
-                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
+                case: case.clone(), result_id: "1".into(), reason: reason.clone(), seconds: Some(0.0),
+                duration_ms: Some(0), ..row(outcome)
             }],
             ..Report::default()
         };
@@ -220,9 +215,7 @@ fn json_reports_why_a_run_was_not_kept() {
             report.pending.push((case, vec!["src/lib.rs".into()]));
         } else {
             report.ran.push(Ran {
-                case, outcome: "pass".into(), result_id: result_id.into(), output: String::new(),
-                why_error: String::new(), reason: None, seconds: Some(0.0), rows: vec![], reads: vec![],
-                compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
+                case, result_id: result_id.into(), seconds: Some(0.0), duration_ms: Some(0), ..row("pass")
             });
         }
         let json: Value = serde_json::from_str(&report.json()).unwrap();

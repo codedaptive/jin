@@ -49,6 +49,8 @@ fn carried_tests_are_counted_once_and_the_receipt_reports_its_full_count() {
                     case: case(), outcome: "fail".into(), why_error: String::new(), reason: None, seconds: Some(0.0),
                     result_id: "failed-t2".into(), output: String::new(), rows: vec![], reads: vec![],
                     compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
+                    started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::UNIX_EPOCH,
+                    evidence: Default::default(), tests_left: vec![], staged_run: None,
                 });
             }
             held_carried::held_carried(&mut report, "zone:a", "zut", rid, old.as_ref(), Some(&new));

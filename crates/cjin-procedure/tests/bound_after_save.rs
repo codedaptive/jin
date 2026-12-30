@@ -35,6 +35,8 @@ macro_rules! bound_after_save_cases {
                     outcome: outcome.into(), why_error: String::new(), reason: None, seconds: Some(0.0),
                     result_id: "saved-result".into(), output: String::new(), rows: vec![], reads: vec![],
                     compiled: BTreeSet::new(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
+                    started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::UNIX_EPOCH,
+                    evidence: Default::default(), tests_left: vec![], staged_run: None,
                 });
             }
             cjin_procedure::bound_after_save(

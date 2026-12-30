@@ -12,6 +12,8 @@ macro_rules! unreadable_lines_cases {
                 case: TestCase { id: id.into(), runner: "py".into(), kind: TestKind::Pytest { node: id.into() } },
                 outcome: "pass".into(), reason: None, why_error: String::new(), seconds: Some(0.0), result_id: String::new(),
                 output: String::new(), rows, reads: Vec::new(), compiled: BTreeSet::new(), why: Vec::new(), duration_ms: Some(0), file_duration_ms: None,
+                started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::UNIX_EPOCH,
+                evidence: Default::default(), tests_left: vec![], staged_run: None,
             }).collect();
             let files: BTreeSet<String> = $test_files.into_iter().map(String::from).collect();
             let mut named: BTreeSet<String> = $before.into_iter().map(String::from).collect();

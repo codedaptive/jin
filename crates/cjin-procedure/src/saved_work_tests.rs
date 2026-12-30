@@ -26,6 +26,12 @@ macro_rules! saved_work_rows {
                 why: vec![],
                 duration_ms: Some(0),
                 file_duration_ms: None,
+                started: std::time::UNIX_EPOCH,
+                started_monotonic: std::time::Instant::now(),
+                ended_at: std::time::UNIX_EPOCH,
+                evidence: Default::default(),
+                tests_left: vec![],
+                staged_run: None,
             }).collect::<Vec<_>>();
             assert_eq!(saved_work($listings, &ran), $expected);
         })+

@@ -36,6 +36,9 @@ fn check_add_met_faults(case: u8) {
                 case: test, outcome: "pass".into(), seconds: Some(0.5), why_error: String::new(), reason: None,
                 result_id: result_id.into(), output: String::new(), rows: vec![], reads,
                 compiled: Default::default(), why: vec![], duration_ms: Some(500), file_duration_ms: None,
+                started: std::time::UNIX_EPOCH, started_monotonic: t0,
+                ended_at: std::time::UNIX_EPOCH + Duration::from_millis(500),
+                evidence: Default::default(), tests_left: vec![], staged_run: None,
             });
             if case == 9 {
                 report.not_kept.insert("py:t".into(), cjin_report::NotKept {

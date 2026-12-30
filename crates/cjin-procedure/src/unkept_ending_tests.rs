@@ -171,6 +171,9 @@ fn failing_run() -> cjin_report::Ran {
         case: cjin_cases::TestCase { id: "py:t".into(), runner: "py".into(), kind: cjin_cases::TestKind::Pytest { node: "t".into() } },
         outcome: "fail".into(), seconds: Some(0.5), why_error: String::new(), reason: None, result_id: String::new(), output: String::new(),
         rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(500), file_duration_ms: None,
+        started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+        ended_at: std::time::UNIX_EPOCH + std::time::Duration::from_millis(500),
+        evidence: Default::default(), tests_left: vec![], staged_run: None,
     }
 }
 

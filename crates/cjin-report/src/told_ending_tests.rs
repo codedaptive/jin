@@ -1,5 +1,5 @@
-use crate::{LateFault, Ran, Report};
-use cjin_cases::{TestCase, TestKind, ToolFault};
+use crate::{ran_line_tests::row, LateFault, Ran, Report};
+use cjin_cases::ToolFault;
 use std::time::Instant;
 
 macro_rules! told_ending_rows {
@@ -20,12 +20,7 @@ macro_rules! told_ending_rows {
                     report.stop_line = Some("Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command.".into());
                 }
                 "failed" => {
-                    report.ran.push(Ran {
-                        case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
-                        outcome: "fail".into(), why_error: String::new(), reason: None, seconds: Some(0.0), result_id: String::new(),
-                        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
-                        why: vec![], duration_ms: Some(0), file_duration_ms: None,
-                    });
+                    report.ran.push(Ran { seconds: Some(0.0), duration_ms: Some(0), ..row("fail") });
                     report.stop_line = Some("ran fail py:t".into());
                 }
                 _ => {}
