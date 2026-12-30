@@ -283,3 +283,24 @@ fn refuse_listing_unkept_beside_met_fault() {
     assert_eq!(refused.went_around, [unkept], "{refused:?}");
     assert_eq!(refused.failed, ["py:b"], "{refused:?}");
 }
+
+#[test]
+fn fatal_tool_keeps_listing_moment() {
+    let met = std::time::Instant::now() - std::time::Duration::from_secs(42);
+    let (fault, cause) = cjin_cases::ToolFault::no_temp_folder(
+        std::path::Path::new("/tmp/x"), &std::io::Error::other("Not a directory"),
+    );
+    let error = ListingError::FatalTool(cjin_runner::MetFault { fault, cause, met });
+    let config = RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
+    let db = Memory::default();
+    let mut refused = Refused::default();
+    let (_, listing) = crate::fresh_listing::fresh_listing(&mut refused, "py:a", || Err(Box::new(error))).unwrap();
+    refused.refuse_listing(
+        *listing.err().unwrap(), &config, &config, "a", &Fake::default(), &MissingStore::new(&db), &|_| "1".into(), &|_| false,
+    ).unwrap();
+    assert_eq!(refused.temp_met, Some(met));
+    assert_eq!(refused.faulted, [("py:a".into(), concat!(
+        "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory\n",
+        "tool fault: no-temp-folder; slower path: The same command once the temporary folder is one Jin can write",
+    ).into())]);
+}

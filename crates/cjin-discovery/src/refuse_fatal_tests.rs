@@ -61,7 +61,7 @@ fn refuse_fatal_rows() {
         } else {
             config.clone()
         };
-        if let Err(error) = refused.refuse_fatal(&walk, &config, root, error, &MissingStore::new(&db), &|_| ABSENT.into()) {
+        if let Err(error) = refused.refuse_fatal(&walk, &config, root, error, None, &MissingStore::new(&db), &|_| ABSENT.into()) {
             failures.push(format!("{name}: returned error {error}"));
             continue;
         }

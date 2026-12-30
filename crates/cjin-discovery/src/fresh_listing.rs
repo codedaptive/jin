@@ -20,6 +20,7 @@ pub(crate) fn fresh_listing(
     let listing = list();
     let (error, faults, tracer_reason) = match listing.as_ref().map_err(|error| &**error) {
         Err(ListingError::Fatal(message) | ListingError::Failed { message, .. }) => (Some((listing_text(message), None)), &[][..], None),
+        Err(ListingError::FatalTool(met)) => (Some((listing_text(&met.cause), None)), &[][..], None),
         Err(ListingError::Pending { message, stop, faults, tracer_reason, .. }) => {
             (Some((listing_text(message), *stop)), faults.as_slice(), tracer_reason.as_deref())
         }

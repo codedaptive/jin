@@ -49,7 +49,10 @@ impl Refused {
                 self.unkept.push((source, line, unique_cases(&tests, runner).collect()));
                 return Ok(Vec::new());
             }
-            ListingError::Fatal(error) => self.refuse_fatal(runner, configured, root, error, db, current)?,
+            ListingError::Fatal(error) => self.refuse_fatal(runner, configured, root, error, None, db, current)?,
+            ListingError::FatalTool(m) => {
+                self.refuse_fatal(runner, configured, root, m.fault.error(&m.cause), Some(m.met), db, current)?
+            }
             ListingError::Failed { message, reads } => {
                 if !reads.is_empty() && runner.kind != "swift" && cjin_cases::ToolFault::from_text(&message).is_none() {
                     let key = cjin_rows::registration_key(&reads);
@@ -64,7 +67,7 @@ impl Refused {
                     });
                 }
                 self.seen.push(source);
-                self.refuse_fatal(runner, configured, root, message, db, current)?
+                self.refuse_fatal(runner, configured, root, message, None, db, current)?
             }
             ListingError::Pending { message, tests, tracer_reason: Some(_), .. } => {
                 self.messages.push(format!("{source}: {}", bounded_listing(&message)));
