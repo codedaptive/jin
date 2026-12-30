@@ -15,6 +15,7 @@ fn repeated_source_only_pends_unrun_cases_of_the_lost_attempt() {
     };
     let listings = ["early", "late"].map(|id| StagedListing {
         id: id.into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![],
+        evidence: Default::default(),
     });
     let decision = WatchDecision { lost_listings: ["early".into()].into(), ..Default::default() };
     let mut report = Report { ran: vec![run(start, "two", "r")], ..Default::default() };

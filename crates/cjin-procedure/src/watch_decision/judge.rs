@@ -46,3 +46,7 @@ fn judge_group(watcher: &dyn WatchJudge, group: &[&Ran], reports: &[WatchReport]
     reads.dedup();
     watcher.judge(start, &reads, &evidence, reports)
 }
+
+#[cfg(test)]
+#[path = "judge_tests.rs"]
+mod tests;

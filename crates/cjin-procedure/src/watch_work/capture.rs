@@ -16,8 +16,8 @@ impl WatchWork {
             let nodes = self.dependent_nodes.entry(listing.id.clone()).or_default();
             for entry in &self.receipts {
                 let (id, level) = (&entry.receipt.node, &entry.receipt.level);
-                if scope.overlaps(id, root) || tests.iter().any(|test| test.belongs_to(scope, id, level))
-                    || wants.get(&(id.clone(), level.clone())).is_some_and(|wanted| wanted.contains(source)) {
+                let related = scope.overlaps(id, root) || tests.iter().any(|test| test.belongs_to(scope, id, level));
+                if depends_on(wants, id, level, source, related) {
                     nodes.insert(id.clone());
                 }
             }
@@ -29,3 +29,13 @@ impl WatchWork {
         self.listings.extend(listings);
     }
 }
+
+fn depends_on(
+    wants: &BTreeMap<(String, String), BTreeSet<String>>, id: &str, level: &str, source: &str, related: bool,
+) -> bool {
+    related || wants.get(&(id.to_owned(), level.to_owned())).is_none_or(|wanted| wanted.contains(source))
+}
+
+#[cfg(test)]
+#[path = "capture_tests.rs"]
+mod tests;

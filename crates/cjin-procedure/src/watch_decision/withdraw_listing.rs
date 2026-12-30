@@ -5,3 +5,7 @@ impl WatchDecision {
         self.told || self.lost_listings.contains(id) || self.listings.contains_key(id)
     }
 }
+
+#[cfg(test)]
+#[path = "withdraw_listing_tests.rs"]
+mod tests;

@@ -223,6 +223,40 @@ spoiled_listing_cases! {
     watch_settlement_listing_read_changed: "a/test_one.py",
 }
 
+macro_rules! lost_listing_gone_cases {
+    ($($name:ident: ($judgment:expr, $lost:expr)),+ $(,)?) => {$ (
+        #[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.listing_rows = true;
+            repo.ignored = repo.outcomes.keys().cloned().collect();
+            repo.materialise();
+            let test = stand_ins::id("a/test_one.py");
+            let rows = [Row::new(cjin_rows::WT, "a/missing.py", "old")];
+            repo.store.save_inventory_needing("py:a", "old", &rows, &[test.clone()], &[], None,
+                &[(test.clone(), "a/test_one.py".into())]).unwrap();
+            repo.store.save_run(&cjin_store::SavedRun {
+                test: &test, key: "old", rows: &rows, duration_ms: Some(1), platform: "test", outcome: "pass",
+                output: "", caller: "test", group: None, reason: None,
+            }, &[]).unwrap();
+            let watcher = ScriptedWatcher { judgment: $judgment, reports: vec![], deadlines: Default::default() };
+            let (report, result, _) = prove_scripted(&repo, &watcher, false);
+            assert!(result.is_ok(), "{result:?}: {}", report.text());
+            assert!(repo.listed.lock().unwrap().contains(&"py:a".to_string()), "{}", report.text());
+            assert!(report.ran.is_empty(), "{}", report.text());
+            let gone = format!("{test} tests a/missing.py, which no longer exists.");
+            assert_eq!(report.text().contains(&gone), $lost, "{}", report.text());
+            assert_eq!(report.exit, if $lost { 5 } else { 0 }, "{}", report.text());
+        }
+    )+};
+}
+
+lost_listing_gone_cases! {
+    watch_settlement_lost_listing_looks_for_gone_files: (WatchJudgment::Lost, true),
+    watch_settlement_kept_listing_does_not_report_gone_files: (WatchJudgment::Kept, false),
+}
+
 #[test]
 fn watch_settlement_spoiled_listing_keeps_independent_zone_receipt() {
     let mut repo = Repo::new();
@@ -246,15 +280,17 @@ fn watch_settlement_spoiled_listing_keeps_independent_zone_receipt() {
 }
 
 macro_rules! parent_result_cases {
-    ($($name:ident: $changed:expr),+ $(,)?) => {$ (
+    ($($name:ident: ($changed:expr, $bounded:expr)),+ $(,)?) => {$ (
         #[test]
         fn $name() {
+            if $bounded && !stand_ins::told_row_in_child(stringify!($name), stringify!($name)) { return; }
             let mut repo = Repo::new();
             let child = stand_ins::id("a/test_one.py");
             let parent = stand_ins::id("top/test_all.py");
             repo.cargo_roots.clear();
             repo.reads.insert(child.clone(), vec!["a/src.py".into()]);
             repo.reads.insert(parent.clone(), vec!["Makefile".into()]);
+            if $bounded { repo.bound_at_case_end = Some(parent.clone()); }
             repo.materialise();
             let path = PathBuf::from("a/test_one.py");
             let watcher = ScriptedWatcher {
@@ -264,6 +300,13 @@ macro_rules! parent_result_cases {
             };
             let (report, result) = prove_watched_tree_with(&repo, &watcher);
             assert!(result.is_ok(), "{result:?}: {}", report.text());
+            if $bounded {
+                let cut = cjin_runner::deadline().unwrap();
+                assert!(cut <= Instant::now());
+                let deadlines = watcher.deadlines.lock().unwrap();
+                assert_eq!(deadlines.len(), 1);
+                assert!(deadlines[0] >= cut);
+            }
             for test in [&child, &parent] {
                 assert!(report.ran.iter().any(|run| &run.case.id == test), "{test}: {}", report.text());
             }
@@ -277,8 +320,92 @@ macro_rules! parent_result_cases {
 }
 
 parent_result_cases! {
-    watch_settlement_parent_result_quiet: false,
-    watch_settlement_parent_result_withdrawn_child: true,
+    watch_settlement_parent_result_quiet: (false, false),
+    watch_settlement_parent_result_withdrawn_child: (true, false),
+    watch_settlement_parent_result_bounded_withdrawn_child: (true, true),
+}
+
+struct EvidenceWatcher {
+    folder: PathBuf,
+    path: PathBuf,
+    seen: std::sync::Mutex<Vec<RunEvidence>>,
+}
+
+impl Watcher for EvidenceWatcher {
+    fn mode(&self) -> WatchMode { WatchMode::Files }
+    fn start(&self, _: &[PathBuf]) -> Result<(), CannotWatch> { Ok(()) }
+    fn reports_for_run(&self, _: SystemTime, _: Instant) -> RunWatchReports { RunWatchReports::Table(Vec::new()) }
+    fn drain_until(&self, _: Instant) -> Vec<WatchReport> {
+        vec![WatchReport::Named { received: Instant::now(), path: self.path.clone() }]
+    }
+}
+
+impl WatchJudge for EvidenceWatcher {
+    fn judge(&self, _: (SystemTime, Instant), reads: &[Row], evidence: &RunEvidence, reports: &[WatchReport]) -> WatchJudgment {
+        if !reads.iter().any(|row| row.kind == cjin_rows::LIST && Path::new(&row.name) == self.folder.as_path())
+            || !reports.iter().any(|report| matches!(report, WatchReport::Named { path, .. } if path == &self.path)) {
+            return WatchJudgment::Kept;
+        }
+        self.seen.lock().unwrap().push(evidence.clone());
+        if evidence.created.contains(&self.path) || evidence.removed.contains(&self.path)
+            || evidence.renamed.contains_key(&self.path) || evidence.renamed.values().any(|path| path == &self.path) {
+            WatchJudgment::Kept
+        } else {
+            WatchJudgment::Changed(self.path.clone())
+        }
+    }
+}
+
+macro_rules! evidence_settlement_cases {
+    ($($name:ident: ($listing:expr, $mutation:literal, $kept:expr)),+ $(,)?) => {$ (
+        #[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.roots = vec!["a".into()];
+            repo.listing_rows = true;
+            let test = stand_ins::id("a/test_one.py");
+            let folder = if $listing { "a" } else { "a/run-reads" };
+            let path = PathBuf::from(folder).join("changed.py");
+            match $mutation {
+                "created" => { repo.evidence.created.insert(path.clone()); }
+                "removed" => { repo.evidence.removed.insert(path.clone()); }
+                "renamed" => { repo.evidence.renamed.insert(path.clone(), PathBuf::from(folder).join("before.py")); }
+                _ => {}
+            }
+            if $listing {
+                repo.ignored = repo.outcomes.keys().cloned().collect();
+            } else {
+                repo.lists.insert(test.clone(), vec![folder.into()]);
+            }
+            repo.materialise();
+            let watcher = EvidenceWatcher { folder: folder.into(), path, seen: Default::default() };
+            let (report, result, _) = prove_scripted(&repo, &watcher, false);
+            assert!(result.is_ok(), "{result:?}: {}", report.text());
+            let seen = watcher.seen.lock().unwrap();
+            assert!(!seen.is_empty(), "the watched {} was not judged: {}", folder, report.text());
+            assert!(seen.iter().any(|evidence| evidence == &repo.evidence), "{seen:?}");
+            if $listing {
+                assert!(report.ran.is_empty(), "{}", report.text());
+                assert_eq!(!repo.store.inventories_of("py:a").unwrap().is_empty(), $kept, "{}", report.text());
+            } else {
+                assert!(report.ran.iter().any(|run| run.case.id == test), "{}", report.text());
+                assert_eq!(!repo.store.observations_of(&[test]).unwrap().is_empty(), $kept, "{}", report.text());
+            }
+            assert_eq!(report.exit, if $kept { 0 } else { 5 }, "{}", report.text());
+        }
+    )+};
+}
+
+evidence_settlement_cases! {
+    watch_settlement_run_created_excused: (false, "created", true),
+    watch_settlement_run_removed_excused: (false, "removed", true),
+    watch_settlement_run_renamed_excused: (false, "renamed", true),
+    watch_settlement_run_untraced_withdrawn: (false, "untraced", false),
+    watch_settlement_listing_created_excused: (true, "created", true),
+    watch_settlement_listing_removed_excused: (true, "removed", true),
+    watch_settlement_listing_renamed_excused: (true, "renamed", true),
+    watch_settlement_listing_untraced_withdrawn: (true, "untraced", false),
 }
 
 struct StopAtDrain;
@@ -386,6 +513,35 @@ fn watch_settlement_bound_placement_with_spoiled_listing() {
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
     assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
     assert!(!report.told, "{}", report.text());
+}
+
+#[test]
+fn watch_settlement_told_during_placement_does_not_settle_listing() {
+    let name = "watch_settlement_told_during_placement_does_not_settle_listing";
+    if !stand_ins::told_row_in_child(name, name) { return; }
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into()];
+    repo.listing_rows = true;
+    repo.edit("a/src.py", "2");
+    repo.file_of_error_after_listing = Some((
+        "py:a".into(), stand_ins::id("a/test_one.py"),
+        cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Ended, cjin_runner::told_to_stop("a placement")),
+    ));
+    repo.stop_at_file_of_error = true;
+    repo.materialise();
+    let watcher = ScriptedWatcher { judgment: WatchJudgment::Kept, reports: vec![], deadlines: Default::default() };
+    let (report, _, _) = prove_scripted(&repo, &watcher, false);
+    assert!(repo.listed.lock().unwrap().contains(&"py:a".to_string()), "{}", report.text());
+    assert!(cjin_runner::stop_requested(), "the placement did not receive the stop signal");
+    assert!(report.told, "{}", report.text());
+    let text = report.text();
+    let told: Vec<_> = text.lines().filter(|line| line.strip_prefix("finding: ").unwrap_or(line)
+        .starts_with("Jin was told to stop; it ended ")).collect();
+    assert_eq!(told.len(), 1, "{text}");
+    assert!(told[0].contains("What finished is not kept."), "{text}");
+    assert!(repo.store.inventories_of("py:a").unwrap().is_empty(), "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
 }
 
 #[test]

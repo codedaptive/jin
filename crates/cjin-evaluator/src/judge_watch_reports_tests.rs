@@ -101,6 +101,34 @@ cases! {
     coarse_margin_boundary: |t| Case { start: UNIX_EPOCH + Duration::from_secs(102), reports: vec![written(t, "/repo/src/a", 1)], changed_at: Some(UNIX_EPOCH + Duration::from_secs(100)), expected: changed("/repo/src/a"), ..Case::default() },
     named_ignores_old_ctime: |t| Case { reports: vec![named(t, "/repo/src/a", 1)], changed_at: Some(UNIX_EPOCH + Duration::from_secs(1)), expected: changed("/repo/src/a"), ..Case::default() },
     own_name: |t| Case { reports: vec![named(t, "/repo/src/a", 1)], evidence: RunEvidence { created: [PathBuf::from("/repo/src/a")].into(), ..Default::default() }, ..Case::default() },
+    own_removed_read_name: |t| Case {
+        reports: vec![named(t, "/repo/src/a", 1)],
+        evidence: RunEvidence { removed: ["/repo/src/a".into()].into(), ..Default::default() }, ..Case::default()
+    },
+    own_rename_from_read_name: |t| Case {
+        reports: vec![named(t, "/repo/src/a", 1)],
+        evidence: RunEvidence { renamed: [("/repo/src/a".into(), "/repo/src/b".into())].into(), ..Default::default() }, ..Case::default()
+    },
+    own_rename_to_read_name: |t| Case {
+        reports: vec![named(t, "/repo/src/a", 1)],
+        evidence: RunEvidence { renamed: [("/repo/src/b".into(), "/repo/src/a".into())].into(), ..Default::default() }, ..Case::default()
+    },
+    own_created_list_name: |t| Case {
+        reads: vec![Row::new(LIST, "src", "listed")], reports: vec![named(t, "/repo/src/a", 1)],
+        evidence: RunEvidence { created: ["/repo/src/a".into()].into(), ..Default::default() }, ..Case::default()
+    },
+    own_removed_list_name: |t| Case {
+        reads: vec![Row::new(LIST, "src", "listed")], reports: vec![named(t, "/repo/src/a", 1)],
+        evidence: RunEvidence { removed: ["/repo/src/a".into()].into(), ..Default::default() }, ..Case::default()
+    },
+    own_rename_from_list_name: |t| Case {
+        reads: vec![Row::new(LIST, "src", "listed")], reports: vec![named(t, "/repo/src/a", 1)],
+        evidence: RunEvidence { renamed: [("/repo/src/a".into(), "/repo/src/b".into())].into(), ..Default::default() }, ..Case::default()
+    },
+    own_rename_to_list_name: |t| Case {
+        reads: vec![Row::new(LIST, "src", "listed")], reports: vec![named(t, "/repo/src/a", 1)],
+        evidence: RunEvidence { renamed: [("/repo/src/b".into(), "/repo/src/a".into())].into(), ..Default::default() }, ..Case::default()
+    },
     unresolved_name: |t| Case { reports: vec![named(t, "/repo/src/a", 1)], evidence: RunEvidence { created: [PathBuf::from("/repo/src/a")].into(), unresolved: [PathBuf::from("/repo/src/a")].into(), ..Default::default() }, expected: changed("/repo/src/a"), ..Case::default() },
     other_own_name: |t| Case { reports: vec![named(t, "/repo/src/a", 1)], evidence: RunEvidence { created: [PathBuf::from("/repo/src/b")].into(), ..Default::default() }, expected: changed("/repo/src/a"), ..Case::default() },
     loss_after_run_start: |t| Case { reports: vec![lost(t, 1, 1000)], expected: WatchJudgment::Lost, ..Case::default() },

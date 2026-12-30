@@ -30,6 +30,7 @@ impl MissingStore<'_> {
         let id = self.guarded_write(None, || self.timed(|| settlement.save_listing_unsettled(listing).map(Some)))?;
         self.staged.lock().unwrap_or_else(PoisonError::into_inner).extend(id.map(|id| StagedListing {
             id, source: source.to_owned(), started: attempt.started, reads: attempt.reads.clone(),
+            evidence: attempt.evidence.clone(),
         }));
         Ok(())
     }

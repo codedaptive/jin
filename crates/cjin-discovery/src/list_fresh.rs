@@ -28,7 +28,8 @@ pub(crate) fn list_fresh(
     let Some((started, listed)) = fresh_listing(refused, source, list) else { return Ok(None) };
     let ended = (Instant::now(), SystemTime::now());
     db.note_listing_end(ended.0);
-    db.open_listing_draft(source, started, ended, folders, made.reads(&listed), || tool.take_listing_build_records(root));
+    let evidence = std::mem::take(&mut made.evidence);
+    db.open_listing_draft(source, started, ended, folders, (made.reads(&listed), evidence), || tool.take_listing_build_records(root));
     let mut found = match listed {
         Ok(found) => found,
         Err(error) => {

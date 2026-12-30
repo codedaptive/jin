@@ -9,7 +9,8 @@ fn has_listing_draft_names_only_an_opened_source_until_it_is_taken() {
     let store = MissingStore::new(&memory).with_settlement(&memory);
     assert!(!store.has_listing_draft("py:a"));
     let started = (SystemTime::now(), Instant::now());
-    store.open_listing_draft("py:a", started, (Instant::now(), SystemTime::now()), vec![], &[], BuildRecords::default);
+    let ended = (Instant::now(), SystemTime::now());
+    store.open_listing_draft("py:a", started, ended, vec![], (&[], Default::default()), BuildRecords::default);
     assert!(store.has_listing_draft("py:a"));
     assert!(!store.has_listing_draft("py:b"));
     assert!(store.take_listing_draft("py:a").is_some());
@@ -21,6 +22,7 @@ fn has_listing_draft_is_false_without_settlement_and_takes_no_builds() {
     let memory = Memory::default();
     let store = MissingStore::new(&memory);
     let started = (SystemTime::now(), Instant::now());
-    store.open_listing_draft("py:a", started, (Instant::now(), SystemTime::now()), vec![], &[], || unreachable!());
+    let ended = (Instant::now(), SystemTime::now());
+    store.open_listing_draft("py:a", started, ended, vec![], (&[], Default::default()), || unreachable!());
     assert!(!store.has_listing_draft("py:a"));
 }

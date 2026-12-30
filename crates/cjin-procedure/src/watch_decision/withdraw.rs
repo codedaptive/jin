@@ -5,3 +5,7 @@ impl WatchDecision {
         self.told || self.lost_runs.contains(id) || self.changed.contains_key(id)
     }
 }
+
+#[cfg(test)]
+#[path = "withdraw_tests.rs"]
+mod tests;

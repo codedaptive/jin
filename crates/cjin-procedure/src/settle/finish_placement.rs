@@ -13,3 +13,7 @@ impl WatchWork {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "finish_placement_tests.rs"]
+mod tests;

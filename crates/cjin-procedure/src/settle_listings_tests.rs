@@ -39,6 +39,7 @@ fn pending_names_come_from_the_withdrawn_listing_only_and_are_not_duplicated() {
     };
     let listings = [("l1", "py:a"), ("l2", "py:b")].map(|(id, source)| StagedListing {
         id: id.into(), source: source.into(), started: (UNIX_EPOCH, Instant::now()), reads: vec![],
+        evidence: Default::default(),
     });
     let decision = WatchDecision { listings: [("l1".into(), "input".into())].into(), ..Default::default() };
     let mut report = Report { pending: vec![(case("a1"), vec!["earlier".into()])], ..Default::default() };

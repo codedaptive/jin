@@ -113,6 +113,7 @@ pub struct Repo {
     pub bound_at_fresh_until: bool,
     pub bound_after_fresh_until: bool,
     pub bound_at_run_end: bool,
+    pub bound_at_case_end: Option<String>,
     pub bound_on_left_out: Option<std::time::Instant>,
     pub ready_calls: AtomicUsize,
     pub later_calls: AtomicUsize,
@@ -163,6 +164,7 @@ pub struct Repo {
     pub file_of_faults: Arc<Mutex<VecDeque<RunFault>>>,
     pub file_of_error: Option<RunFault>,
     pub file_of_error_after_listing: Option<(String, String, RunFault)>,
+    pub stop_at_file_of_error: bool,
     pub file_of_error_clock: Option<(Arc<AtomicU64>, u64)>,
     pub outside: BTreeMap<String, String>,
     pub undeclared_outside: BTreeSet<String>,
@@ -201,6 +203,7 @@ pub struct Repo {
     pub answers: BTreeMap<(String, String), Option<bool>>,
     pub listed: Mutex<Vec<String>>,
     pub listing_rows: bool,
+    pub evidence: RunEvidence,
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
     pub set_aside: Option<cjin_store::SetAside>,
@@ -257,6 +260,7 @@ impl Repo {
             bound_at_fresh_until: false,
             bound_after_fresh_until: false,
             bound_at_run_end: false,
+            bound_at_case_end: None,
             bound_on_left_out: None,
             ready_calls: AtomicUsize::new(0),
             later_calls: AtomicUsize::new(0),
@@ -266,13 +270,13 @@ impl Repo {
             fresh_reach_limit: None, fresh_reaches: AtomicUsize::new(0), fresh_again: false, fresh_checks: Mutex::default(), fresh_until: Mutex::default(), fresh_error: None,
             run_ms: BTreeMap::new(), reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
             reads: BTreeMap::new(), untracked_reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), seen_failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), stop_on_listing: false, other_ends_at_listing: Vec::new(), bounded_listings: Vec::new(),
-            file_of_faults: Default::default(), file_of_error: None, file_of_error_after_listing: None, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            file_of_faults: Default::default(), file_of_error: None, file_of_error_after_listing: None, stop_at_file_of_error: false, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             undeclared_outside: BTreeSet::new(), bound_at: None,
             default_zones: ["a", "b"].map(String::from).to_vec(),
             shared_zones: Vec::new(),
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
             budget: None, time_left: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
-            lists: BTreeMap::new(), built_lists: BTreeMap::new(),
+            lists: BTreeMap::new(), built_lists: BTreeMap::new(), evidence: RunEvidence::default(),
             damaged: Vec::new(),
             uncollected: Vec::new(),
             uncollected_builds: BTreeMap::new(),
@@ -558,15 +562,17 @@ impl Repo {
         let permit = Allowance::new(budget.unwrap_or(&starts), &guard);
         let runners = Fakes {
             permit: &permit,
+            evidence: &self.evidence,
             builds_from_calls: &self.builds_from_calls, build_rows: &self.build_rows, rows: &rows,
             placement_error: self.placement_error.clone(),
             stop_at_placement_told: self.stop_at_placement_told,
             bound_at_placement: self.bound_at_placement,
             bound_at_run_end: self.bound_at_run_end,
+            bound_at_case_end: self.bound_at_case_end.as_deref(),
             ignored: &self.ignored, bounded: &self.bounded,
             uncollected: self.uncollected.clone(),
             uncollected_builds: self.uncollected_builds.clone(),
-            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), seen_failing: self.seen_failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), bounded_listings: self.bounded_listings.clone(), file_of_faults: self.file_of_faults.clone(), file_of_error: self.file_of_error.clone(), file_of_error_after_listing: self.file_of_error_after_listing.clone(), file_of_error_clock: self.file_of_error_clock.clone(), listed: &self.listed,
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), seen_failing: self.seen_failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), bounded_listings: self.bounded_listings.clone(), file_of_faults: self.file_of_faults.clone(), file_of_error: self.file_of_error.clone(), file_of_error_after_listing: self.file_of_error_after_listing.clone(), stop_at_file_of_error: self.stop_at_file_of_error, file_of_error_clock: self.file_of_error_clock.clone(), listed: &self.listed,
             stop_on_listing: self.stop_on_listing, other_ends_at_listing: &self.other_ends_at_listing,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files, listing_states: &self.states,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), holder_calls: &self.holder_calls, sparse: self.sparse.iter().cloned().collect(),
@@ -638,7 +644,7 @@ impl Repo {
                 duration_ms: Some(self.run_ms.get(test).copied().unwrap_or(5)), file_duration_ms: None, rows, group, reason: None, fault: None,
                 untracked: self.untracked_reads.get(test).cloned().unwrap_or_default(),
                 started: SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(),
-                evidence: Default::default(), build_records: Default::default() };
+                evidence: self.evidence.clone(), build_records: Default::default() };
             (test.clone(), Ok(run))
         }).collect();
         for test in &self.silent {
@@ -1031,6 +1037,7 @@ impl Budget for Starts {
 
 struct Fakes<'a> {
     permit: &'a dyn Permit,
+    evidence: &'a RunEvidence,
     builds_from_calls: &'a AtomicUsize,
     build_rows: &'a [Row],
     rows: &'a States<'a>,
@@ -1038,6 +1045,7 @@ struct Fakes<'a> {
     stop_at_placement_told: bool,
     bound_at_placement: bool,
     bound_at_run_end: bool,
+    bound_at_case_end: Option<&'a str>,
     ignored: &'a [String],
     bounded: &'a [String],
     parallel: bool,
@@ -1061,6 +1069,7 @@ struct Fakes<'a> {
     file_of_faults: Arc<Mutex<VecDeque<RunFault>>>,
     file_of_error: Option<RunFault>,
     file_of_error_after_listing: Option<(String, String, RunFault)>,
+    stop_at_file_of_error: bool,
     file_of_error_clock: Option<(Arc<AtomicU64>, u64)>,
     listed: &'a Mutex<Vec<String>>,
     kill: Option<String>,
@@ -1223,7 +1232,7 @@ impl Runner for Fakes<'_> {
         let (ignored, tests) = tests.into_iter().partition(|id| self.ignored.contains(id));
         let uncollected = self.uncollected.iter().filter(|(source, _, _)| source == &key)
             .map(|(_, path, unreadable)| Uncollected { path: path.clone(), output: "ImportError".into(), unreadable: *unreadable }).collect();
-        Ok(Discovery { ignored, rows, tests, uncollected, roles, evidence: Default::default() })
+        Ok(Discovery { ignored, rows, tests, uncollected, roles, evidence: self.evidence.clone() })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
@@ -1259,7 +1268,7 @@ impl Runner for Fakes<'_> {
         if matches!(&results, Err(RunError { ending: Ending::Bounded { stop: StopKind::Ended, .. }, .. })) {
             cjin_runner::note_run_end();
         }
-        if self.bound_at_run_end {
+        if self.bound_at_run_end || cases.iter().any(|case| self.bound_at_case_end == Some(case.id.as_str())) {
             cjin_runner::bound_invocation(std::time::Instant::now());
         }
         results
@@ -1284,6 +1293,9 @@ impl Runner for Fakes<'_> {
         }) {
             if let Some((clock, value)) = &self.file_of_error_clock {
                 clock.store(*value, Ordering::SeqCst);
+            }
+            if self.stop_at_file_of_error {
+                cjin_runner::request_stop();
             }
             if matches!(error, RunFault::Stopped(StopKind::Ended, _)) {
                 cjin_runner::note_run_end();

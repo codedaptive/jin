@@ -7,6 +7,25 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 struct ListingLoss;
 
+struct EvidenceJudge {
+    expected: RunEvidence,
+    changed: bool,
+}
+
+impl Watcher for EvidenceJudge {
+    fn mode(&self) -> WatchMode { WatchMode::Directories }
+    fn start(&self, _: &[PathBuf]) -> Result<(), CannotWatch> { unreachable!() }
+    fn reports_for_run(&self, _: SystemTime, _: Instant) -> RunWatchReports { unreachable!() }
+    fn drain_until(&self, _: Instant) -> Vec<WatchReport> { unreachable!() }
+}
+
+impl WatchJudge for EvidenceJudge {
+    fn judge(&self, _: (SystemTime, Instant), _: &[Row], evidence: &RunEvidence, _: &[WatchReport]) -> WatchJudgment {
+        assert_eq!(evidence, &self.expected);
+        if self.changed { WatchJudgment::Changed("a/changed".into()) } else { WatchJudgment::Kept }
+    }
+}
+
 impl Watcher for ListingLoss {
     fn mode(&self) -> WatchMode { WatchMode::Directories }
     fn start(&self, _: &[PathBuf]) -> Result<(), CannotWatch> { unreachable!() }
@@ -29,6 +48,7 @@ fn listing_judgments_are_independent_of_source_and_run_id() {
     let start = Instant::now();
     let listings = [("a", "shared/build"), ("b", "src/other"), ("c", "src/changed")].map(|(id, file)| StagedListing {
         id: id.into(), source: "py:src".into(), started: (UNIX_EPOCH, start), reads: vec![Row::new(WT, file, "before")],
+        evidence: RunEvidence::default(),
     });
     let mut decision = WatchDecision { lost_runs: ["b".into()].into(), ..Default::default() };
     decision.judge_listings(&ListingLoss, &listings, &[]);
@@ -39,3 +59,29 @@ fn listing_judgments_are_independent_of_source_and_run_id() {
     assert_eq!(decision.listings["c"], "src/changed");
     assert!(decision.withdraw_listing("c"));
 }
+
+fn listing_evidence_row(evidence: RunEvidence, changed: bool) {
+    let listing = StagedListing {
+        id: "listing".into(), source: "py:a".into(), started: (UNIX_EPOCH, Instant::now()),
+        reads: vec![], evidence: evidence.clone(),
+    };
+    let mut decision = WatchDecision::default();
+    decision.judge_listings(&EvidenceJudge { expected: evidence, changed }, &[listing], &[]);
+    assert_eq!(decision.withdraw_listing("listing"), changed);
+    if changed {
+        assert_eq!(decision.listings["listing"], "a/changed");
+    }
+}
+
+macro_rules! evidence_row {
+    ($name:ident, $evidence:expr, $changed:expr) => {
+        #[test]
+        fn $name() { listing_evidence_row($evidence, $changed); }
+    };
+}
+
+evidence_row!(forwards_created_evidence_and_kept_verdict, RunEvidence { created: ["a/new".into()].into(), ..Default::default() }, false);
+evidence_row!(forwards_removed_evidence_and_kept_verdict, RunEvidence { removed: ["a/gone".into()].into(), ..Default::default() }, false);
+evidence_row!(forwards_renamed_evidence_and_kept_verdict, RunEvidence { renamed: [("a/to".into(), "a/from".into())].into(), ..Default::default() }, false);
+evidence_row!(forwards_unresolved_evidence_and_changed_verdict, RunEvidence { unresolved: ["a/unknown".into()].into(), ..Default::default() }, true);
+evidence_row!(forwards_empty_evidence_and_changed_verdict, RunEvidence::default(), true);

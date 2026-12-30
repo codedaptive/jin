@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-pub(super) fn run(start: Instant, test: &str, stage: &str) -> Ran {
+pub(crate) fn run(start: Instant, test: &str, stage: &str) -> Ran {
     Ran {
         case: TestCase { id: test.into(), runner: "py".into(), kind: TestKind::Pytest { node: test.into() } },
         outcome: "pass".into(), why_error: String::new(), reason: None, seconds: None,
@@ -96,7 +96,7 @@ fn lost_reports_add_a_finding_without_replacing_the_first_unkept_line() {
     assert!(report.findings[0].contains("py:affected"));
 }
 
-struct LossJudge;
+pub(crate) struct LossJudge;
 
 impl Watcher for LossJudge {
     fn mode(&self) -> WatchMode { WatchMode::Files }
@@ -127,19 +127,6 @@ impl Watcher for TimedLoss {
 impl WatchJudge for TimedLoss {
     fn judge(&self, start: (SystemTime, Instant), reads: &[Row], evidence: &RunEvidence, reports: &[WatchReport]) -> WatchJudgment {
         LossJudge.judge(start, reads, evidence, reports)
-    }
-}
-
-#[test]
-fn only_loss_judged_against_a_staged_run_withdraws_it() {
-    let since = Instant::now();
-    let mut unstaged = run(since, "a", "r0");
-    unstaged.staged_run = None;
-    let runs = [unstaged, run(since + Duration::from_millis(2), "b", "r1")];
-    for (ms, withdraw) in [(1, false), (2, false), (3, true)] {
-        let reports = [WatchReport::Lost { since, received: since + Duration::from_millis(ms), folder: None }];
-        let decision = WatchDecision::judge(&LossJudge, &runs, &reports);
-        assert_eq!(decision.withdraw("r1"), withdraw, "loss at {ms} ms");
     }
 }
 
@@ -194,6 +181,7 @@ fn lost_reports_withdraw_only_covered_stages_and_settle_the_rest(
         }).unwrap();
         let listings = [StagedListing {
             id: listing_id, source: "py:listing".into(), started: (UNIX_EPOCH, at(listing_start)), reads: vec![],
+            evidence: Default::default(),
         }];
         let missing = MissingStore::new(&store).with_settlement(&store);
         let watcher = TimedLoss(WatchReport::Lost { since: origin, received: at(10), folder: None });
@@ -281,6 +269,7 @@ fn refused_watch_withdraws_the_whole_call_without_releasing_receipts() {
         });
         let staged: Vec<_> = staged.iter().map(|&(id, source)| StagedListing {
             id: id.into(), source: source.into(), started: (UNIX_EPOCH, start), reads: vec![],
+            evidence: Default::default(),
         }).collect();
         let Err(RunFault::Failed(error)) = work.settle_window((&Refusal, Duration::ZERO), &missing, &mut report, end, &staged)
             else { panic!("{name}: expected cannot-watch") };
@@ -321,8 +310,14 @@ fn failed_withdrawal_stops_settlement_writes_and_latches_store() {
         kept: vec![], previous: None, runs: 0..report.ran.len(), left_out: 0, left_files: 0,
     });
     let listings = [
-        StagedListing { id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![] },
-        StagedListing { id: "l2".into(), source: "py:b".into(), started: (UNIX_EPOCH, start), reads: vec![] },
+        StagedListing {
+            id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![],
+            evidence: Default::default(),
+        },
+        StagedListing {
+            id: "l2".into(), source: "py:b".into(), started: (UNIX_EPOCH, start), reads: vec![],
+            evidence: Default::default(),
+        },
     ];
     let (_, _, saved) = work.settle_window(
         (&LossJudge, Duration::ZERO), &missing, &mut report, Some(start), &listings,
@@ -335,25 +330,6 @@ fn failed_withdrawal_stops_settlement_writes_and_latches_store() {
     assert!(report.receipts.is_empty());
     assert_ne!(report.receipt_written, Some(true));
     assert_eq!(*withdrawals.0.lock().unwrap(), ["run:r1"]);
-}
-
-#[test]
-fn deferred_placement_is_consumed_once_and_counts_only_saved_work_unless_told() {
-    for (told, saved, no_progress) in [(false, 0, true), (false, 1, false), (true, 0, false)] {
-        let mut work = WatchWork {
-            placement: Some(RunFault::Stopped(cjin_runner::StopKind::Bound, "ting:cut".into())),
-            told, ..Default::default()
-        };
-        let proved = crate::Proved { listings_saved: saved, ..Default::default() };
-        let mut report = Report { refusal: Some("py:a".into()), ..Default::default() };
-        work.finish_placement(&proved, &mut report).unwrap();
-        assert!(work.placement.is_none());
-        assert_eq!(report.faults.iter().any(|fault| fault.reason == "no-progress"), no_progress);
-        assert_eq!(report.shown_findings().any(|line| line.contains("cut")), !told);
-        let mut retry = Report { refusal: Some("py:b".into()), ..Default::default() };
-        work.finish_placement(&crate::Proved::default(), &mut retry).unwrap();
-        assert!(retry.faults.is_empty() && retry.shown_findings().next().is_none());
-    }
 }
 
 #[test]
@@ -370,7 +346,10 @@ fn deadline_overflow_withdraws_every_stage_without_settling() {
     let withdrawals = Withdrawals::default();
     let missing = MissingStore::new(&store).with_settlement(&withdrawals);
     let mut report = Report { ran: vec![run(start, "a", "r1"), run(start, "b", "r1")], ..Default::default() };
-    let listings = [StagedListing { id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![] }];
+    let listings = [StagedListing {
+        id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![],
+        evidence: Default::default(),
+    }];
     WatchWork::default().settle_window(
         (&LossJudge, Duration::MAX), &missing, &mut report, Some(start), &listings,
     ).unwrap();
@@ -385,4 +364,111 @@ fn deadline_overflow_withdraws_every_stage_without_settling() {
     assert_eq!(*withdrawals.0.lock().unwrap(), ["run:r1", "listing:l1"]);
     assert!(report.ran.iter().all(|r| r.staged_run.is_none() && r.result_id.is_empty()));
     assert_eq!(report.remaining, 2);
+}
+
+struct SettlementRows;
+
+impl cjin_rows::RowSource for SettlementRows {
+    fn top(&self) -> &std::path::Path { std::path::Path::new("/repo") }
+    fn private(&self, _: &std::path::Path) -> bool { false }
+    fn declared_outside(&self, _: &std::path::Path) -> bool { false }
+    fn forget(&self) {}
+    fn now(&self, _: &str, _: &str) -> Row { unreachable!() }
+    fn current(&self, _: &Row) -> String { unreachable!() }
+    fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
+    fn rows_from_reads(
+        &self, _: &std::collections::BTreeSet<PathBuf>, _: &std::collections::BTreeMap<PathBuf, &'static str>,
+        _: &std::collections::BTreeSet<PathBuf>, _: &std::collections::BTreeSet<String>,
+        _: &std::collections::BTreeSet<PathBuf>,
+    ) -> cjin_rows::ReadRows { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&RunEvidence>) -> Option<String> { unreachable!() }
+}
+
+struct SettlementRunners;
+
+impl crate::Runners for SettlementRunners {
+    fn runner(&self, _: &str) -> &dyn cjin_runner::Runner { unreachable!() }
+}
+
+#[test]
+fn settle_consumes_bound_placement_on_retryable_read_before_recovery() {
+    check_settle_bound_placement(true);
+}
+
+#[test]
+fn settle_keeps_a_pending_build_failure_at_bound() {
+    check_settle_bound_placement(false);
+}
+
+fn check_settle_bound_placement(retryable: bool) {
+    use cjin_store::{Deadline, Receipts};
+    use std::sync::atomic::AtomicBool;
+
+    {
+        let store = if retryable {
+            store_memory::Memory::default().with_deadline(Deadline::new(Duration::ZERO))
+        } else {
+            store_memory::Memory::default()
+        };
+        if !retryable {
+            store.save_failed_inventory("py:a", "key", &[], "a does not compile").unwrap();
+        }
+        let missing = MissingStore::new(&store).with_settlement(&store);
+        let repo = repo_fake::Fake(Default::default(), Default::default(), Default::default());
+        let ting = ting_fake::Fake::default();
+        let config = cjin_cases::JinConfig::default();
+        let checks = AtomicBool::new(true);
+        let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        let world = crate::World {
+            top: std::path::Path::new("/repo"), config: &config, store: &store, ting: &ting, repo: &repo,
+            runners: &SettlementRunners, rows: &SettlementRows, platform: "test", permit: &permit,
+            checks_passed: &checks, say: &|_| {},
+        };
+        let mut work = WatchWork {
+            placement: Some(RunFault::Stopped(cjin_runner::StopKind::Bound, "ting:cut".into())),
+            placement_build: (!retryable).then(|| "1:a does not compile".into()),
+            ..Default::default()
+        };
+        if retryable {
+            work.receipts.push(QueuedReceipt {
+                receipt: Receipt {
+                    node: "zone:a".into(), level: "zut".into(), code: "tree".into(), files: Default::default(),
+                    outside: Default::default(), tests: vec![], children: vec![], complete: true,
+                },
+                kept: vec![], previous: None, runs: 0..0, left_out: 0, left_files: 0,
+            });
+        }
+        let mut proved = crate::Proved::default();
+        let mut report = Report { refusal: Some("py:a".into()), ..Default::default() };
+        if !retryable {
+            report.real_stop(cjin_report::StopKind::Failed, "a does not compile".into());
+            report.exit = 1;
+        }
+        if retryable {
+            missing.findings().unwrap();
+            assert!(missing.unusable() && missing.read_budget_passed());
+        }
+        work.settle(Some((&LossJudge, Duration::ZERO)), &world, &missing, &mut proved, &mut report, false).unwrap();
+        assert!(work.placement.is_none());
+        assert!(work.placement_build.is_none());
+        assert!(report.shown_findings().any(|line| line.contains("cut")));
+        if retryable {
+            assert!(!work.closed);
+            assert!(work.receipts.is_empty());
+            assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"));
+            assert!(missing.read_window(Deadline::DEFAULT));
+            assert!(store.latest_receipt("zone:a", "zut").unwrap().is_none());
+            let mut recovered = Report { refusal: Some("py:b".into()), ..Default::default() };
+            work.settle(Some((&LossJudge, Duration::ZERO)), &world, &missing, &mut proved, &mut recovered, false).unwrap();
+            assert!(work.closed);
+            assert!(recovered.faults.is_empty());
+            assert!(!recovered.shown_findings().any(|line| line.contains("cut")));
+            assert!(store.latest_receipt("zone:a", "zut").unwrap().is_none());
+        } else {
+            assert_eq!(proved.listings_saved, 0);
+            assert_eq!(store.inventories_of("py:a").unwrap()[0].failure.as_deref(), Some("a does not compile"));
+            assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"));
+            assert_eq!(report.exit, 1);
+        }
+    }
 }

@@ -116,6 +116,8 @@ fn publish(
 #[path = "settle_tests.rs"]
 mod settle_tests;
 #[cfg(test)]
+pub(super) use settle_tests::{run, LossJudge};
+#[cfg(test)]
 mod settle_window_tests;
 #[cfg(test)]
 mod pend_listings_tests;

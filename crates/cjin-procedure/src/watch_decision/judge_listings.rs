@@ -5,7 +5,7 @@ use cjin_rows::{WatchJudge, WatchJudgment, WatchReport};
 impl WatchDecision {
     pub fn judge_listings(&mut self, watcher: &dyn WatchJudge, listings: &[StagedListing], reports: &[WatchReport]) {
         for listing in listings {
-            match watcher.judge(listing.started, &listing.reads, &Default::default(), reports) {
+            match watcher.judge(listing.started, &listing.reads, &listing.evidence, reports) {
                 WatchJudgment::Kept => {}
                 WatchJudgment::Lost => {
                     self.lost_listings.insert(listing.id.clone());
