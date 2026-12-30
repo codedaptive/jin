@@ -19,8 +19,11 @@ struct LiveGitView {
 impl GitView for LiveGitView {
     fn names(&self, folder: &Path) -> Result<BTreeSet<String>, String> {
         let data = self.data.read().unwrap();
-        if !data.folders.contains(folder) || data.unreadable.contains(folder) {
+        if data.unreadable.contains(folder) {
             return Err(format!("cannot read {}", folder.display()));
+        }
+        if !data.folders.contains(folder) {
+            return Ok(BTreeSet::new());
         }
         Ok(data.folders.iter().chain(&data.files).filter_map(|path| {
             path.strip_prefix(folder).ok()?.components().next()
@@ -66,6 +69,7 @@ fn git_view_contract(view: &dyn GitView, root: &Path, change: impl Fn(Change)) {
     assert_eq!(view.names(&root.join("nested/deep")).unwrap(), names(&["leaf.txt"]));
     assert_eq!(view.names(&root.join("other")).unwrap(), names(&["neighbor.txt"]));
     assert_eq!(view.names(&root.join("empty")).unwrap(), names(&[]));
+    assert_eq!(view.names(&root.join("absent")), Ok(names(&[])));
     assert!(view.names(&root.join("blocked")).is_err());
 
     change(Change::Add(root.join("nested/created.txt")));
