@@ -34,7 +34,7 @@ impl Runner for Swift<'_> {
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
         let pending = listing_pending::listing_pending;
         if targets.is_empty() {
-            return self.ctx.kept_listing(started, root, Discovery { rows, ..Default::default() }, None);
+            return self.ctx.kept_listing(started, since, root, Discovery { rows, ..Default::default() }, None);
         }
         if self.planning {
             return Err(judge(&rows,pending(format!(
@@ -87,7 +87,7 @@ impl Runner for Swift<'_> {
         rows.sort();
         rows.dedup();
         let roles = cjin_runner::test_file_roles(runner, &tests, &new_holders);
-        let discovery = self.ctx.kept_listing(started, root, Discovery { rows, tests, roles, ..Default::default() }, None)?;
+        let discovery = self.ctx.kept_listing(started, since, root, Discovery { rows, tests, roles, ..Default::default() }, None)?;
         if untracked.is_empty() {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
             holders::save(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root), &folders, &new_holders);

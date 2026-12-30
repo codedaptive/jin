@@ -4,4 +4,5 @@ mod message;
 pub enum Unkept {
     Changed(String),
     LateReports,
+    Lost,
 }

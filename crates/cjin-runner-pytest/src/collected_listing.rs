@@ -137,7 +137,7 @@ impl Pytest<'_> {
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
         let roles = cjin_runner::test_file_roles(runner, &tests, &Default::default());
-        let keep = |uncollected| ctx.kept_listing(started, root, Discovery {
+        let keep = |uncollected| ctx.kept_listing(started, since, root, Discovery {
             rows, tests, ignored: vec![], uncollected, roles,
         }, Some(&evidence));
         match reports {

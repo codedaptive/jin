@@ -1,4 +1,4 @@
-use crate::Execution;
+use crate::{legacy_watcher::LegacyWatcher, Execution};
 use cjin_rows::{ReadRows, Row, RowSource, LIST, WT};
 use cjin_runner::{ListingError, MetFault, StopKind, Unkept};
 use cjin_cases::ToolFault;
@@ -54,8 +54,9 @@ fn changed_first_judges_supplied_and_listing_rows() {
             written: event.into_iter().map(str::to_owned).collect(),
             lost: lost.expect("ended listing queried the end look"), ..Default::default()
         };
+        let watcher = LegacyWatcher(&events);
         let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
-            state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events),
+            state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&watcher),
             permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let rows = [Row::new(WT, "src/a.rs", "hash")];
         let tests = vec!["r:sample::test".to_string()];
@@ -108,8 +109,9 @@ mod integration {
                 named: if label == "listing" { [event.to_owned()].into() } else { Default::default() },
                 lost: false, late: false, mark_error: None,
             };
+            let watcher = LegacyWatcher(&events);
             let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
-                state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events),
+                state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&watcher),
             permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
             let rows = [Row::new(WT, "src/a.rs", "hash")];
             let tests = vec!["r:sample::test".to_string()];

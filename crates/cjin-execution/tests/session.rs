@@ -2,7 +2,7 @@
 use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution};
-use cjin_rows::{Row, RowSource, WatchedChanges, GROUP, LIST, OUT, WT};
+use cjin_rows::{CannotWatch, Row, RowSource, RunWatchReports, WatchClock, WatchMode, WatchReport, WatchedChanges, Watcher, GROUP, LIST, OUT, WT};
 use cjin_runner::{Ending, RunError, TestRun, Unkept};
 use cjin_tracer::Traced;
 use std::path::Path;
@@ -15,22 +15,105 @@ fn report() -> Traced {
     Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }
 }
 
-#[test]
-fn settle_wait_is_not_charged_to_run_or_file_time() {
+struct TestClock(std::sync::Mutex<std::time::Instant>);
+
+impl WatchClock for TestClock {
+    fn now(&self) -> std::time::Instant { *self.0.lock().unwrap() }
+}
+
+struct TestWatcher {
+    mode: WatchMode,
+    reports: RunWatchReports,
+    calls: std::sync::Mutex<Vec<&'static str>>,
+    clock: TestClock,
+    wait_first_report: bool,
+}
+
+impl TestWatcher {
+    fn new(mode: WatchMode, reports: RunWatchReports) -> Self {
+        Self { mode, reports, calls: Default::default(), clock: TestClock(std::sync::Mutex::new(std::time::Instant::now())), wait_first_report: false }
+    }
+}
+
+impl Watcher for TestWatcher {
+    fn mode(&self) -> WatchMode { self.mode }
+
+    fn start(&self, _: &[std::path::PathBuf]) -> Result<(), CannotWatch> {
+        self.calls.lock().unwrap().push("start");
+        Ok(())
+    }
+
+    fn reports_for_run(&self, _: std::time::SystemTime, _: std::time::Instant) -> RunWatchReports {
+        let first = {
+            let mut calls = self.calls.lock().unwrap();
+            calls.push("reports_for_run");
+            calls.len() == 1
+        };
+        if self.wait_first_report && first {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        self.reports.clone()
+    }
+
+    fn drain_until(&self, deadline: std::time::Instant) -> Vec<WatchReport> {
+        self.calls.lock().unwrap().push("drain_until");
+        let now = self.clock.now();
+        *self.clock.0.lock().unwrap() = deadline.max(now + std::time::Duration::from_millis(1));
+        match &self.reports {
+            RunWatchReports::Table(reports) => reports.clone(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+fn judge_watch_mode(mode: Option<WatchMode>) {
     let tmp = tempfile::tempdir().unwrap();
-    let called = std::sync::atomic::AtomicBool::new(false);
+    let instant = std::time::Instant::now();
+    let reports = match mode {
+        Some(WatchMode::Legacy) => RunWatchReports::Legacy(WatchedChanges::default()),
+        Some(WatchMode::Files | WatchMode::Directories) => RunWatchReports::Table(vec![WatchReport::Lost { since: instant, received: instant }]),
+        _ => RunWatchReports::Off,
+    };
+    let mut watcher = TestWatcher::new(mode.unwrap_or(WatchMode::Off), reports);
+    watcher.wait_first_report = mode == Some(WatchMode::Legacy);
+    let events = mode.map(|_| &watcher as &dyn Watcher);
     let mut trace = report();
     trace.wall = std::time::Duration::from_millis(37);
-    let (run, _) = run_with_events(tmp.path(), trace, &[], &|_| {
-        called.store(true, std::sync::atomic::Ordering::Relaxed);
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        WatchedChanges::default()
-    }, |_, _| {}).unwrap();
-    assert!(called.load(std::sync::atomic::Ordering::Relaxed));
+    let before = watcher.clock.now();
+    let (run, _) = run_with_events(tmp.path(), trace, &[], events, |_, _| {}).unwrap();
+    assert_eq!(watcher.clock.now(), before);
     assert_eq!(run.outcome, "pass");
     assert_eq!(run.duration_ms, Some(37));
     assert_eq!(run.file_duration_ms, None);
+
+    std::fs::create_dir(tmp.path().join("src")).unwrap();
+    let before = watcher.clock.now();
+    let result = run_with_events(tmp.path(), report(), &[], events, |eval, command| {
+        command.rows.push(eval.now(LIST, "src"));
+        std::fs::write(tmp.path().join("src/new"), "new").unwrap();
+    });
+    assert_eq!(watcher.clock.now(), before);
+    assert!(pending(result, true).contains("src changed while p:test ran"));
+    let calls = watcher.calls.lock().unwrap();
+    if mode == Some(WatchMode::Legacy) {
+        assert_eq!(&*calls, &["reports_for_run", "reports_for_run"]);
+    } else {
+        assert!(calls.is_empty(), "{calls:?}");
+    }
 }
+
+macro_rules! watch_mode_case {
+    ($name:ident, $mode:expr) => {
+        #[test]
+        fn $name() { judge_watch_mode($mode); }
+    };
+}
+
+watch_mode_case!(watch_absent_keeps_timing_and_end_look, None);
+watch_mode_case!(watch_off_keeps_timing_and_end_look, Some(WatchMode::Off));
+watch_mode_case!(watch_files_keeps_timing_and_end_look, Some(WatchMode::Files));
+watch_mode_case!(watch_directories_keeps_timing_and_end_look, Some(WatchMode::Directories));
+watch_mode_case!(watch_legacy_keeps_timing_and_end_look, Some(WatchMode::Legacy));
 
 fn run(
     top: &Path,
@@ -39,13 +122,14 @@ fn run(
     events: WatchedChanges,
     prepare: impl FnOnce(&Evaluator, &mut Command),
 ) -> Result<(TestRun, Vec<String>), RunError> {
-    run_with_events(top, trace, tracked, &|_| events.clone(), prepare)
+    let watcher = TestWatcher::new(WatchMode::Legacy, RunWatchReports::Legacy(events));
+    run_with_events(top, trace, tracked, Some(&watcher), prepare)
 }
 fn run_with_events(
     top: &Path,
     trace: Traced,
     tracked: &[&str],
-    events: &(dyn Fn(std::time::SystemTime) -> WatchedChanges + Sync),
+    events: Option<&dyn Watcher>,
     prepare: impl FnOnce(&Evaluator, &mut Command),
 ) -> Result<(TestRun, Vec<String>), RunError> {
     let evaluator = Evaluator::new(top).set_up().unwrap();
@@ -56,7 +140,7 @@ fn run_with_events(
         evaluator: &evaluator,
         state: top,
         tools: None,
-        events: Some(events),
+        events,
         tracked: &tracked.iter().map(|s| s.to_string()).collect(),
         permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };

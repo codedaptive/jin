@@ -24,6 +24,10 @@ mod late_start;
 #[cfg(test)]
 #[path = "late_start_tests.rs"]
 mod late_start_tests;
+mod legacy_reports;
+#[cfg(test)]
+#[path = "../tests/support/legacy_watcher.rs"]
+mod legacy_watcher;
 mod listing_ended;
 #[cfg(test)]
 mod listing_ended_tests;
@@ -106,7 +110,7 @@ pub struct Execution<'a> {
     pub state: &'a Path,
     pub tracer: &'a (dyn Tracer + Sync),
     pub tools: Option<&'a Path>,
-    pub events: Option<&'a (dyn Fn(std::time::SystemTime) -> cjin_rows::WatchedChanges + Sync)>,
+    pub events: Option<&'a dyn cjin_rows::Watcher>,
     pub permit: &'a dyn cjin_runner::Permit,
 }
 

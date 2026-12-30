@@ -5,7 +5,7 @@ use cjin_runner::{MetFault, Unkept};
 use read_regular::PathKind;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 pub(crate) fn edited(
     ctx: &Execution<'_>,
@@ -13,9 +13,10 @@ pub(crate) fn edited(
     outputs: &BTreeSet<String>,
     run: &cjin_tracer::Traced,
     started: SystemTime,
+    started_monotonic: Instant,
     rewrites: Option<&crate::Rewrites>,
 ) -> (Option<Unkept>, Option<MetFault>) {
-    let mut changes = ctx.events.map(|since| since(started)).unwrap_or_default();
+    let mut changes = crate::legacy_reports::legacy_reports(ctx, started, started_monotonic).unwrap_or_default();
     let mark = mark_failed(&changes);
     let late = changes.late.then_some(Unkept::LateReports);
     let changed = lost_event(&changes)

@@ -29,7 +29,7 @@ fn a_launch_the_tracer_refused_after_the_bound_passed_is_stopped_by_the_bound() 
     let tracer = RefusedAfterBound(Fake::new([Traced { code: None, told: true, refused: true, ..Default::default() }]));
     let ctx = Execution {
         config: &Default::default(), tracer: &tracer, evaluator: &evaluator,
-        state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(), permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+        state: top, tools: None, events: None, tracked: &Default::default(), permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
     let command = Command { program: "python".into(), tool_run: true, cases: 1, file: case.file(), args: vec![], cwd: top.into(),

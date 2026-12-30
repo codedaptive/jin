@@ -4,10 +4,13 @@
 #[allow(dead_code)]
 #[path = "commands/command_fixture.rs"]
 mod command_fixture;
+#[path = "../../cjin-execution/tests/support/legacy_watcher.rs"]
+mod legacy_watcher;
 
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
+use cjin_rows::WatchedChanges;
 use cjin_runner::{Ending, Runner, StopKind, Unkept};
 use cjin_runner_cargo::Cargo;
 use cjin_tracer::Traced;
@@ -35,20 +38,19 @@ fn check_cut(late: bool, reported: &str, expected: Option<&str>) {
         ..Default::default()
     };
     let tracer = command_fixture::BuildTracer::new([build, traced]);
-    let armed = AtomicBool::new(false);
-    let events = |_| cjin_rows::WatchedChanges {
-        late: late && armed.load(Ordering::SeqCst), ..Default::default()
-    };
+    let mark = AtomicBool::new(false);
+    let events = |_| WatchedChanges { late: mark.load(Ordering::SeqCst), ..Default::default() };
+    let watcher = legacy_watcher::LegacyWatcher(&events);
     let ctx = Execution {
         config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-        tracked: &Default::default(), events: Some(&events), tools: None,
+        tracked: &Default::default(), events: Some(&watcher), tools: None,
         permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let runner = Cargo::new(ctx).with_build_reads(&store);
     tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&["a".into()]);
     let cases = ["one", "two"].map(|name| TestCase::parse(&format!("r:a/test/suite::{name}"), &config.runners[0]).unwrap());
-    armed.store(true, Ordering::SeqCst);
+    mark.store(late, Ordering::SeqCst);
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(30));
     let result = runner.run_file(&[&cases[0], &cases[1]]).unwrap_err();
     if late {

@@ -1,5 +1,6 @@
 // codechi:test zut
 use super::{execute, Command, Execution, RunError, TestCase};
+use crate::legacy_watcher::LegacyWatcher;
 use cjin_cases::TestKind;
 use cjin_rows::{ReadRows, Row, RowSource, ABSENT, LIST, OUT, WT};
 use cjin_runner::{Ending, StopKind, Unkept};
@@ -398,10 +399,11 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
             mark_error: (label == "mark error").then(|| MARK_ERROR.into()),
             ..Default::default()
         };
+        let watcher = LegacyWatcher(&events);
         let ctx = Execution {
             config: &Default::default(), tracked: &tracked, evaluator: &source,
             state: Path::new("/state"), tracer: &tracer, tools: None,
-            events: if matches!(label, "late reports" | "mark error" | "late and edited") { Some(&events) } else { None },
+            events: if matches!(label, "late reports" | "mark error" | "late and edited") { Some(&watcher) } else { None },
             permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         };
         let case = TestCase {
@@ -441,9 +443,10 @@ fn execute_rewrite(
     events: impl Fn(SystemTime) -> cjin_rows::WatchedChanges + Sync, rows: Vec<Row>, rewrites: crate::Rewrites,
 ) -> Result<super::TestRun, Box<super::Refused>> {
     let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..trace }]);
+    let watcher = LegacyWatcher(&events);
     let ctx = Execution {
         config: &Default::default(), tracked: &BTreeSet::new(), evaluator,
-        state: evaluator.top(), tracer: &tracer, tools: None, events: Some(&events),
+        state: evaluator.top(), tracer: &tracer, tools: None, events: Some(&watcher),
         permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase {
@@ -588,9 +591,10 @@ fn execute_dates_an_own_lock_by_its_record() {
             let events = |_| cjin_rows::WatchedChanges {
                 written: [LOCK.to_owned()].into(), named: [LOCK.to_owned()].into(), lost: false, late: false, mark_error: None,
             };
+            let watcher = LegacyWatcher(&events);
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
-                state: top, tracer: &tracer, tools: None, events: Some(&events),
+                state: top, tracer: &tracer, tools: None, events: Some(&watcher),
                 permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             };
             let case = TestCase {
@@ -648,9 +652,10 @@ fn execute_holds_the_top_listing_only_for_a_name_the_run_did_not_make() {
                 named: if label == "made by a traced run" { [NAME.to_owned()].into() } else { BTreeSet::new() },
                 lost, late: false, mark_error: None,
             };
+            let watcher = LegacyWatcher(&events);
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
-                state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events),
+                state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&watcher),
                 permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             };
             let case = TestCase {
@@ -1057,10 +1062,11 @@ fn execute_keeps_a_scan_found_change_and_reads_the_watch() {
                 watch_read.store(true, std::sync::atomic::Ordering::Relaxed);
                 cjin_rows::WatchedChanges { late, mark_error: mark_error.map(String::from), ..Default::default() }
             };
+            let watcher = LegacyWatcher(&events);
             let ctx = Execution {
                 config: &Default::default(), tracked: &tracked, evaluator: &source,
                 state: Path::new("/state"), tracer: &tracer, tools: None,
-                events: Some(&events),
+                events: Some(&watcher),
                 permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             };
             let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() } };

@@ -176,6 +176,7 @@ fn run_unit_row(selected: Option<&str>) {
                         let reason = match reason {
                             Unkept::Changed(file) => format!("unkept:{file}"),
                             Unkept::LateReports => "late reports".into(),
+                            Unkept::Lost => "lost reports".into(),
                         };
                         let context = match faults.as_slice() {
                             [m] if label.starts_with("pending ") && m.met == met.met => "+fault",

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 impl Cargo<'_> {
     pub(super) fn collected_listing(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let result = self.judge_listing(runner, root);
+        let result = self.with_listing_events(|ctx| self.judge_listing(ctx, runner, root));
         self.settle_listing(root, &result);
         result
     }
@@ -16,9 +16,7 @@ impl Cargo<'_> {
             .remove(root).map_or(now, |start| start.min(now))
     }
 
-    fn judge_listing(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let events = self.listing_events();
-        let ctx = &cjin_execution::Execution { events: Some(&events), ..self.ctx };
+    fn judge_listing(&self, ctx: &cjin_execution::Execution<'_>, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let started = cjin_execution::begin(ctx);
         let now = std::time::Instant::now();
         let build = self.build_with_dep_info(root, "listing-timeout", true);
@@ -102,7 +100,7 @@ impl Cargo<'_> {
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
         let keep = listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator);
-        let mut discovery = ctx.kept_listing(started, root, Discovery {
+        let mut discovery = ctx.kept_listing(started, since, root, Discovery {
             rows, tests: listed.tests, ignored: listed.ignored, uncollected: listed.uncollected, roles: Default::default(),
         }, evidence.as_deref())?;
         self.place(runner, &discovery.tests, &compiled)

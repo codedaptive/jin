@@ -13,7 +13,7 @@ impl Execution<'_> {
         }
         let mut rows = rows.to_vec();
         rows.extend(self.evaluator.list_rows(root));
-        let Err(unkept) = self.kept_listing(started, root, Discovery {
+        let Err(unkept) = self.kept_listing(started, since, root, Discovery {
             rows,
             tests: tests.to_vec(),
             ignored: vec![],

@@ -5,6 +5,8 @@ mod grouped;
 mod versions;
 mod faults_left;
 mod cargo;
+#[path = "../../cjin-execution/tests/support/legacy_watcher.rs"]
+mod legacy_watcher;
 mod listing_names;
 mod python;
 #[cfg(unix)]

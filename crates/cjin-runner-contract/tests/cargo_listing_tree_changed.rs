@@ -1,6 +1,8 @@
 #![cfg(unix)]
 #[path = "python/fixture.rs"]
 mod fixture;
+#[path = "../../cjin-execution/tests/support/legacy_watcher.rs"]
+mod legacy_watcher;
 
 use cjin_execution::Execution;
 use cjin_runner::{ListingError, Runner};
@@ -61,7 +63,8 @@ fn listing_rejects_a_source_rewritten_during_build() {
                     fs::write(&path, fs::read(&path).unwrap()).unwrap();
                     cjin_rows::WatchedChanges { written: ["sample/src/lib.rs".to_string()].into(), ..Default::default() }
                 };
-                let ctx = Execution { tracked: &tracked, events: if fail { Some(&events) } else { None }, ..ctx };
+                let watcher = legacy_watcher::LegacyWatcher(&events);
+                let ctx = Execution { tracked: &tracked, events: if fail { Some(&watcher) } else { None }, ..ctx };
                 let store = Memory::default();
                 let result = Cargo::new(ctx).listing_only().with_build_reads(&store).list(&ctx.config.runners[0], "sample");
                 let stored = store.build_reads("built-from:sample", "unit/sample").unwrap();
@@ -227,7 +230,8 @@ static FAIL: extern "C" fn() = { extern "C" fn fail() { let _ = include_str!("..
         };
         let mut config = ctx.config.clone();
         if batch || case == "refused-first-root" { config.runners[0].roots.push("other".into()); }
-        let ctx = Execution { config: &config, tracked: &tracked, events: if changed || batch { Some(&events) } else { None }, ..ctx };
+        let watcher = legacy_watcher::LegacyWatcher(&events);
+        let ctx = Execution { config: &config, tracked: &tracked, events: if changed || batch { Some(&watcher) } else { None }, ..ctx };
         let store = ObservedStore { refuse: refused, first_only: case == "refused-first-root", ..Default::default() };
         let cargo = Cargo::new(ctx).listing_only().with_build_reads(&store);
         if batch { cargo.prebuild_cargo(&["sample".into(), "other".into()]); }

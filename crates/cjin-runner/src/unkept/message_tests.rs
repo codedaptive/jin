@@ -24,3 +24,18 @@ fn message_words_each_reason_for_tests_and_listings() {
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
+
+#[test]
+fn lost_reports_name_every_test_left_without_naming_a_file() {
+    let left = ["test_alpha".into(), "test_beta".into()];
+    for ran in [
+        Ran::Test { id: "sentinel.py::test_run", tests_left: &left },
+        Ran::Listing { root: "sentinel-root", tests_left: &left },
+    ] {
+        let message = Unkept::Lost.message(ran);
+        for token in ["system lost reports", "changes during the run", "left", "test_alpha", "test_beta"] {
+            assert!(message.contains(token), "{ran:?}: missing {token} in {message}");
+        }
+        assert!(!message.contains("sentinel"), "{ran:?}: {message}");
+    }
+}

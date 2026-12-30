@@ -1,6 +1,8 @@
 // codechi:test zit
 #[path = "python/fixture.rs"]
 mod fixture;
+#[path = "../../cjin-execution/tests/support/legacy_watcher.rs"]
+mod legacy_watcher;
 
 use cjin_execution::Execution;
 use cjin_runner::{ListingError, Runner};
@@ -103,9 +105,10 @@ fn failed_pytest_listing_is_kept_only_with_reliable_reads() {
                 }
                 cjin_rows::WatchedChanges { written: changed.into_iter().map(str::to_owned).collect(), lost, ..Default::default() }
             };
+            let watcher = legacy_watcher::LegacyWatcher(&events);
             let runner = Pytest::new(Execution {
                 tracer: &tracer,
-                events: if lost || changed.is_some() { Some(&events) } else { None },
+                events: if lost || changed.is_some() { Some(&watcher) } else { None },
                 ..ctx
             });
             let error = runner.list(&ctx.config.runners[0], "sample").err();

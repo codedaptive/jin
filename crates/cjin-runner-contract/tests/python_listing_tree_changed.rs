@@ -1,5 +1,7 @@
 #[path = "python/fixture.rs"]
 mod fixture;
+#[path = "../../cjin-execution/tests/support/legacy_watcher.rs"]
+mod legacy_watcher;
 
 use cjin_runner::{ListingError, Runner};
 use cjin_runner_pytest::Pytest;
@@ -25,7 +27,8 @@ fn listing_rejects_a_file_rewritten_during_collection() {
                     std::fs::write(&path, std::fs::read(&path).unwrap()).unwrap();
                     cjin_rows::WatchedChanges { written: ["sample/local_helper.py".to_string()].into(), ..Default::default() }
                 };
-                let ctx = cjin_execution::Execution { events: if fail { Some(&events) } else { None }, ..ctx };
+                let watcher = legacy_watcher::LegacyWatcher(&events);
+                let ctx = cjin_execution::Execution { events: if fail { Some(&watcher) } else { None }, ..ctx };
                 let result = Pytest::new(ctx).list(&ctx.config.runners[0], "sample");
                 if fail {
                     assert!(matches!(result, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(_)), stop: None, .. })), "expected changed listing: {:?}", result.err());

@@ -15,7 +15,7 @@ fn run(trace: Traced, protected: &dyn Fn(&str), faulted: &dyn Fn(&str)) -> Resul
         evaluator: &Evaluator::new(top).set_up().unwrap(),
         state: top,
         tools: None,
-        events: Some(&|_| Default::default()),
+        events: None,
         tracked: &Default::default(),
         permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };

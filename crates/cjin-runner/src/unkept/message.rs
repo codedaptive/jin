@@ -6,6 +6,10 @@ impl Unkept {
         match self {
             Self::Changed(file) => cjin_rows::changed_while(file, ran),
             Self::LateReports => cjin_rows::late_reports(ran),
+            Self::Lost => {
+                let (Ran::Test { tests_left, .. } | Ran::Listing { tests_left, .. }) = ran;
+                format!("the system lost reports of changes during the run; {}.", cjin_rows::tests_left(tests_left))
+            }
         }
     }
 }

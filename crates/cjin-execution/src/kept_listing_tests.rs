@@ -1,10 +1,10 @@
-use crate::Execution;
-use cjin_rows::{ReadRows, Row, RowSource, ENV, LIST, WT};
+use crate::{legacy_watcher::LegacyWatcher, Execution};
+use cjin_rows::{CannotWatch, ReadRows, Row, RowSource, RunWatchReports, WatchMode, WatchReport, Watcher, ENV, LIST, WT};
 use cjin_runner::{Discovery, ListingError, Unkept};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 use tracer_fake::Fake;
 
 struct Source {
@@ -28,6 +28,21 @@ impl RowSource for Source {
         self.seen.lock().unwrap().push(rows.to_vec());
         self.changed.clone()
     }
+}
+
+struct SinceSeen<'a> {
+    inner: LegacyWatcher<'a>,
+    seen: Mutex<Vec<Instant>>,
+}
+
+impl Watcher for SinceSeen<'_> {
+    fn mode(&self) -> WatchMode { self.inner.mode() }
+    fn start(&self, roots: &[PathBuf]) -> Result<(), CannotWatch> { self.inner.start(roots) }
+    fn reports_for_run(&self, started: SystemTime, since: Instant) -> RunWatchReports {
+        self.seen.lock().unwrap().push(since);
+        self.inner.reports_for_run(started, since)
+    }
+    fn drain_until(&self, end: Instant) -> Vec<WatchReport> { self.inner.drain_until(end) }
 }
 
 fn check(label: &str, changed: Option<&str>, events: Option<&str>, lost: bool, has_events: bool,
@@ -54,11 +69,15 @@ fn check(label: &str, changed: Option<&str>, events: Option<&str>, lost: bool, h
         lost, late: matches!(label, "late reports" | "late reports with changed row"),
         mark_error: (label == "mark error").then(|| MARK_ERROR.into()),
     };
+    let watcher = SinceSeen { inner: LegacyWatcher(&event_fn), seen: Mutex::new(Vec::new()) };
     let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
         state: Path::new("/state"), tracer: &tracer, tools: None,
-        events: if has_events { Some(&event_fn) } else { None },
+        events: if has_events { Some(&watcher) } else { None },
         permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
-    match (ctx.kept_listing(started, "sample", discovery, supplied), expected) {
+    let since = Instant::now() + Duration::from_secs(3600);
+    let actual = ctx.kept_listing(started, since, "sample", discovery, supplied);
+    assert_eq!(*watcher.seen.lock().unwrap(), if has_events { vec![since] } else { vec![] }, "{label}");
+    match (actual, expected) {
         (Err(ListingError::Pending { message, tracer_reason: None, unkept: Some(Unkept::LateReports),
             tests: found, stop: None, faults }), None) if label == "late reports" && faults.is_empty() => {
             assert_eq!(found, tests, "{label}");

@@ -1,13 +1,14 @@
 use super::{changes::{lost_event, mark_failed}, named_by_events::named_by_events, settled_events::settled_events, Execution};
 use cjin_runner::{Discovery, ListingError, Unkept};
 use std::collections::BTreeSet;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 impl Execution<'_> {
     pub fn kept_listing(
-        &self, started: SystemTime, root: &str, discovery: Discovery, evidence: Option<&cjin_rows::RunEvidence>,
+        &self, started: SystemTime, since: Instant, root: &str, discovery: Discovery,
+        evidence: Option<&cjin_rows::RunEvidence>,
     ) -> Result<Discovery, ListingError> {
-        let mut changes = self.events.map(|events| events(started));
+        let mut changes = crate::legacy_reports::legacy_reports(self, started, since);
         let faults: Vec<_> = changes.as_ref().and_then(mark_failed).into_iter().collect();
         let late = changes.as_ref().is_some_and(|changes| changes.late);
         let seen = changes.as_mut().and_then(|changes| {

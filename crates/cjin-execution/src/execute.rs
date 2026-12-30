@@ -85,7 +85,7 @@ pub fn execute(
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&built).chain(&read.rows).cloned().collect();
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
-    let (edit, mark) = super::changes::edited(ctx, &inputs, &read.outputs, &run, started, rewrites.as_ref());
+    let (edit, mark) = super::changes::edited(ctx, &inputs, &read.outputs, &run, started, begun, rewrites.as_ref());
     let unkept = changed.map(cjin_runner::Unkept::Changed).or(edit);
     let refusal = refusal.or_else(|| mark.as_ref().map(|met| met.cause.clone()));
     let scan_error = super::scan_error::scan_error(&run, scans);

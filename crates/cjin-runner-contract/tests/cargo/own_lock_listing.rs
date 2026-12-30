@@ -28,7 +28,8 @@ fn cargo_listing_keeps_root_when_metadata_creates_its_lock() {
                 cjin_rows::WatchedChanges::default()
             }
         };
-        let ctx = Execution { config: &config, events: Some(&events), ..ctx };
+        let watcher = crate::legacy_watcher::LegacyWatcher(&events);
+        let ctx = Execution { config: &config, events: Some(&watcher), ..ctx };
         let store = store_memory::Memory::default();
         let found = Cargo::new(ctx).listing_only().with_build_reads(&store)
             .list(&config.runners[0], &config.runners[0].roots[0].path).unwrap_or_else(|e| panic!("{e:?}"));

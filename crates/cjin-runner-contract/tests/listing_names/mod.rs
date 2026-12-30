@@ -4,7 +4,7 @@ use cjin_rows::{RowSource, WatchedChanges, LIST};
 use cjin_runner::{Discovery, ListingError};
 use std::collections::BTreeSet;
 use std::fs;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 #[test]
 fn kept_listing_distinguishes_content_writes_from_name_changes() {
@@ -20,6 +20,7 @@ fn kept_listing_distinguishes_content_writes_from_name_changes() {
             let evaluator = Evaluator::new(top).set_up().unwrap();
             let discovery = Discovery { rows: vec![evaluator.now(LIST, "a")], tests: vec![], ignored: vec![], uncollected: vec![], roles: Default::default() };
             tracer_fake::settle(top, None);
+            let since = Instant::now();
             let started = SystemTime::now();
             let events = |_: SystemTime| {
                 let (written, named): (&[&str], &[&str]) = match label {
@@ -50,11 +51,12 @@ fn kept_listing_distinguishes_content_writes_from_name_changes() {
                 WatchedChanges { written: written.iter().map(|s| (*s).to_owned()).collect(),
                     named: named.iter().map(|s| (*s).to_owned()).collect(), lost: false, late: false, mark_error: None }
             };
+            let watcher = crate::legacy_watcher::LegacyWatcher(&events);
             let tracer = tracer_fake::Fake::new([]);
             let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &evaluator,
-                state: top, tracer: &tracer, tools: None, events: Some(&events),
+                state: top, tracer: &tracer, tools: None, events: Some(&watcher),
                 permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
-            let found = ctx.kept_listing(started, "a", discovery, None);
+            let found = ctx.kept_listing(started, since, "a", discovery, None);
             match expected {
                 None => assert!(found.is_ok(), "{label}: {:?}", found.err()),
                 Some(name) => assert!(matches!(&found, Err(ListingError::Pending { unkept: Some(cjin_runner::Unkept::Changed(changed)), .. }) if changed == name), "{label}: {:?}", found.err()),
