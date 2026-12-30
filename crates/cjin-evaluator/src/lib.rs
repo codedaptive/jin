@@ -15,6 +15,9 @@ mod evaluator_set_up;
 mod explain;
 mod folder_hash;
 mod folder_rows;
+mod git_view;
+mod git_view_names;
+mod git_view_new;
 mod has_tracked;
 mod hashed_now;
 mod in_repo;
@@ -52,6 +55,7 @@ mod unlistable_kind;
 mod walk_outside;
 pub mod watch;
 pub use evaluator::Evaluator;
+pub use git_view::RepositoryGitView;
 pub use setup_fault::SetupFault;
 
 /// `<os>-<arch>`, as Rust names them (`macos-aarch64`).

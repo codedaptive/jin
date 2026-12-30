@@ -308,11 +308,14 @@ name = "cjin-evaluator"
 version = "2.0.15"
 dependencies = [
  "cjin-cases",
+ "cjin-repo",
  "cjin-rows",
  "cjin-tree",
  "notify",
  "plain-path",
+ "procio",
  "read-regular",
+ "repo-fake",
  "tempfile",
 ]
 

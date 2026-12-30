@@ -4,7 +4,7 @@ use cjin_rows::{written_name, Row, RowSource, ABSENT, LIST, STAT, UNREADABLE};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-fn members(dir: &Path) -> Result<BTreeSet<String>, String> {
+pub(super) fn members(dir: &Path) -> Result<BTreeSet<String>, String> {
     if super::unlistable_kind::unlistable_kind(dir) {
         return Err(UNREADABLE.to_owned());
     }

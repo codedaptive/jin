@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 cjin-cases = { path = "../cjin-cases" }
+cjin-repo = { path = "../cjin-repo" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-tree = { path = "../cjin-tree" }
 notify = { version = "6", default-features = false, features = ["macos_fsevent"] }
@@ -13,4 +14,6 @@ plain-path = { path = "../plain-path" }
 read-regular = { path = "../read-regular" }
 
 [dev-dependencies]
+procio = { path = "../procio" }
+repo-fake = { path = "../repo-fake" }
 tempfile = "3"
