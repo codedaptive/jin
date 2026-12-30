@@ -76,10 +76,9 @@ impl Run<'_> {
                 world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner))
                     .is_some_and(|case| self.picks_uncollected(selections, &case.file()))
             };
-            let discovery = cjin_discovery::discover_picked(
-                &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
-            );
-            discovery?
+            cjin_discovery::discover_picked(
+                &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, self.missing, &picked,
+            )?
         };
         crate::report_listing_faults::report_listing_faults(report, &refused);
         crate::strand_uncollected::strand_uncollected(&world.config.runners, &current, self.missing, &mut refused.uncollected);

@@ -10,7 +10,7 @@ impl Run<'_> {
         let world = self.world;
         let (tests, mut refused) = match cjin_discovery::discover_picked(
             configs, &|kind| world.runners.runner(kind), &|roots| world.runners.prebuild(roots),
-            &|row| world.rows.current(row), world.store, &|_| false,
+            &|row| world.rows.current(row), self.missing, &|_| false,
         ) {
             Ok((tests, _, _, refused)) => (tests, refused),
             Err(reason) => (Vec::new(), cjin_discovery::Refused { fatal: Some(reason), ..Default::default() }),

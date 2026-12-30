@@ -26,7 +26,7 @@ fn refuse_listing_keeps_a_failed_listing() {
             let mut refused = Refused::default();
             refused.refuse_listing(
                 ListingError::Failed { message: message.into(), reads: rows.clone() },
-                &config, "a", &Fake::default(), &MissingStore::new(&db), &|_| "1".into(), &|_| false,
+                &config, "a", &Fake::default(), &MissingStore::new(&db), &|_| "1".into(), &|_| false, None,
             ).unwrap();
             let source = format!("{name}:a");
             assert!(refused.failed.contains(&source));
@@ -132,7 +132,7 @@ fn refuse_listing_rows() {
         let mut refused = Refused::default();
         let result = refused.refuse_listing(
             error, &config, root, &runner, &MissingStore::new(&db),
-            &|_| if gone { ABSENT.into() } else { "1".into() }, &|id| gone && id == test,
+            &|_| if gone { ABSENT.into() } else { "1".into() }, &|id| gone && id == test, None,
         );
         match result {
             Err(error) => {
@@ -260,7 +260,7 @@ fn refuse_listing_unkept_beside_met_fault() {
             message: "collect failed".into(), tracer_reason: None, tests: vec!["py:b/test_two.py::test_two".into()] }),
     ];
     for (root, error) in calls {
-        refused.refuse_listing(error, &config, root, &runner, &MissingStore::new(&db), &|_| "1".into(), &|_| false).unwrap();
+        refused.refuse_listing(error, &config, root, &runner, &MissingStore::new(&db), &|_| "1".into(), &|_| false, None).unwrap();
     }
     assert_eq!(refused.met_faults, [other], "{refused:?}");
     assert_eq!(refused.went_around, [unkept], "{refused:?}");

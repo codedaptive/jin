@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_discovery::discover_picked;
+use cjin_discovery::{discover_picked, MissingStore};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use std::path::Path;
 use store_memory::Memory;
@@ -31,7 +31,9 @@ fn listing_first_stop_is_kept_in_root_order() {
         ([swift.clone(), cargo.clone()], "1:a is a root of runner s, but holds no Package.swift.", ["s:a", "r:b"], [swift_message, cargo_message]),
         ([cargo, swift], "1:b does not compile\nerror[E0425]: cannot find value `x`", ["r:b", "s:a"], [cargo_message, swift_message]),
     ] {
-        let (_, _, _, refused) = discover_picked(&configs, &|_| &Fake, &|_| {}, &|_| "fixed".into(), &Memory::default(), &|_| false).unwrap();
+        let (_, _, _, refused) = discover_picked(
+            &configs, &|_| &Fake, &|_| {}, &|_| "fixed".into(), &MissingStore::new(&Memory::default()), &|_| false,
+        ).unwrap();
         assert_eq!(refused.fatal.as_deref(), Some(fatal));
         assert!(refused.faulted.is_empty());
         assert_eq!(refused.messages, messages);

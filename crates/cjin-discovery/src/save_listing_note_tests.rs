@@ -1,6 +1,8 @@
 use crate::listing::LISTING;
 use crate::save_listing_note::save_listing_note;
-use cjin_store::History;
+use crate::MissingStore;
+use cjin_store::{Deadline, History};
+use std::time::Duration;
 use store_memory::Memory;
 
 type Fields = Option<(String, String)>;
@@ -9,8 +11,14 @@ fn supplied() -> Fields {
     Some(("roles".into(), "free".into()))
 }
 
-fn save(store: &Memory, hash: &str, why: Option<&str>, key: Option<&str>) {
-    save_listing_note(store, |_| Some(hash.into()), "py:a", why, key, |_| Ok::<Fields, String>(None)).unwrap();
+#[test]
+fn returns_the_callers_latched_store_error() {
+    let store = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+    let missing = MissingStore::new(&store);
+    missing.findings().unwrap();
+    let error = missing.said().unwrap();
+    let result = save_listing_note::<String>(&missing, |_| None, "py:a", Some("failed"), None, |_| Ok(None));
+    assert_eq!(result, Err(error));
 }
 
 #[test]
@@ -33,7 +41,7 @@ fn writes_one_note_in_the_listing_field_order() {
             assert_eq!(root, "a");
             hash.map(str::to_owned)
         };
-        save_listing_note(&store, code_hash, "py:a", why, key, |root| {
+        save_listing_note(&MissingStore::new(&store), code_hash, "py:a", why, key, |root| {
             asked = Some(root.map(str::to_owned));
             Ok::<Fields, String>(fields)
         })
@@ -47,7 +55,7 @@ fn writes_one_note_in_the_listing_field_order() {
 fn saves_nothing_without_a_path_or_when_the_fields_fail() {
     for (source, expected) in [("rs:", Ok(())), ("py:a", Err("4:fields".to_owned()))] {
         let store = Memory::default();
-        let result = save_listing_note(&store, |_| Some("hash".into()), source, None, None, |_| {
+        let result = save_listing_note(&MissingStore::new(&store), |_| Some("hash".into()), source, None, None, |_| {
             Err::<Fields, String>("4:fields".into())
         });
         assert_eq!(result, expected, "{source}");
@@ -68,8 +76,9 @@ fn a_note_replaces_only_the_note_of_the_same_identity() {
         ("unkeyed failure, other code", ("h1", Some("one"), None), ("h2", Some("one"), None), 2),
     ] {
         let store = Memory::default();
+        let missing = MissingStore::new(&store);
         for (hash, why, key) in [first, second] {
-            save(&store, hash, why, key);
+            save_listing_note::<String>(&missing, |_| Some(hash.into()), "py:a", why, key, |_| Ok(None)).unwrap();
         }
         assert_eq!(store.findings().unwrap().len(), kept, "{label}");
     }

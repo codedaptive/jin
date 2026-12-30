@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::RunnerConfig;
-use cjin_discovery::discover_picked;
+use cjin_discovery::{discover_picked, MissingStore};
 use cjin_runner::{ListingError, StopKind};
 use cjin_store::Inventories;
 use runner_fake::Fake;
@@ -18,7 +18,7 @@ macro_rules! listing_cases {
                 unkept: None,
             }), ..Default::default() };
             let (tests, listed, _, refused) = discover_picked(
-                &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| true,
+                &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| true,
             ).unwrap();
             assert!(tests.is_empty());
             assert!(listed.is_empty());

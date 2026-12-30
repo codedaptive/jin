@@ -1,5 +1,6 @@
 // codechi:test zut
 use cjin_cases::RunnerConfig;
+use cjin_discovery::MissingStore;
 use cjin_rows::{Row, WT};
 use cjin_store::Inventories;
 use runner_fake::Fake;
@@ -32,7 +33,7 @@ fn pending_listing_of_a_gone_file_stops_only_when_picked() {
             }, &[]).unwrap();
         }
         let (_, _, _, refused) = cjin_discovery::discover_picked(
-            &configs, &|_| &runner, &|_| {}, &|_| cjin_rows::ABSENT.into(), &db, &|test| picked && test == "r:t",
+            &configs, &|_| &runner, &|_| {}, &|_| cjin_rows::ABSENT.into(), &MissingStore::new(&db), &|test| picked && test == "r:t",
         ).unwrap();
         assert_eq!(refused.failed, ["r:p"], "picked={picked}");
         if picked {

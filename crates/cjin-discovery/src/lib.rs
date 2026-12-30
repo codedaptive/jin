@@ -9,6 +9,8 @@ mod diagnosis;
 mod discover_picked;
 #[cfg(test)]
 mod discover_picked_tests;
+#[cfg(test)]
+mod discover_picked_staging_tests;
 mod earlier_of;
 #[cfg(test)]
 mod earlier_of_tests;
@@ -29,6 +31,7 @@ mod kept_listings;
 #[cfg(test)]
 mod kept_listings_tests;
 mod listing;
+mod listing_attempt;
 mod listing_stop;
 #[cfg(test)]
 mod listing_stop_tests;

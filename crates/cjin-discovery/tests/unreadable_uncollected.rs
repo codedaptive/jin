@@ -1,5 +1,6 @@
 // codechi:test zut
 use cjin_cases::{RunnerConfig, TestCase};
+use cjin_discovery::MissingStore;
 use cjin_rows::{Row, WT};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
 use runner_fake::Fake;
@@ -80,8 +81,9 @@ fn unreadable_uncollected_file_is_carried() {
                     })).collect(),
             };
             let current = |row: &Row| (if row.name == "p/test_a.py" { "h" } else { call.bad_hash }).to_string();
-            let (tests, relisted, _, refused) =
-                cjin_discovery::discover_picked(&configs, &|_| &runner, &|_| {}, &current, &db, &|_| false).unwrap();
+            let (tests, relisted, _, refused) = cjin_discovery::discover_picked(
+                &configs, &|_| &runner, &|_| {}, &current, &MissingStore::new(&db), &|_| false,
+            ).unwrap();
             let ids: Vec<_> = tests.iter().map(|test| test.id.as_str()).collect();
             let expected_uncollected = if call.readable {
                 vec![cjin_discovery::UncollectedFile {

@@ -22,6 +22,9 @@ mod registration_index;
 mod save_failed;
 #[cfg(test)]
 mod save_failed_tests;
+mod save_listing_unsettled;
+#[cfg(test)]
+mod save_listing_unsettled_tests;
 mod saved_listings;
 #[cfg(test)]
 mod saved_listings_tests;
@@ -29,6 +32,9 @@ mod unless_refused;
 #[cfg(test)]
 mod unless_refused_tests;
 mod unusable_at;
+mod with_settlement;
+#[cfg(test)]
+mod with_settlement_tests;
 #[cfg(test)]
 mod missing_store_tests;
 #[cfg(test)]

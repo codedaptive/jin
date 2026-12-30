@@ -3,15 +3,16 @@ use crate::{fresh_listing, matching_inventory, MissingStore, Refused, Uncollecte
 use cjin_cases::{RunnerConfig, TestCase, ToolFault};
 use cjin_rows::{registration_key, Row, UNREADABLE, WT};
 use cjin_runner::{Discovery, ListingError, RunFault, Runner, Uncollected};
-use cjin_store::{History, Inventories, Store};
+use cjin_store::{History, Inventories, UnsettledListingOutcome};
+use crate::listing_attempt::ListingAttempt;
 use crate::uncollected_look::UncollectedLook;
+use std::time::SystemTime;
 
 pub fn discover_picked<'a>(
     configs: &[RunnerConfig], select: &dyn Fn(&str) -> &'a dyn Runner,
     prebuild: &dyn Fn(&[String]), current: &dyn Fn(&Row) -> String,
-    db: &(dyn Store + Sync), picked: &dyn Fn(&str) -> bool,
+    db: &MissingStore<'_>, picked: &dyn Fn(&str) -> bool,
 ) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
-    let db = &MissingStore::new(db);
     let mut refused = Refused::default();
     let mut tests = Vec::new();
     let mut ignored = std::collections::BTreeSet::new();
@@ -44,7 +45,7 @@ pub fn discover_picked<'a>(
                     if let Some(message) = inventory.failure {
                         tests.extend(refused.refuse_listing(
                             cjin_runner::ListingError::Failed { message, reads: vec![] },
-                            runner, &root.path, select(&runner.kind), db, current, picked,
+                            runner, &root.path, select(&runner.kind), db, current, picked, None,
                         )?);
                         continue;
                     }
@@ -67,19 +68,28 @@ pub fn discover_picked<'a>(
                                 .map_err(Box::new)
                         }
                     };
-                    let mut found = match fresh_listing::fresh_listing(&mut refused, &source, list) {
-                        None => break 'walk,
-                        Some(Ok(found)) => found,
-                        Some(Err(error)) => {
+                    let Some(listed) = fresh_listing::fresh_listing(&mut refused, &source, list) else { break 'walk };
+                    let attempt = db.settlement.map(|_| ListingAttempt {
+                        ended_at: SystemTime::now(),
+                        builds: select(&runner.kind).take_listing_build_records(&root.path),
+                    });
+                    let mut found = match listed {
+                        Ok(found) => found,
+                        Err(error) => {
                             tests.extend(refused.refuse_listing(*error, runner, &root.path, select(&runner.kind),
-                                look.db, look.current, look.picked)?);
+                                look.db, look.current, look.picked, attempt.as_ref())?);
                             continue;
                         }
                     };
                     refused.roles.insert(source.clone(), std::mem::take(&mut found.roles));
                     if !carry_uncollected(&look, &mut found, named, &mut refused)? {
                         let key = registration_key(&found.rows);
-                        db.save_inventory_needing(&source, &key, &found.rows, &found.tests, &found.ignored, None, &test_files)?;
+                        match &attempt {
+                            Some(attempt) => db.save_listing_unsettled(&source, &key, &found.rows, UnsettledListingOutcome::Listed {
+                                tests: &found.tests, ignored: &found.ignored, needs_features: None, test_files: &test_files,
+                            }, attempt.ended_at, &attempt.builds)?,
+                            None => db.save_inventory_needing(&source, &key, &found.rows, &found.tests, &found.ignored, None, &test_files)?,
+                        }
                         refused.inventory_keys.insert(source.clone(), key);
                         relisted.push(source);
                     }

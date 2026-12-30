@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_discovery::discover_picked;
+use cjin_discovery::{discover_picked, MissingStore};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_rows::{Row, ABSENT, WT};
 use cjin_store::{Inventories, Observations, SavedRun};
@@ -110,7 +110,7 @@ fn listing_first_fault_ends_the_call() {
         };
         let runner = Fake(listings);
         let (_, _, _, refused) = discover_picked(
-            &[config], &|_| &runner, &|_| {}, &|_| "1".into(), &Memory::default(), &|_| false,
+            &[config], &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&Memory::default()), &|_| false,
         ).unwrap();
         assert_eq!(refused.fatal.as_deref(), fatal, "{name}: fatal");
         assert_eq!(refused.fatal_source.as_deref(), fatal_source, "{name}: fatal source");
@@ -135,7 +135,7 @@ fn picked_gone_stop_outranks_an_earlier_untagged_fault() {
         output: "", caller: "test", group: None, reason: None,
     }, &[]).unwrap();
     let (_, _, _, refused) = discover_picked(
-        &configs, &|_| &PendingAfterFault, &|_| {}, &|_| ABSENT.into(), &db, &|test| test == "s:t",
+        &configs, &|_| &PendingAfterFault, &|_| {}, &|_| ABSENT.into(), &MissingStore::new(&db), &|test| test == "s:t",
     ).unwrap();
     assert_eq!(refused.fatal.as_deref(), Some("1:s:t tests b/a.py, which no longer exists. Delete the test or point it at the new file.\nboom"));
     assert_eq!(refused.fatal_source.as_deref(), Some("s:b"));
@@ -168,7 +168,7 @@ fn picked_gone_stop_after_an_earlier_stop_keeps_its_own_line() {
         output: "", caller: "test", group: None, reason: None,
     }, &[]).unwrap();
     let (_, _, _, refused) = discover_picked(
-        &configs, &|_| &PendingAfterStop, &|_| {}, &|_| ABSENT.into(), &db, &|test| test == "s:t",
+        &configs, &|_| &PendingAfterStop, &|_| {}, &|_| ABSENT.into(), &MissingStore::new(&db), &|test| test == "s:t",
     ).unwrap();
     assert_eq!(refused.fatal.as_deref(), Some("1:a does not compile"));
     assert_eq!(refused.fatal_source.as_deref(), Some("s:a"));

@@ -1,10 +1,11 @@
 use crate::listing::LISTING;
 use crate::path_of::path_of;
+use crate::MissingStore;
 use cjin_rows::{never_equal, NO_READS};
-use cjin_store::{History, Store};
+use cjin_store::History;
 
 pub fn save_listing_note<E: From<String>>(
-    store: &(dyn Store + Sync), code_hash: impl FnOnce(&str) -> Option<String>, source: &str, why: Option<&str>,
+    missing: &MissingStore<'_>, code_hash: impl FnOnce(&str) -> Option<String>, source: &str, why: Option<&str>,
     key: Option<&str>, fields: impl FnOnce(Option<&str>) -> Result<Option<(String, String)>, E>,
 ) -> Result<(), E> {
     let Some(root) = path_of(source) else { return Ok(()) };
@@ -32,7 +33,6 @@ pub fn save_listing_note<E: From<String>>(
     if let Some(key) = key {
         message.push_str(&format!("\t{key}"));
     }
-    let missing = crate::MissingStore::new(store);
     missing.save_feedback(LISTING, &identity, &message)?;
     missing.said().map_or(Ok(()), |error| Err(error.into()))
 }

@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_discovery::discover_picked;
+use cjin_discovery::{discover_picked, MissingStore};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -33,7 +33,7 @@ fn a_stop_after_the_bound_passed_is_the_bound() {
     let runner = Fake(AtomicUsize::new(0));
     cjin_runner::bound_invocation(Instant::now());
     cjin_runner::request_stop();
-    let result = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| false);
+    let result = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false);
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 0);
     let (_, _, _, refused) = result.unwrap();

@@ -28,14 +28,13 @@ impl Run<'_> {
     }
 
     fn record_listing(&mut self, source: String, kind: &str, refused: &Refused, relisted: &[String]) -> Result<(), RunFault> {
-        let world = self.world;
         let failed = refused.failed.contains(&source);
         let key = refused.inventory_keys.get(&source).or_else(|| {
             refused.failed_inventories.iter().rev().find(|inv| inv.source == source).map(|inv| &inv.key)
         });
         if refused.not_kept(&source, kind) || failed && key.is_none() {
             let why = refused.listing_why(&source);
-            save_listing_note::<RunFault>(world.store, |_| None, &source, Some(&why), None, |_| Ok(None))?;
+            save_listing_note::<RunFault>(self.missing, |_| None, &source, Some(&why), None, |_| Ok(None))?;
             if failed && !refused.faulted.iter().any(|(root, _)| root == &source) {
                 self.unkept_listings.insert(source.clone(), why);
             }
@@ -59,10 +58,10 @@ impl Run<'_> {
         let (world, states) = (self.world, &self.scope.states);
         match roles.filter(|_| stopped) {
             Some(roles) => save_listing_note(
-                world.store, |root| Some(states.code_hash(&[root.to_owned()])), source, why, key,
+                self.missing, |root| Some(states.code_hash(&[root.to_owned()])), source, why, key,
                 |_| Ok(Some((roles.note_field(), cjin_rows::NO_READS.into()))),
             ),
-            None => keyed_listing_note(world.store, world.repo, world.top, states, source, why, (roles, key)),
+            None => keyed_listing_note(self.missing, world.repo, world.top, states, source, why, (roles, key)),
         }
     }
 }

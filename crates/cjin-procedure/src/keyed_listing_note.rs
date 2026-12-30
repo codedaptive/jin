@@ -1,14 +1,13 @@
 use crate::carried_fields::carried_fields;
 use crate::declaration_free_code::declaration_free_code;
 use cjin_cases::FileRoles;
-use cjin_discovery::save_listing_note;
+use cjin_discovery::{save_listing_note, MissingStore};
 use cjin_repo::{FileStates, Repository};
 use cjin_runner::RunFault;
-use cjin_store::Store;
 use std::path::Path;
 
 pub(crate) fn keyed_listing_note(
-    store: &(dyn Store + Sync), repo: &dyn Repository, top: &Path, states: &FileStates,
+    store: &MissingStore<'_>, repo: &dyn Repository, top: &Path, states: &FileStates,
     source: &str, why: Option<&str>, (roles, key): (Option<&FileRoles>, Option<&str>),
 ) -> Result<(), RunFault> {
     save_listing_note(store, |root| Some(states.code_hash(&[root.to_owned()])), source, why, key, |root| {

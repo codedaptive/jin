@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_discovery::discover_picked;
+use cjin_discovery::{discover_picked, MissingStore};
 use cjin_rows::{Row, WT};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_store::Inventories;
@@ -39,7 +39,10 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
     ];
     let swift = Swift(AtomicUsize::new(0));
     let cargo = Cargo;
-    let discover = || discover_picked(&configs, &|kind| if kind == "swift" { &swift } else { &cargo }, &|_| {}, &|_| "1".into(), &db, &|_| false);
+    let discover = || discover_picked(
+        &configs, &|kind| if kind == "swift" { &swift } else { &cargo },
+        &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false,
+    );
     let (tests, listed, _, refused) = discover().unwrap();
     assert_eq!(refused.failed, ["s:a"]);
     assert_eq!(refused.faulted, [("s:a".to_string(), ERROR[2..].to_string())]);

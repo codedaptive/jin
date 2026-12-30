@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_discovery::{discover_picked, met_before_stop};
+use cjin_discovery::{discover_picked, met_before_stop, MissingStore};
 use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, Runner, StopKind, TestRun};
 use std::path::Path;
 use std::sync::OnceLock;
@@ -41,7 +41,9 @@ fn check_discover_picked(after: bool, expected: bool) {
     let fault = MetFault::new("swift", "list", "failed", "tool-missing", met);
     let runner = Fake { fault: fault.clone() };
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None }];
-    let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &Memory::default(), &|_| false).unwrap();
+    let (_, _, _, refused) = discover_picked(
+        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&Memory::default()), &|_| false,
+    ).unwrap();
     assert_eq!(refused.stopped.as_ref().map(|(_, _, kind)| *kind), Some(StopKind::Bound));
     assert_eq!(refused.stopped_at, Some(deadline));
     assert_eq!(refused.met_faults, vec![fault]);

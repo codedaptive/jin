@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_discovery::discover_picked;
+use cjin_discovery::{discover_picked, MissingStore};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
 use cjin_store::Inventories;
 use std::path::Path;
@@ -33,7 +33,9 @@ fn listing_ended_after_told_records_the_stop() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Stop(AtomicUsize::new(0));
-    let (tests, relisted, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| false).unwrap();
+    let (tests, relisted, _, refused) = discover_picked(
+        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false,
+    ).unwrap();
     assert_eq!(refused.stopped, Some(("s:a".into(), "s:a listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into(), StopKind::Ended)));
     assert!(relisted.is_empty());
     assert!(tests.is_empty());

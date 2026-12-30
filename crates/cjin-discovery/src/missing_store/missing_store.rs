@@ -1,5 +1,5 @@
 use super::latch_kind::LatchKind;
-use cjin_store::{Store, Unusable};
+use cjin_store::{RunSettlement, Store, Unusable};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
@@ -11,6 +11,8 @@ pub struct MissingStore<'a> {
     pub(super) saved: Mutex<Vec<String>>,
     pub(super) save_failed: AtomicBool,
     pub(super) refused: AtomicBool,
+    pub(crate) settlement: Option<&'a (dyn RunSettlement + Sync)>,
+    pub(super) staged: Mutex<Vec<String>>,
     first_call: OnceLock<Duration>,
 }
 
@@ -19,14 +21,19 @@ impl<'a> MissingStore<'a> {
         Self {
             inner, clock: None, unusable: Mutex::new(None), saved: Mutex::new(Vec::new()),
             save_failed: AtomicBool::new(false), refused: AtomicBool::new(false), first_call: OnceLock::new(),
+            settlement: None, staged: Mutex::new(Vec::new()),
         }
     }
 
-    pub(super) fn call<T>(&self, operation: impl FnOnce(&(dyn Store + Sync)) -> T) -> T {
+    pub(super) fn timed<T>(&self, operation: impl FnOnce() -> T) -> T {
         if let Some(now) = self.clock {
             self.first_call.get_or_init(now);
         }
-        operation(self.inner)
+        operation()
+    }
+
+    pub(super) fn call<T>(&self, operation: impl FnOnce(&(dyn Store + Sync)) -> T) -> T {
+        self.timed(|| operation(self.inner))
     }
 
     pub(super) fn store_window(&self, total: Duration) -> Duration {
@@ -47,10 +54,14 @@ impl<'a> MissingStore<'a> {
     }
 
     pub(super) fn write<T>(&self, skipped: T, write: impl FnOnce(&(dyn Store + Sync)) -> Result<T, String>) -> Result<T, String> {
+        self.guarded_write(skipped, || self.call(write))
+    }
+
+    pub(super) fn guarded_write<T>(&self, skipped: T, operation: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
         if self.unusable() {
             return Ok(skipped);
         }
-        self.unless_refused(skipped, || self.call(write), |error, skipped| {
+        self.unless_refused(skipped, operation, |error, skipped| {
             if error.starts_with(cjin_store::REFUSED_RECEIPT) {
                 return Err(error);
             }

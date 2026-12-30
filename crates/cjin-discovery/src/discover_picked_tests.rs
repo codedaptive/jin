@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::discover_picked;
+use crate::{discover_picked, MissingStore};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, StopKind, TestRun};
 use cjin_store::Inventories;
@@ -40,7 +40,7 @@ fn discover_picked_row(second: Result<String, RunFault>) {
         name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None,
     }];
     let (tests, relisted, _, refused) = discover_picked(
-        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| true,
+        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| true,
     ).unwrap();
     let inventories = db.inventories_of("py:a").unwrap();
     match second {

@@ -2,7 +2,8 @@ use crate::{bounded_listing::bounded_listing, gone_tests::gone_tests, stranded_l
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 use cjin_runner::{ListingError, Runner};
-use cjin_store::{Inventories, StoredInventory};
+use cjin_store::{Inventories, StoredInventory, UnsettledListingOutcome};
+use crate::listing_attempt::ListingAttempt;
 use crate::MissingStore;
 
 fn extend_from_stored(
@@ -18,6 +19,7 @@ impl Refused {
     pub(crate) fn refuse_listing(
         &mut self, mut error: ListingError, runner: &RunnerConfig, root: &str, tool: &dyn Runner,
         db: &MissingStore, current: &dyn Fn(&Row) -> String, picked: &dyn Fn(&str) -> bool,
+        attempt: Option<&ListingAttempt>,
     ) -> Result<Vec<TestCase>, String> {
         let source = cjin_cases::source_key(&runner.name, root);
         if let ListingError::Pending { faults, tracer_reason, unkept, .. } = &mut error {
@@ -51,7 +53,11 @@ impl Refused {
             ListingError::Failed { message, reads } => {
                 if !reads.is_empty() && runner.kind != "swift" && cjin_cases::ToolFault::from_text(&message).is_none() {
                     let key = cjin_rows::registration_key(&reads);
-                    db.save_failed_inventory(&source, &key, &reads, &message)?;
+                    match attempt {
+                        Some(attempt) => db.save_listing_unsettled(&source, &key, &reads,
+                            UnsettledListingOutcome::Failed { failure: &message }, attempt.ended_at, &attempt.builds)?,
+                        None => db.save_failed_inventory(&source, &key, &reads, &message)?,
+                    }
                     self.failed_inventories.push(crate::FailedInventory {
                         source: source.clone(), key, rows: reads, failure: message.clone(),
                     });

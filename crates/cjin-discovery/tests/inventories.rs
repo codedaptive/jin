@@ -1,6 +1,6 @@
 // codechi:test rit
 use cjin_cases::RunnerConfig;
-use cjin_discovery::{discover_picked, matching_inventory};
+use cjin_discovery::{discover_picked, matching_inventory, MissingStore};
 use cjin_rows::{Row, WT};
 use cjin_store::{Deadline, Inventories};
 use runner_fake::Fake;
@@ -21,11 +21,15 @@ fn relists_only_changed_roots() {
     let runner = Fake { rows: vec![Row::new(WT, "b", "new")], ..Fake::default() };
     db.save_inventory_needing("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[], None,
         &[("r:a/unit/lib::one".into(), "a/src/lib.rs".into())]).unwrap();
-    let (tests, listed, _, _) = discover_picked(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["b"]), &|_| "new".into(), &db, &|_| false).unwrap();
+    let (tests, listed, _, _) = discover_picked(
+        &configs, &|_| &runner, &|roots| assert_eq!(roots, ["b"]), &|_| "new".into(), &MissingStore::new(&db), &|_| false,
+    ).unwrap();
     assert_eq!(tests[0].id, "r:a/unit/lib::one");
     assert_eq!(listed, ["r:b"]);
-    let (_, listed, _, _) =
-        discover_picked(&configs, &|_| panic!("cached test listed"), &|roots| assert!(roots.is_empty()), &|_| "new".into(), &db, &|_| false).unwrap();
+    let (_, listed, _, _) = discover_picked(
+        &configs, &|_| panic!("cached test listed"), &|roots| assert!(roots.is_empty()),
+        &|_| "new".into(), &MissingStore::new(&db), &|_| false,
+    ).unwrap();
     assert!(listed.is_empty());
 }
 
@@ -53,7 +57,10 @@ fn failed_root_cannot_use_a_matching_inventory() {
     }];
     db.save_inventory_needing("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[], None,
         &[("r:a/unit/lib::one".into(), "a/src/lib.rs".into())]).unwrap();
-    let (tests, _, _, refused) = discover_picked(&configs, &|_| &RunnerForB, &|roots| assert!(!roots.iter().any(|root| root == "a")), &|_| "new".into(), &db, &|_| false).unwrap();
+    let (tests, _, _, refused) = discover_picked(
+        &configs, &|_| &RunnerForB, &|roots| assert!(!roots.iter().any(|root| root == "a")),
+        &|_| "new".into(), &MissingStore::new(&db), &|_| false,
+    ).unwrap();
     assert!(!tests.iter().any(|test| test.id == "r:a/unit/lib::one"));
     assert!(refused.failed.iter().any(|source| source == "r:a"));
     assert!(refused.fatal.iter().chain(&refused.messages).any(|text| text.contains("failed to parse manifest")));
@@ -70,8 +77,9 @@ fn unusable_store_lists_fresh() {
             .map(|id| (id.into(), Err(cjin_runner::RunError::unknown(id)))).collect(),
         ..Fake::default()
     };
-    let (tests, listed, _, _) =
-        discover_picked(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["a"]), &|_| "new".into(), &db, &|_| false).unwrap();
+    let (tests, listed, _, _) = discover_picked(
+        &configs, &|_| &runner, &|roots| assert_eq!(roots, ["a"]), &|_| "new".into(), &MissingStore::new(&db), &|_| false,
+    ).unwrap();
     assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:a/unit/lib::one", "r:a/unit/lib::two"]);
     assert_eq!(listed, ["r:a"]);
 }
@@ -84,7 +92,9 @@ fn ignored_ids_survive_cached_discovery() {
     db.save_inventory_needing("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()], None, &[]).unwrap();
     let runner = Fake { rows: vec![row], ignored: vec!["r:b/unit/lib::other".into()], ..Default::default() };
     for expected in [vec!["r:b"], vec![]] {
-        let (tests, listed, ignored, _) = discover_picked(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &db, &|_| false).unwrap();
+        let (tests, listed, ignored, _) = discover_picked(
+            &configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &MissingStore::new(&db), &|_| false,
+        ).unwrap();
         assert!(tests.is_empty());
         assert_eq!(listed, expected);
         assert_eq!(ignored, ["r:a/unit/lib::skip", "r:b/unit/lib::other"]);
@@ -118,7 +128,9 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
          "1:build failed: missing feature"),
     ] {
         let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(listed.into())), ..Default::default() };
-        let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &db, &|_| false).unwrap();
+        let (_, _, _, refused) = discover_picked(
+            &configs, &|_| &runner, &|_| {}, &|_| "-".into(), &MissingStore::new(&db), &|_| false,
+        ).unwrap();
         assert_eq!(refused.fatal.as_deref(), Some(fatal), "{name}");
         assert_eq!(refused.failed, ["r:p"], "{name}");
         assert_eq!(refused.messages, [format!("r:p: {listed}")], "{name}");
@@ -132,7 +144,9 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
     ] {
         let db = Memory::default();
         let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(listed.into())), ..Default::default() };
-        let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "present".into(), &db, &|_| false).unwrap();
+        let (_, _, _, refused) = discover_picked(
+            &configs, &|_| &runner, &|_| {}, &|_| "present".into(), &MissingStore::new(&db), &|_| false,
+        ).unwrap();
         assert_eq!(refused.fatal.as_deref(), fatal, "{name}");
         assert_eq!(refused.messages, messages, "{name}");
         assert_eq!(refused.faulted.iter().map(|(source, text)| (source.as_str(), text.as_str())).collect::<Vec<_>>(), faulted, "{name}");
@@ -151,7 +165,9 @@ fn a_listing_cut_by_the_bound_is_a_stop_never_a_fault() {
         ))),
         ..Default::default()
     };
-    let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| false).unwrap();
+    let (_, _, _, refused) = discover_picked(
+        &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false,
+    ).unwrap();
     assert!(refused.faulted.is_empty());
     assert!(refused.fatal.is_none());
     assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift build was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".to_string(), cjin_runner::StopKind::Bound)));
@@ -179,7 +195,8 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
     };
     let runner = Fake { rows: vec![Row::new(WT, "b", "1")], ..Default::default() };
     let (_, _, _, refused) = discover_picked(
-        &configs, &|kind| if kind == "swift" { &stopped } else { &runner }, &|_| {}, &|_| "1".into(), &db, &|_| false,
+        &configs, &|kind| if kind == "swift" { &stopped } else { &runner },
+        &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false,
     ).unwrap();
     assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".to_string(), cjin_runner::StopKind::Ended)));
     assert_eq!(refused.failed, ["s:a"]);
@@ -204,7 +221,9 @@ fn a_trace_fault_runs_listed_tests_without_pending_or_saving_inventory() {
         unkept: None,
     };
     let runner = Fake { listing_error: Some(error), ..Default::default() };
-    let (tests, listed, _, refused) = discover_picked(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db, &|_| false).unwrap();
+    let (tests, listed, _, refused) = discover_picked(
+        &[config], &|_| &runner, &|_| {}, &|_| "now".into(), &MissingStore::new(&db), &|_| false,
+    ).unwrap();
     assert!(listed.is_empty());
     assert_eq!(refused.tracer_faulted, ["r:a"]);
     assert!(refused.failed.is_empty());
@@ -232,7 +251,9 @@ fn discovery_reports_when_a_listing_lost_its_trace() {
                 }),
                 ..Default::default()
             };
-            let (_, _, _, refused) = discover_picked(&[config], &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| false).unwrap();
+            let (_, _, _, refused) = discover_picked(
+                &[config], &|_| &runner, &|_| {}, &|_| "1".into(), &MissingStore::new(&db), &|_| false,
+            ).unwrap();
             assert_eq!(refused.tracer_faulted, expected, "{name}");
             assert_eq!(refused.failed, failed, "{name}");
         });

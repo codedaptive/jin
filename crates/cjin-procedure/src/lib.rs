@@ -227,6 +227,9 @@ mod listing_holds_tests;
 mod listing_placement;
 #[cfg(test)]
 mod listing_placement_tests;
+mod listing_settlement;
+#[cfg(test)]
+mod listing_settlement_tests;
 mod listing_why;
 mod builds_from_once;
 #[cfg(test)]
@@ -299,6 +302,7 @@ mod proved;
 mod ting_text;
 mod prove;
 mod prove_next;
+mod prove_within;
 mod proven;
 mod proven_fault;
 mod quiet_owners;
@@ -683,7 +687,8 @@ pub use prune_request::prune_request;
 pub use prune_stop::PruneStop;
 pub use result_stop::result_stop;
 pub use saving_prune::saving_prune;
-pub use prove::{prove, prove_on_clock, prove_within};
+pub use prove::{prove, prove_on_clock};
+pub use prove_within::prove_within;
 pub use proven::{proven, proven_on_clock};
 pub use undeclared_test_file::undeclared_test_file;
 pub use unread_records::unread_records;
