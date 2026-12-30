@@ -71,7 +71,7 @@ fn judge_watch_mode(mode: Option<WatchMode>) {
     let instant = std::time::Instant::now();
     let reports = match mode {
         Some(WatchMode::Legacy) => RunWatchReports::Legacy(WatchedChanges::default()),
-        Some(WatchMode::Files | WatchMode::Directories) => RunWatchReports::Table(vec![WatchReport::Lost { since: instant, received: instant }]),
+        Some(WatchMode::Files | WatchMode::Directories) => RunWatchReports::Table(vec![WatchReport::Lost { since: instant, received: instant, folder: None }]),
         _ => RunWatchReports::Off,
     };
     let mut watcher = TestWatcher::new(mode.unwrap_or(WatchMode::Off), reports);
