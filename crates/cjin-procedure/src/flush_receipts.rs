@@ -25,9 +25,7 @@ pub(crate) fn flush_receipts(
             Ok(id) if id.is_empty() => break,
             Ok(_) => {}
             Err(reason) => {
-                let line = format!("{} {}: the store refused its receipt: {reason}", receipt.node, receipt.level);
-                report.keep_first_unkept_line(&line);
-                report.add_finding(line);
+                crate::refused_receipt::refused_receipt(report, &receipt.node, &receipt.level, &reason);
                 blocked.insert(receipt.id());
             }
         }

@@ -43,7 +43,7 @@ fn name_changes(
         pending.extend(affected.into_values().flat_map(|(_, names)| names));
         let tests: Vec<_> = pending.into_iter().collect();
         let line = Unkept::Lost.message(cjin_rows::Ran::Test { id: "", tests_left: &tests });
-        report.unkept_line = Some(line.clone());
+        report.keep_first_unkept_line(&line);
         report.add_finding(line);
         return;
     }

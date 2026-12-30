@@ -73,3 +73,60 @@ settlement_cases! {
     watch_settlement_off: ("watch=false\n", WatchMode::Off),
     watch_settlement_legacy: ("watch=true\n", WatchMode::Legacy),
 }
+
+fn prove_watched_tree(repo: &Repo) -> (Report, Result<(), cjin_runner::RunFault>) {
+    repo.store.start_call(&CallStart {
+        pid: 1, started_ms: 1, folder: repo.top().to_path_buf(), commit: None, kind: CallKind::Prove,
+    }).unwrap();
+    let mut report = Report::default();
+    let (_, result) = repo.with_world(|world| {
+        let mut config = world.config.clone();
+        config.watch = settings_from_named(
+            PlaceRead::Text("[watch]\nmode='files'\nsettle_ms=0\n".into()), Path::new("jin.toml"),
+        ).unwrap().watch;
+        let world = World { config: &config, ..*world };
+        let ask = Ask {
+            include_ignored: false, level: "rit".into(), zone: None, base: "HEAD".into(),
+            commit: "HEAD".into(), plan: false, full: true, because: "asked".into(), jobs: 1,
+            default_base: DefaultBase::None,
+        };
+        cjin_procedure::prove_on_clock(
+            &world, &repo.store, Some(&QuietWatcher(WatchMode::Files)), &ask, &mut report, &|| Duration::ZERO,
+        )
+    });
+    (report, result)
+}
+
+#[test]
+fn spec_12_2_refused_queued_receipt_blocks_its_ancestors() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.refuse = Some("the code no longer holds.".into());
+    repo.materialise();
+    let (report, result) = prove_watched_tree(&repo);
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(report.exit, 5, "SPEC 12.2: {}", report.text());
+    assert!(report.text().contains("no longer holds"), "SPEC 12.2: {}", report.text());
+    for (node, level) in [("zone:a", "zut"), ("zone:a", "zit"), ("repo", "rit")] {
+        assert!(repo.store.latest_receipt(node, level).unwrap().is_none(), "SPEC 12.2: {node} {level}: {}", report.text());
+    }
+    assert!(!repo.store.observations_of(&["py:a/test_one.py::test_one".into()]).unwrap().is_empty(),
+        "SPEC 12.2: settled result lost: {}", report.text());
+}
+
+#[test]
+fn spec_12_2_second_receipt_write_failure_keeps_first_and_stops_later_writes() {
+    use std::sync::atomic::Ordering;
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.unusable_at = Some(("save_receipt_with_config", "second receipt write failed".into()));
+    repo.reads_window.calls_before_failure.store(1, Ordering::SeqCst);
+    repo.materialise();
+    let (report, result) = prove_watched_tree(&repo);
+    assert!(result.is_err(), "SPEC 7.8: {}", report.text());
+    assert!(repo.reads_window.failure_seen.load(Ordering::SeqCst), "SPEC 7.8: second write not reached");
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some(), "SPEC 7.8: {}", report.text());
+    for (node, level) in [("zone:a", "zit"), ("zone:b", "zut"), ("repo", "rit")] {
+        assert!(repo.store.latest_receipt(node, level).unwrap().is_none(), "SPEC 7.8: {node} {level}: {}", report.text());
+    }
+}

@@ -17,10 +17,7 @@ impl WatchDecision {
                 groups.entry(id).or_default().push(run);
             }
         }
-        let mut decision = Self {
-            lost: reports.iter().any(|report| matches!(report, WatchReport::Lost { .. })),
-            ..Self::default()
-        };
+        let mut decision = Self::default();
         for id in ran.iter().filter_map(|run| run.staged_run.as_deref()) {
             let Some(group) = groups.remove(id) else { continue };
             match judge_group(watcher, &group, reports) {

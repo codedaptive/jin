@@ -1,10 +1,12 @@
 // codechi:test zut
-use super::settle_deadline;
+use super::{decide, settle_deadline};
 use crate::apply_watch_decision::apply_watch_decision;
 use crate::watch_decision::WatchDecision;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::{Ran, Report};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use cjin_rows::{CannotWatch, Row, RunEvidence, RunWatchReports, WatchJudge, WatchJudgment, WatchMode, WatchReport, Watcher};
+use std::path::PathBuf;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 fn run(start: Instant, test: &str, stage: &str) -> Ran {
     Ran {
@@ -54,4 +56,60 @@ fn settlement_clears_provisional_ids_but_retains_each_settled_result() {
         assert_eq!(report.ran.iter().map(|run| run.result_id.as_str()).collect::<Vec<_>>(), ids, "{name}");
         assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), pending, "{name}");
     }
+}
+
+#[test]
+fn lost_reports_add_a_finding_without_replacing_the_first_unkept_line() {
+    let mut report = Report {
+        ran: vec![run(Instant::now(), "py:affected", "r1")],
+        unkept_line: Some("earlier".into()),
+        ..Report::default()
+    };
+    apply_watch_decision(&mut report, &WatchDecision { lost: true, ..Default::default() }, true);
+    assert_eq!(report.unkept_line.as_deref(), Some("earlier"));
+    assert_eq!(report.findings.len(), 1);
+    assert!(report.findings[0].contains("lost reports"));
+    assert!(report.findings[0].contains("py:affected"));
+}
+
+struct LossJudge;
+
+impl Watcher for LossJudge {
+    fn mode(&self) -> WatchMode { WatchMode::Files }
+    fn start(&self, _: &[PathBuf]) -> Result<(), CannotWatch> { unreachable!() }
+    fn reports_for_run(&self, _: SystemTime, _: Instant) -> RunWatchReports { unreachable!() }
+    fn drain_until(&self, _: Instant) -> Vec<WatchReport> { unreachable!() }
+}
+
+impl WatchJudge for LossJudge {
+    fn judge(&self, (_, start): (SystemTime, Instant), _: &[Row], _: &RunEvidence, reports: &[WatchReport]) -> WatchJudgment {
+        if reports.iter().any(|r| matches!(r, WatchReport::Lost { received, .. } if *received > start)) {
+            WatchJudgment::Lost
+        } else {
+            WatchJudgment::Kept
+        }
+    }
+}
+
+#[test]
+fn only_loss_judged_against_a_staged_run_withdraws_it() {
+    let since = Instant::now();
+    let mut unstaged = run(since, "a", "r0");
+    unstaged.staged_run = None;
+    let runs = [unstaged, run(since + Duration::from_millis(2), "b", "r1")];
+    for (ms, withdraw) in [(1, false), (2, false), (3, true)] {
+        let reports = [WatchReport::Lost { since, received: since + Duration::from_millis(ms) }];
+        let decision = WatchDecision::judge(&LossJudge, &runs, &reports);
+        assert_eq!(decision.withdraw("r1"), withdraw, "loss at {ms} ms");
+    }
+}
+
+#[test]
+fn an_overflowing_window_fails_before_draining_or_publishing() {
+    let mut report = Report { ran: vec![run(Instant::now(), "a", "r1")], ..Report::default() };
+    assert!(matches!(decide(&LossJudge, Duration::MAX, &mut report, None, false), Err(cjin_runner::RunFault::Failed(_))));
+    assert_eq!(report.faults[0].reason, "cannot-watch");
+    assert!(report.ran[0].result_id.is_empty());
+    assert!(report.ran[0].staged_run.is_none());
+    assert_eq!(report.receipt_written, Some(false));
 }

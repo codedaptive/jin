@@ -30,7 +30,7 @@ impl WatchWork {
             if self.told { return Ok(()); }
             return flush_receipts(world, missing, entries, &BTreeSet::new(), report);
         }
-        let decision = decide(watcher, window, &report.ran, missing.latest_listing_end(), self.told);
+        let decision = decide(watcher, window, report, missing.latest_listing_end(), self.told)?;
         self.told = decision.told;
         report.told |= decision.told;
         let result = publish(missing, &decision, &report.ran, &listings);
@@ -52,18 +52,24 @@ fn retryable_read(missing: &MissingStore, report: &Report) -> bool {
 }
 
 fn decide(
-    watcher: &dyn WatchJudge, window: Duration, ran: &[Ran], listing_end: Option<Instant>, told: bool,
-) -> WatchDecision {
+    watcher: &dyn WatchJudge, window: Duration, report: &mut Report, listing_end: Option<Instant>, told: bool,
+) -> Result<WatchDecision, RunFault> {
     if told {
-        return WatchDecision { told: true, ..WatchDecision::default() };
+        return Ok(WatchDecision { told: true, ..WatchDecision::default() });
     }
-    let deadline = settle_deadline(ran, listing_end, window);
-    let reports = watcher.drain_until(deadline.unwrap_or_else(Instant::now));
-    let decision = WatchDecision::judge(watcher, ran, &reports);
+    let Some(deadline) = settle_deadline(&report.ran, listing_end, window) else {
+        apply_watch_decision(report, &WatchDecision::default(), false);
+        report.receipt_written = Some(false);
+        let fault = cjin_cases::ToolFault::new("cannot-watch", "The same command with a shorter settle_ms");
+        report.add_fault(fault.clone());
+        return Err(RunFault::Failed(fault.error("the watch settlement deadline is outside the clock's range")));
+    };
+    let reports = watcher.drain_until(deadline);
+    let decision = WatchDecision::judge(watcher, &report.ran, &reports);
     if cjin_runner::stop_requested() {
-        return WatchDecision { told: true, ..WatchDecision::default() };
+        return Ok(WatchDecision { told: true, ..WatchDecision::default() });
     }
-    decision
+    Ok(decision)
 }
 
 #[cfg(test)]
@@ -71,11 +77,13 @@ fn decide(
 mod settle_tests;
 
 fn settle_deadline(ran: &[Ran], listing_end: Option<Instant>, window: Duration) -> Option<Instant> {
-    let latest = ran.iter().map(|run| {
-        let elapsed = run.ended_at.duration_since(run.started).unwrap_or_default();
-        run.started_monotonic.checked_add(elapsed).unwrap_or(run.started_monotonic)
-    }).chain(listing_end).max()?;
-    Some(latest.checked_add(window).unwrap_or(latest))
+    let mut latest = listing_end;
+    for run in ran {
+        let elapsed = run.ended_at.duration_since(run.started).ok()?;
+        let end = run.started_monotonic.checked_add(elapsed)?;
+        latest = latest.max(Some(end));
+    }
+    latest?.checked_add(window)
 }
 
 fn publish(
