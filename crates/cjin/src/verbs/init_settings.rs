@@ -6,6 +6,10 @@ use cjin_runner::RunFault;
 use cjin_zonemap::zone_tables;
 use std::path::Path;
 
+#[cfg(test)]
+#[path = "init_settings_tests.rs"]
+mod tests;
+
 pub(super) struct InitSettings {
     source: SettingsSource,
     first_read: Option<String>,
@@ -14,8 +18,8 @@ pub(super) struct InitSettings {
 }
 
 impl InitSettings {
-    pub(super) fn open(top: &Path) -> Result<Self, String> {
-        Ok(Self { source: read_settings(top)?, first_read: None, pending: None, fragment: String::new() })
+    pub(super) fn open(top: &Path, may_create: bool) -> Result<Self, String> {
+        Ok(Self { source: read_settings(top, may_create)?, first_read: None, pending: None, fragment: String::new() })
     }
 
     pub(super) fn name(&self) -> &Path {

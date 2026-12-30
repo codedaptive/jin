@@ -52,7 +52,7 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
     let repo = cjin_repo_git::open_repo(&cwd)?;
     let id = crate::first_commit::first_commit(&repo)?;
     let home_folder = crate::context::call_home();
-    let mut settings = InitSettings::open(&repo.top)?;
+    let mut settings = InitSettings::open(&repo.top, !undeclared)?;
     let name = settings.name().display().to_string();
     let mut done = Vec::new();
     let mut config = match settings.config() {

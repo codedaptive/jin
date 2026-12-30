@@ -6,18 +6,18 @@ use cjin_config::{settings_from_named, settings_from_places, PlaceRead};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-pub(crate) fn read_settings(top: &Path) -> Result<SettingsSource, String> {
+pub(crate) fn read_settings(top: &Path, may_create: bool) -> Result<SettingsSource, String> {
     match std::env::var_os("CJIN_CONFIG").filter(|value| !value.is_empty()) {
-        Some(value) => named_source(PathBuf::from(value)),
+        Some(value) => named_source(PathBuf::from(value), may_create),
         None => placed_source(top),
     }
 }
 
-fn named_source(path: PathBuf) -> Result<SettingsSource, String> {
+fn named_source(path: PathBuf, may_create: bool) -> Result<SettingsSource, String> {
     let read = text_place(&path);
     let text = text_of(&read);
     let config = match read {
-        PlaceRead::Absent => None,
+        PlaceRead::Absent if may_create => None,
         read => Some(settings_from_named(read, &path)?),
     };
     let table = table_of(text.as_deref(), &path)?;
