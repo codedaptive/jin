@@ -3484,15 +3484,16 @@ fails there is the tool fault `git` (rule 13.1), met before anything is written.
 writes no record, since it has no store (rule 12.1). [answer]
 
 A close that fails is feedback (rule 13.2): the call says so in one line, `call not closed: <reason>`, with the
-reason as the store gave it, among the findings in the text report and in `--json`, and its exit does not change. No answer rests on the close, and the record ages out one hour after the call's last write, as an unclosed
-one does (rule 12.5). A store that failed earlier in the call decides the exit as rule 7.8 says. [answer]
+reason as the store gave it, among the findings in the text report and in `--json`, and its exit does not change. No answer rests on the close, and what the call holds ages out one hour after its last write to the store, as
+an unclosed call's holds do (rule 12.5). Its record stays open, as below. A store that failed earlier in the call decides the exit as rule 7.8 says. [answer]
 
 The record names the process that made it, by its id and when it started. It records history. Rule 10.14 does not
-clear it. Jin neither waits on it nor goes around it. Jin keeps the newest 20 open records by start order. What an
+clear it. Jin neither waits on it nor goes around it. Jin keeps the newest 20 open records by start order. An open record never ages out by time: it goes only when 20
+newer open records are kept. What an
 open call holds (rule 12.5) is kept apart from these records: it is held until the call closes, or one hour after the
 call's last write to the store, whichever is first, whether or not its record is among the newest 20.
 
-`show` names each such call with no recorded end and says only that. The record selects no test, keeps none from
+`show` names each call whose open record Jin keeps, `prove`, `init` and `forget` alike, and says only that. The record selects no test, keeps none from
 running, removes no result or receipt and makes no dispute. [Bob]
 
 ## 13. Tool faults and feedback
@@ -3658,7 +3659,7 @@ The feedback, by the rule that makes it:
 | A folder Jin could not remove (a working folder, a staged program folder, a temporary folder or a cache it lets go): its path and the reason | 11.10 |
 | A Cargo test binary whose listing Jin could not read: the binary, the listing and the line | 11.11 |
 | A test file run still going, on standard error at 30 seconds and at each doubling | 13.6 |
-| A `prove` with no recorded end, in `show` | 12.6 |
+| A call with no recorded end (`prove`, `init` or `forget`), in `show` | 12.6 |
 
 13.5 Every tool fault a call meets is written as one line to the fault log that the code-chi tools share,
 `~/.local/state/code-chi/tool-faults.log` under the home folder Jin is given, on every system and whatever
