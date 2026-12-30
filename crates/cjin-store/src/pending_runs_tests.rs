@@ -2,7 +2,7 @@ use super::PendingRuns;
 use crate::{SavedRun, UnsettledListing, UnsettledListingOutcome, UnsettledRun};
 use std::time::{Duration, UNIX_EPOCH};
 
-fn stage(pending: &mut PendingRuns, root: &str, seconds: u64, count: usize) -> Vec<String> {
+fn stage(pending: &mut PendingRuns, root: &str, elapsed: Duration, count: usize) -> Vec<String> {
     let runs: Vec<_> = (0..count)
         .map(|_| SavedRun {
             test: "a", key: "k", rows: &[], duration_ms: None, platform: "macos", outcome: "pass",
@@ -11,16 +11,16 @@ fn stage(pending: &mut PendingRuns, root: &str, seconds: u64, count: usize) -> V
         .collect();
     pending.stage_run(
         UnsettledRun {
-            runs: &runs, ended_at: UNIX_EPOCH + Duration::from_secs(seconds), runner: "cargo", root,
+            runs: &runs, ended_at: UNIX_EPOCH + elapsed, runner: "cargo", root,
             tools: &[], files: &[], replaced: &[], kept: &[],
         },
         None,
     )
 }
 
-fn list(pending: &mut PendingRuns, source: &str, seconds: u64) -> String {
+fn list(pending: &mut PendingRuns, source: &str, elapsed: Duration) -> String {
     pending.stage_listing(UnsettledListing {
-        source, key: "k", rows: &[], ended_at: UNIX_EPOCH + Duration::from_secs(seconds),
+        source, key: "k", rows: &[], ended_at: UNIX_EPOCH + elapsed,
         outcome: UnsettledListingOutcome::Failed { failure: "no" },
     })
 }
@@ -32,8 +32,8 @@ fn roots(pending: &PendingRuns) -> Vec<&str> {
 #[test]
 fn only_distinct_result_ids_are_marked_as_staged() {
     let mut pending = PendingRuns::default();
-    let ids = stage(&mut pending, "one", 1, 2);
-    let listing = list(&mut pending, "cargo:one", 1);
+    let ids = stage(&mut pending, "one", Duration::from_secs(1), 2);
+    let listing = list(&mut pending, "cargo:one", Duration::from_secs(1));
     assert_eq!((ids.len(), &pending.batches()[0].ids), (2, &ids));
     assert_ne!(ids[0], ids[1]);
     assert_eq!(pending.listings()[0].id, listing);
@@ -51,11 +51,19 @@ fn only_distinct_result_ids_are_marked_as_staged() {
 #[test]
 fn keeps_runs_and_listings_in_run_end_order() {
     let mut pending = PendingRuns::default();
-    for (name, seconds) in [("late", 3), ("early", 1), ("late again", 3), ("middle", 2)] {
-        stage(&mut pending, name, seconds, 1);
-        list(&mut pending, name, seconds);
+    for (name, elapsed) in [
+        ("late", Duration::from_secs(3)),
+        ("sub-ms late", Duration::from_nanos(2_000_000_900)),
+        ("early", Duration::from_secs(1)),
+        ("late again", Duration::from_secs(3)),
+        ("sub-ms early", Duration::from_nanos(2_000_000_100)),
+        ("sub-ms early again", Duration::from_nanos(2_000_000_100)),
+        ("middle", Duration::from_secs(2)),
+    ] {
+        stage(&mut pending, name, elapsed, 1);
+        list(&mut pending, name, elapsed);
     }
-    let expected = ["early", "middle", "late", "late again"];
+    let expected = ["early", "middle", "sub-ms early", "sub-ms early again", "sub-ms late", "late", "late again"];
     assert_eq!(roots(&pending), expected);
     assert_eq!(pending.listings().iter().map(|listing| listing.source.as_str()).collect::<Vec<_>>(), expected);
 }
@@ -63,8 +71,8 @@ fn keeps_runs_and_listings_in_run_end_order() {
 #[test]
 fn withdraws_whole_runs_and_leaves_the_others() {
     let mut pending = PendingRuns::default();
-    let first = stage(&mut pending, "first", 1, 2);
-    let second = stage(&mut pending, "second", 2, 2);
+    let first = stage(&mut pending, "first", Duration::from_secs(1), 2);
+    let second = stage(&mut pending, "second", Duration::from_secs(2), 2);
     let part_of_second = [first[0].clone(), first[1].clone(), second[0].clone()];
     assert!(pending.withdraw_run(&part_of_second).is_err());
     assert_eq!(roots(&pending), ["first", "second"]);
@@ -77,8 +85,8 @@ fn withdraws_whole_runs_and_leaves_the_others() {
 #[test]
 fn withdraws_only_the_named_listing() {
     let mut pending = PendingRuns::default();
-    let removed = list(&mut pending, "removed", 1);
-    list(&mut pending, "kept", 2);
+    let removed = list(&mut pending, "removed", Duration::from_secs(1));
+    list(&mut pending, "kept", Duration::from_secs(2));
     pending.withdraw_listing(&removed);
     assert_eq!(pending.listings().len(), 1);
     assert_eq!(pending.listings()[0].source, "kept");
@@ -88,11 +96,11 @@ fn withdraws_only_the_named_listing() {
 fn stays_active_once_anything_was_staged() {
     let mut runs = PendingRuns::default();
     assert!(!runs.active());
-    let ids = stage(&mut runs, "one", 1, 1);
+    let ids = stage(&mut runs, "one", Duration::from_secs(1), 1);
     assert_eq!(runs.withdraw_run(&ids), Ok(()));
     assert!(runs.active());
     let mut listings = PendingRuns::default();
-    let id = list(&mut listings, "one", 1);
+    let id = list(&mut listings, "one", Duration::from_secs(1));
     listings.withdraw_listing(&id);
     assert!(listings.active());
 }

@@ -8,8 +8,8 @@ const STAGED_LISTING: &str = "staged-listing-";
 #[derive(Default)]
 pub struct PendingRuns {
     active: bool,
-    batches: Vec<PendingBatch>,
-    listings: Vec<PendingListing>,
+    batches: InEndOrder<PendingBatch>,
+    listings: InEndOrder<PendingListing>,
 }
 
 impl PendingRuns {
@@ -19,25 +19,21 @@ impl PendingRuns {
 
     pub fn stage_run(&mut self, batch: UnsettledRun<'_>, build: Option<&str>) -> Vec<String> {
         let ids: Vec<String> = batch.runs.iter().map(|_| new_id(STAGED_RESULT)).collect();
-        let kept = PendingBatch::of(batch, ids.clone(), build);
-        let at = self.batches.partition_point(|earlier| earlier.ended_ms <= kept.ended_ms);
-        self.batches.insert(at, kept);
+        self.batches.insert(batch.ended_at, PendingBatch::of(batch, ids.clone(), build));
         self.active = true;
         ids
     }
 
     pub fn stage_listing(&mut self, listing: UnsettledListing<'_>) -> String {
         let id = new_id(STAGED_LISTING);
-        let kept = PendingListing::of(listing, id.clone());
-        let at = self.listings.partition_point(|earlier| earlier.ended_ms <= kept.ended_ms);
-        self.listings.insert(at, kept);
+        self.listings.insert(listing.ended_at, PendingListing::of(listing, id.clone()));
         self.active = true;
         id
     }
 
     pub fn withdraw_run(&mut self, ids: &[String]) -> Result<(), String> {
         let named = |id: &String| ids.contains(id);
-        if self.batches.iter().any(|batch| batch.ids.iter().any(named) && !batch.ids.iter().all(named)) {
+        if self.batches.items.iter().any(|batch| batch.ids.iter().any(named) && !batch.ids.iter().all(named)) {
             return Err("a withdrawal must name every result of a run".into());
         }
         self.batches.retain(|batch| !batch.ids.iter().any(named));
@@ -53,11 +49,36 @@ impl PendingRuns {
     }
 
     pub fn batches(&self) -> &[PendingBatch] {
-        &self.batches
+        &self.batches.items
     }
 
     pub fn listings(&self) -> &[PendingListing] {
-        &self.listings
+        &self.listings.items
+    }
+}
+
+struct InEndOrder<T> {
+    ends: Vec<SystemTime>,
+    items: Vec<T>,
+}
+
+impl<T> Default for InEndOrder<T> {
+    fn default() -> Self {
+        InEndOrder { ends: Vec::new(), items: Vec::new() }
+    }
+}
+
+impl<T> InEndOrder<T> {
+    fn insert(&mut self, end: SystemTime, item: T) {
+        let at = self.ends.partition_point(|earlier| *earlier <= end);
+        self.ends.insert(at, end);
+        self.items.insert(at, item);
+    }
+
+    fn retain(&mut self, keep: impl Fn(&T) -> bool) {
+        let mut items = self.items.iter();
+        self.ends.retain(|_| items.next().is_some_and(&keep));
+        self.items.retain(keep);
     }
 }
 
