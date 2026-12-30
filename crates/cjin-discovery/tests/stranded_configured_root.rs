@@ -33,10 +33,10 @@ fn fresh_refusals_use_the_deepest_configured_root() {
             output: "", caller: "test", group: None, reason: None,
         }, &[]).unwrap();
         let walk = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a/sub/test_x.py".into()], program: None }];
-        let _configured = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into(), "a/sub".into()], program: None }];
+        let configured = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into(), "a/sub".into()], program: None }];
         let runner = Fake { listing_error: Some(error), ..Fake::default() };
         let (_, _, _, refused) = discover_picked(
-            &walk, &_configured, &|_| &runner, &|_| {}, &|_| ABSENT.into(), &MissingStore::new(&db), &|_| true,
+            &walk, &configured, &|_| &runner, &|_| {}, &|_| ABSENT.into(), &MissingStore::new(&db), &|_| true,
         ).unwrap();
         let expected = "py:a/sub/test_x.py::test_x tests a/src.py, which no longer exists. Delete the test or point it at the new file.";
         if !refused.fatal.as_deref().is_some_and(|text| text.contains(expected)) {

@@ -9,7 +9,7 @@ impl Run<'_> {
         }
         let world = self.world;
         let (tests, mut refused) = match cjin_discovery::discover_picked(
-            configs, &world.config.runners, &|kind| world.runners.runner(kind),&|roots| world.runners.prebuild(roots),
+            configs, &world.config.runners, &|kind| world.runners.runner(kind), &|roots| world.runners.prebuild(roots),
             &|row| world.rows.current(row), self.missing, &|_| false,
         ) {
             Ok((tests, _, _, refused)) => {
