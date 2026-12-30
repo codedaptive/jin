@@ -103,7 +103,7 @@ fn prove_within_shares_one_bound_with_the_runners() {
             default_base: DefaultBase::None,
         };
         let mut report = Report::default();
-        cjin_procedure::prove_within(world, &repo.store, &ask, &mut report, &bound).1.unwrap();
+        cjin_procedure::prove_within(world, &repo.store, None, &ask, &mut report, &bound).1.unwrap();
         assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
         assert!(report.answered.is_empty(), "{}", report.text());
         assert!(report.check_deadline.is_some(), "{}", report.text());

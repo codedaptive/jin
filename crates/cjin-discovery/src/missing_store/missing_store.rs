@@ -4,7 +4,7 @@ use cjin_store::{RunSettlement, Store, Unusable};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub struct MissingStore<'a> {
     pub(super) inner: &'a (dyn Store + Sync),
@@ -16,6 +16,7 @@ pub struct MissingStore<'a> {
     pub(crate) settlement: Option<&'a (dyn RunSettlement + Sync)>,
     pub(super) staged: Mutex<Vec<(String, String)>>,
     pub(super) drafts: Mutex<BTreeMap<String, ListingAttempt>>,
+    pub(super) listing_end: Mutex<Option<Instant>>,
     first_call: OnceLock<Duration>,
 }
 
@@ -25,6 +26,7 @@ impl<'a> MissingStore<'a> {
             inner, clock: None, unusable: Mutex::new(None), saved: Mutex::new(Vec::new()),
             save_failed: AtomicBool::new(false), refused: AtomicBool::new(false), first_call: OnceLock::new(),
             settlement: None, staged: Mutex::new(Vec::new()), drafts: Mutex::new(BTreeMap::new()),
+            listing_end: Mutex::new(None),
         }
     }
 

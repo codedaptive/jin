@@ -125,23 +125,24 @@ impl Run<'_> {
             full: picked.all.is_some() && left_out + skipped + uncollected == 0, left_out: left_out + skipped + uncollected };
         let had_receipt_to_write = report.receipt_to_write;
         report.receipt_to_write |= ran == report.ran.len();
-        match write(self, id, level, &changed, held, &files)? {
-            Ok(rid) if rid.is_empty() => {
-                let reason = self.missing.unusable_reason();
-                if reason.is_none() { report.receipt_to_write = had_receipt_to_write; }
-                Ok(reason.map_or(Step::Holds(rid), |reason| not_kept(level, id, &reason)))
-            }
+        let (receipt, kept) = write(self, id, level, &changed, held, &files)?;
+        let entry = crate::queued_receipt::QueuedReceipt {
+            receipt, kept, previous: changed.receipt, runs: ran..report.ran.len(), left_out, left_files,
+        };
+        if self.watch.is_some() {
+            let rid = entry.receipt.id();
+            self.work.receipts.push(entry);
+            report.receipt_to_write = had_receipt_to_write;
+            return Ok(Step::Holds(rid));
+        }
+        match crate::save_receipt::save_receipt(world, self.missing, &entry, report)? {
             Ok(rid) => {
-                let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
-                report.receipt_to_write = had_receipt_to_write;
-                report.saved_runs = report.ran.len();
-                if left_out > 0 {
-                    report.findings.push(format!(
-                        "{id} {level}: {left_out} listed tests in {left_files} files were left out: they declare no level and have no level to run at, \
-                         so its receipt stands only for the tests it holds (partial)."
-                    ));
+                if rid.is_empty() {
+                    if let Some(reason) = self.missing.unusable_reason() {
+                        return Ok(not_kept(level, id, &reason));
+                    }
                 }
-                crate::held_carried::held_carried(report, id, level, &rid, changed.receipt.as_ref(), receipt.as_ref());
+                report.receipt_to_write = had_receipt_to_write;
                 Ok(Step::Holds(rid))
             }
             Err(why) => Ok(refused_receipt(report, id, level, &why)),

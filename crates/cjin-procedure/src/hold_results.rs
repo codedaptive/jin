@@ -5,8 +5,6 @@ impl Run<'_> {
         if self.ask.plan || (results.is_empty() && receipts.is_empty()) {
             return Ok(());
         }
-        self.world.store.hold_answered(results, receipts, &[]).map_err(|e| crate::store_write_fault::store_write_fault(&e))?;
-        crate::store_ready::store_ready(self.missing)?;
-        Ok(())
+        crate::hold_answered::hold_answered(self.world, self.missing, results, receipts)
     }
 }

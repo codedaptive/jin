@@ -58,7 +58,7 @@ macro_rules! stopped_slow_store_rows {
                 };
                 let mut report = cjin_report::Report::default();
                 let clock = || Duration::from_secs(if cjin_runner::stop_requested() || cjin_runner::deadline().is_some() { $at } else { 0 });
-                let (proved, result) = cjin_procedure::prove_on_clock(world, &repo.store, &ask, &mut report, &clock);
+                let (proved, result) = cjin_procedure::prove_on_clock(world, &repo.store, None, &ask, &mut report, &clock);
                 (report, proved, result)
             });
             let text = report.text();

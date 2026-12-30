@@ -351,6 +351,16 @@ mod runs_at;
 #[cfg(test)]
 mod runs_at_tests;
 mod runs_ended_since;
+mod hold_answered;
+mod queued_receipt;
+mod save_receipt;
+mod flush_receipts;
+mod watch_work;
+mod watch_save_failed;
+mod settle;
+mod watch_decision;
+mod apply_watch_decision;
+mod watch_told;
 mod saved_work;
 #[cfg(test)]
 mod saved_work_tests;

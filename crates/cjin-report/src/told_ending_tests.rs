@@ -58,6 +58,30 @@ fn told_exit_five_completes_kept_then_lost_before_repeat() {
     assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept. Repeat the same command."));
 }
 
+#[test]
+fn told_ending_keeps_the_watch_line_once_even_after_a_late_stop() {
+    const WATCH: &str = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
+    const BARE: &str = "Jin was told to stop; it ended 0 runs and launched nothing more.";
+    const REPEATED: &str = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept. Repeat the same command.";
+    for (stop, held, expected) in [
+        (None, WATCH, Some(REPEATED)),
+        (Some(BARE), WATCH, Some(REPEATED)),
+        (Some(WATCH), BARE, Some(WATCH)),
+        (Some("the bound passed"), WATCH, Some("the bound passed")),
+        (Some("ran fail py:t"), WATCH, Some("ran fail py:t")),
+    ] {
+        let mut report = Report { told: true, stop_line: stop.map(String::from), ..Report::default() };
+        if stop == Some("ran fail py:t") {
+            report.ran.push(row("fail"));
+        }
+        report.hold_ending(held.into());
+        report.told_ending(0);
+        assert_eq!(report.stop_line.as_deref(), expected, "{stop:?}");
+        assert_eq!(report.text().matches("Jin was told to stop;").count(), 1, "{stop:?}");
+        assert!(report.text().contains(WATCH), "{stop:?}");
+    }
+}
+
 told_ending_rows! {
     told_nothing_left: (true, "none", 5,
         Some("Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command."),

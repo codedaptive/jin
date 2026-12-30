@@ -24,6 +24,8 @@ pub(crate) struct Run<'a> {
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
     pub settlement: &'a (dyn cjin_store::RunSettlement + Sync),
+    pub watch: Option<(&'a dyn cjin_rows::WatchJudge, Duration)>,
+    pub work: &'a mut crate::watch_work::WatchWork,
     pub ask: &'a Ask,
     pub scope: Scope,
     pub left_out_names: &'a mut BTreeSet<String>,
@@ -65,15 +67,19 @@ pub(crate) struct Run<'a> {
     pub ended_runners: BTreeSet<String>,
 }
 
-pub fn prove(world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), ask: &Ask, report: &mut Report) -> (Proved, Result<(), RunFault>) {
+pub fn prove(
+    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), watcher: Option<&dyn cjin_rows::WatchJudge>,
+    ask: &Ask, report: &mut Report,
+) -> (Proved, Result<(), RunFault>) {
     let started = Instant::now();
-    prove_on_clock(world, settlement, ask, report, &move || started.elapsed())
+    prove_on_clock(world, settlement, watcher, ask, report, &move || started.elapsed())
 }
 
 pub fn prove_on_clock(
-    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
+    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), watcher: Option<&dyn cjin_rows::WatchJudge>,
+    ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
 ) -> (Proved, Result<(), RunFault>) {
-    crate::prove_within(world, settlement, ask, report, &BoundedRows::new(world.rows, clock, CHECK_BUDGET))
+    crate::prove_within(world, settlement, watcher, ask, report, &BoundedRows::new(world.rows, clock, CHECK_BUDGET))
 }
 
 impl Run<'_> {

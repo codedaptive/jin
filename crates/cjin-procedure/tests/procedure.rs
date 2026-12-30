@@ -14,7 +14,7 @@ fn scope_errors_are_tool_faults() {
         let repo = Repo::new();
         let error = repo.with_world(|world| {
             let ask = cjin_procedure::Ask { level: level.into(), zone: zone.map(str::to_owned), base: base.into(), commit: base.into(), ..Default::default() };
-            stand_ins::failed(cjin_procedure::prove(world, &repo.store, &ask, &mut cjin_report::Report::default()).1)
+            stand_ins::failed(cjin_procedure::prove(world, &repo.store, None, &ask, &mut cjin_report::Report::default()).1)
         });
         assert!(error.starts_with("4:"), "{name}: {error}");
         if name == "unknown base" {
@@ -208,7 +208,7 @@ fn plan_names_failed_cargo_root_and_keeps_other_root() {
         let world = cjin_procedure::World { config: &config, ..*world };
         let ask = cjin_procedure::Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), plan: true, jobs: 1, ..Default::default() };
         let mut report = cjin_report::Report::default();
-        let (_, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut report);
+        let (_, result) = cjin_procedure::prove(&world, &repo.store, None, &ask, &mut report);
         assert!(result.is_ok(), "{result:?} {}", report.text());
         report
     });
@@ -252,7 +252,7 @@ fn plan_size_of_a_full_run_never_counts_a_failed_root() {
             because: "check the full set".into(), jobs: 1, ..Default::default()
         };
         let mut report = cjin_report::Report::default();
-        let (_, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut report);
+        let (_, result) = cjin_procedure::prove(&world, &repo.store, None, &ask, &mut report);
         assert!(result.is_ok(), "{result:?} {}", report.text());
         report
     });

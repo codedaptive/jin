@@ -120,6 +120,10 @@ mod told_ending_tests;
 mod told_stop_line;
 #[cfg(test)]
 mod told_stop_line_tests;
+mod told_not_kept_line;
+pub use told_not_kept_line::told_not_kept_line;
+#[cfg(test)]
+mod told_not_kept_line_tests;
 mod is_told_line;
 #[cfg(test)]
 mod is_told_line_tests;

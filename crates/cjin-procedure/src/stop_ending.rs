@@ -37,7 +37,7 @@ pub(crate) fn stop_ending(
 }
 
 fn reset_unstopped(report: &mut Report) {
-    if report.exit == 1 || !report.stop_kind.is_empty() || no_progress_met(report) {
+    if report.told || report.exit == 1 || !report.stop_kind.is_empty() || no_progress_met(report) {
         return;
     }
     report.stop_line = None;

@@ -106,7 +106,7 @@ fn git_cut_before_git_names_the_change() {
             jobs: 1, include_ignored: false, default_base: DefaultBase::None, because: "".into(),
         };
         let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut report);
+        let (_, result) = cjin_procedure::prove(&world, &repo.store, None, &ask, &mut report);
         assert!(result.is_ok(), "{result:?}: {}", report.text());
         assert!(report.shown_refusal().is_none(), "{}", report.text());
         assert!(report.shown_findings().any(|line| line.contains("how many tests are left is not yet known")), "{}", report.text());

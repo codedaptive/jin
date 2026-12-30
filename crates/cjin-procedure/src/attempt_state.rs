@@ -3,6 +3,8 @@ use std::collections::BTreeSet;
 pub(crate) struct AttemptState<'a> {
     pub proved: &'a mut crate::Proved,
     pub settlement: &'a (dyn cjin_store::RunSettlement + Sync),
+    pub watch: Option<(&'a dyn cjin_rows::WatchJudge, std::time::Duration)>,
+    pub work: &'a mut crate::watch_work::WatchWork,
     pub runs_from: u64,
     pub unlistable: &'a mut bool,
     pub left_out_names: &'a mut BTreeSet<String>,

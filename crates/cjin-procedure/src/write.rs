@@ -1,21 +1,19 @@
-use crate::caller_env_now::caller_env_now;
-use crate::config_digest_now::config_digest_now;
 use crate::failing::{failing, prefixes_of};
 use crate::held::Held;
 use crate::holds::broken;
 use crate::owner_file::owner_file;
 use crate::prove::Run;
 use crate::scope::Changed;
-use crate::{store_write_fault::store_write_fault, World};
+use crate::World;
 use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
 use cjin_rows::OUT;
-use cjin_store::{HeldTest, Receipt, REFUSED_RECEIPT};
+use cjin_store::{HeldTest, Receipt};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, mut held: Held,
-    files: &BTreeMap<String, String>) -> Result<Result<String, String>, cjin_runner::RunFault> {
+    files: &BTreeMap<String, String>) -> Result<(Receipt, Vec<String>), cjin_runner::RunFault> {
     let (world, scope) = (run.world, &run.scope);
     let (code, node_files) = scope.code(id);
     let mut tests: BTreeMap<String, HeldTest> = BTreeMap::new();
@@ -72,14 +70,7 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, mut hel
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
     receipt.complete = complete;
-    match world.store.save_receipt_with_config(&receipt, &caller_env_now(world), &config_digest_now(world)) {
-        Ok(saved) => {
-            run.hold_results(&[], &kept)?;
-            Ok(Ok(saved))
-        }
-        Err(why) if why.starts_with(REFUSED_RECEIPT) => Ok(Err(why[REFUSED_RECEIPT.len()..].to_string())),
-        Err(why) => Err(cjin_runner::RunFault::Failed(store_write_fault(&why))),
-    }
+    Ok((receipt, kept))
 }
 
 fn kept_children(run: &Run) -> Result<Vec<String>, cjin_runner::RunFault> {

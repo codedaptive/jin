@@ -96,7 +96,7 @@ fn no_temp_folder_case(files: &[&str], result_came_back: bool, two_faults: bool)
         let world = World { runners: &runners, ..*world };
         let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove_on_clock(&world, &repo.store, &ask, &mut report, &|| Duration::from_secs(23));
+        let (_, result) = cjin_procedure::prove_on_clock(&world, &repo.store, None, &ask, &mut report, &|| Duration::from_secs(23));
         for file in files {
             assert!(report.pending.iter().any(|(case, _)| case.id == id(file)), "{file}");
         }
@@ -180,7 +180,7 @@ fn slower_path_untraced_listing() {
         let world = World { runners: &ListingPending(vec![]), ..*world };
         let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove_on_clock(&world, &repo.store, &ask, &mut report, &|| Duration::from_secs(29));
+        let (_, result) = cjin_procedure::prove_on_clock(&world, &repo.store, None, &ask, &mut report, &|| Duration::from_secs(29));
         result.unwrap();
         assert!(report.faults.is_empty());
         assert_ne!(report.exit, 4);
@@ -216,7 +216,7 @@ fn slower_path_untraced_root_case(stop: Option<cjin_runner::StopKind>, changed: 
         let world = World { runners: &listing, ..*world };
         let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
-        let _ = cjin_procedure::prove_on_clock(&world, &repo.store, &ask, &mut report, &|| Duration::from_secs(31));
+        let _ = cjin_procedure::prove_on_clock(&world, &repo.store, None, &ask, &mut report, &|| Duration::from_secs(31));
         assert_eq!(report.slower_paths, [SlowerPath {
             reason: SlowerReason::Untraced, met: Duration::from_secs(31),
         }], "{}", report.text());
@@ -246,7 +246,7 @@ fn a_faults_left_no_temp_folder_during_a_listing_is_the_carried_ending() {
         let world = World { runners: &runners, ..*world };
         let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove_on_clock(&world, &repo.store, &ask, &mut report, &|| Duration::from_secs(29));
+        let (_, result) = cjin_procedure::prove_on_clock(&world, &repo.store, None, &ask, &mut report, &|| Duration::from_secs(29));
         let Err(RunFault::Failed(fault_text)) = result else { panic!("result: {result:?}; {}", report.text()) };
         assert_eq!(cjin_cases::ToolFault::from_text(&fault_text), Some(cjin_cases::ToolFault::new(
             "no-temp-folder", "The same command once the temporary folder is one Jin can write")));

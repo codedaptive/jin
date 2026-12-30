@@ -21,7 +21,7 @@ fn unusable_store_after_a_run_names_store_not_ready_and_no_pass_over() {
             full: false, because: "asked".into(), jobs: 1, ..Ask::default()
         };
         let mut report = Report::default();
-        let (proved, result) = prove(world, &repo.store, &ask, &mut report);
+        let (proved, result) = prove(world, &repo.store, None, &ask, &mut report);
         (report, proved, result)
     });
     let text = report.text();
@@ -73,7 +73,7 @@ macro_rules! passed_over_after_unkept_run_rows {
                     full: true, because: "asked".into(), jobs: 1, ..Ask::default()
                 };
                 let mut report = Report::default();
-                let (proved, result) = prove(world, &repo.store, &ask, &mut report);
+                let (proved, result) = prove(world, &repo.store, None, &ask, &mut report);
                 (report, proved, result)
             });
             let text = report.text();
@@ -139,7 +139,7 @@ macro_rules! first_launch_made_when_nothing_fits_rows {
                     full: true, because: "asked".into(), jobs: 1, ..Ask::default()
                 };
                 let mut report = Report::default();
-                let (proved, result) = prove(world, &repo.store, &ask, &mut report);
+                let (proved, result) = prove(world, &repo.store, None, &ask, &mut report);
                 (report, proved, result)
             });
             let text = report.text();
@@ -192,7 +192,7 @@ fn passed_over_batch_remains_named_after_a_later_batch_runs() {
             full: false, because: "asked".into(), jobs: 1, ..Ask::default()
         };
         let mut report = Report::default();
-        let (proved, result) = prove(world, &repo.store, &ask, &mut report);
+        let (proved, result) = prove(world, &repo.store, None, &ask, &mut report);
         (report, proved, result)
     });
     let text = report.text();

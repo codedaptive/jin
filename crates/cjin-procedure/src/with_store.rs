@@ -3,7 +3,7 @@ use crate::{
     late_store::late_store, launch_stop::launch_stop, no_progress_met::no_progress_met,
     probe_store::probe_store, restart_report::restart_report, result_stop::result_stop, results_kept::results_kept, saved_work::saved_work,
     stop_kept::stop_kept, store_leaves_ending::store_leaves_ending, store_ready::store_ready,
-    store_ready_fault::store_ready_fault, unkept_ending::unkept_ending, Ask, BoundedRows, Proved, PruneContext, World,
+    store_ready_fault::store_ready_fault, unkept_ending::unkept_ending, watch_save_failed::watch_save_failed, Ask, BoundedRows, Proved, PruneContext, World,
 };
 use cjin_cases::{push_prune_not_done, ToolFault, STORE_NOT_READY};
 use cjin_discovery::MissingStore;
@@ -33,7 +33,7 @@ pub(crate) fn with_store(
         let stopped = passed_over || stop_met(report, &result);
         if stopped { probe_store(missing); }
         let Err(error) = store_ready(missing) else { return (proved, result) };
-        if !stopped && !retried && missing.read_budget_passed() && open_window(missing, bound) {
+        if !stopped && !retried && !watch_save_failed(world, missing, ask) && missing.read_budget_passed() && open_window(missing, bound) {
             retried = true;
             result = restart_report(report, |report| attempt(report, &mut proved, &mut unlisted));
             continue;
@@ -97,7 +97,7 @@ fn stop_met(report: &Report, result: &Result<(), RunFault>) -> bool {
 }
 
 fn prune_slow_store(world: &World, missing: &MissingStore, ask: &Ask, report: &mut Report) {
-    if ask.plan || !missing.read_budget_passed() {
+    if ask.plan || watch_save_failed(world, missing, ask) || !missing.read_budget_passed() {
         return;
     }
     if let Ok(prune) = crate::saving_prune(&PruneContext {

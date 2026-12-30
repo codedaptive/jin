@@ -95,7 +95,7 @@ fn prove_at_cut(repo: &Repo) -> (Report, cjin_procedure::Proved, Result<(), RunF
             include_ignored: false, plan: false, full: false, because: "asked".into(), jobs: 1,
             default_base: DefaultBase::None };
         let mut report = Report::default();
-        let (proved, result) = cjin_procedure::prove_on_clock(&world, &repo.store, &ask, &mut report,
+        let (proved, result) = cjin_procedure::prove_on_clock(&world, &repo.store, None, &ask, &mut report,
             &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
         (report, proved, result)
     })

@@ -5,7 +5,7 @@ use cjin_report::Ran;
 use std::collections::BTreeSet;
 
 macro_rules! saved_work_rows {
-    ($($name:ident: $listings:expr, $run:expr, $expected:expr);+ $(;)?) => {
+    ($($name:ident: $listings:expr, $run:expr, $expected:expr $(, $stage:literal)?);+ $(;)?) => {
         $(#[test]
         fn $name() {
             let ran = $run.into_iter().map(|(outcome, result_id): (&str, &str)| Ran {
@@ -33,6 +33,7 @@ macro_rules! saved_work_rows {
                 tests_left: vec![],
                 staged_run: None,
             }).collect::<Vec<_>>();
+            $(let mut ran = ran; ran[0].staged_run = Some($stage.into());)?
             assert_eq!(saved_work($listings, &ran), $expected);
         })+
     };
@@ -42,6 +43,7 @@ saved_work_rows! {
     nothing_saved: 0, Vec::<(&str, &str)>::new(), false;
     listing_saved: 1, Vec::<(&str, &str)>::new(), true;
     result_saved: 0, vec![("pass", "r1")], true;
+    provisional_result_is_not_progress: 0, vec![("pass", "r1")], false, "stage-a";
     result_not_saved: 0, vec![("pass", "")], false;
     kept_skip_is_not_saved: 0, vec![("skipped", "r2")], false;
 }

@@ -34,7 +34,7 @@ pub(crate) fn attempt(
         bound,
         ignored,
         missing,
-        settlement: state.settlement,
+        settlement: state.settlement, watch: state.watch, work: state.work,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: std::mem::take(state.proved), wants: BTreeMap::new(), failed: BTreeSet::new(), unsettled,
         uncovered: None, known_uncovered: BTreeSet::new(), deferred: BTreeMap::new(),
@@ -50,7 +50,8 @@ pub(crate) fn attempt(
     run.name_unsaid(report);
     let walked = walked.and(run.report_holds(report, false));
     *state.proved = std::mem::take(&mut run.proved);
-    state.proved.listings_saved = crate::root_listings_saved::root_listings_saved(world.config, &missing.saved_listings());
+    state.proved.listings_saved = run.work.listings_saved
+        + crate::root_listings_saved::root_listings_saved(world.config, &missing.saved_listings());
     state.listed.extend(run.listed.keys().cloned());
     state.refused = std::mem::take(&mut run.refused_roots);
     if !run.unlistable_nodes.is_empty() {
@@ -66,6 +67,12 @@ pub(crate) fn attempt(
     state.told = state.told.take().or(run.told.take());
     state.placement_causes.append(&mut run.placement_causes);
     *state.unlisted = crate::unlisted_in_scope::unlisted_in_scope(world, state).unwrap_or_default();
+    if cut.end.is_some() {
+        let told = state.told.is_some() || cut.end.iter().chain(&cut.later_end).any(|(kind, _)| {
+            matches!(kind, cjin_runner::StopKind::Ended | cjin_runner::StopKind::Refused)
+        });
+        state.work.settle(state.watch, world, missing, state.proved, report, told)?;
+    }
     let ended = walked.or_else(|error| crate::walk_stop::walk_stop(world, state, error, cut, wait_cut, report));
     if let Some(fault) = temp {
         state.placement_causes.push(fault.cause.clone());

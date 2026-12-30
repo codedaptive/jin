@@ -10,12 +10,16 @@ fn ran(result_id: &str, reads: Vec<Row>) -> Ran {
 #[test]
 fn saveable_work_says_whether_a_save_or_a_receipt_has_anything_to_keep() {
     let isolation = |candidate| Row::isolation("tests/a.py", &Default::default(), candidate);
+    let staged = |id, reads| Ran { staged_run: Some("pending".into()), ..ran(id, reads) };
     let file = || Row::new(cjin_rows::WT, "tests/a.py", "h");
     let learn = || (row("pass").case, vec![]);
     for (label, receipt_to_write, saved_runs, runs, pending, expected) in [
         ("nothing finished", false, 0, vec![], vec![], false),
         ("a receipt to write with no run", true, 0, vec![], vec![], true),
         ("a run with a result", false, 0, vec![ran("r1", vec![])], vec![], true),
+        ("a provisional result", false, 0, vec![staged("r1", vec![])], vec![], false),
+        ("a staged isolation read", false, 0, vec![staged("", vec![isolation(false)])], vec![], false),
+        ("a settled result beside a staged one", false, 0, vec![staged("r1", vec![]), ran("r2", vec![])], vec![], true),
         ("an isolation read and no result", false, 0, vec![ran("", vec![isolation(false)])], vec![], true),
         ("a candidate read and no result", false, 0, vec![ran("", vec![isolation(true)])], vec![], true),
         ("only an untracked run", false, 0, vec![ran("", vec![file()])], vec![], false),

@@ -9,16 +9,27 @@ use cjin_store::Store;
 use std::collections::BTreeSet;
 use std::time::Instant;
 
-pub fn prove_within(world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), ask: &Ask, report: &mut Report, bound: &BoundedRows) -> (Proved, Result<(), RunFault>) {
+pub fn prove_within(
+    world: &World, settlement: &(dyn cjin_store::RunSettlement + Sync), watcher: Option<&dyn cjin_rows::WatchJudge>,
+    ask: &Ask, report: &mut Report, bound: &BoundedRows,
+) -> (Proved, Result<(), RunFault>) {
     let runs_from = cjin_runner::runs_ended();
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let now = || bound.now();
     let missing = MissingStore::on_clock(world.store, &now);
-    let missing = if listing_settlement(world.config.watch.resolve(WatchCall::Prove).mode, ask.plan) {
-        missing.with_settlement(settlement)
+    let resolved = world.config.watch.resolve(WatchCall::Prove);
+    let (missing, watch) = if listing_settlement(resolved.mode, ask.plan) {
+        let Some(judge) = watcher.filter(|judge| judge.mode() == resolved.mode) else {
+            let fault = cjin_cases::ToolFault::new("cannot-watch", "Start the configured watch before proving");
+            report.exit = 4;
+            report.add_fault(fault.clone());
+            return (Proved::default(), Err(RunFault::Failed(fault.error("the requested watch is not running"))));
+        };
+        (missing.with_settlement(settlement), Some((judge, std::time::Duration::from_millis(resolved.settle_ms))))
     } else {
-        missing
+        (missing, None)
     };
+    let mut work = crate::watch_work::WatchWork::default();
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
     bound.at(&node, &ask.level);
     let world = &World { store: &missing, rows: bound, ..*world };
@@ -30,16 +41,23 @@ pub fn prove_within(world: &World, settlement: &(dyn cjin_store::RunSettlement +
     let waited = read.map(|()| world.ting.await_ready(until, &paths.left_out));
     let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, runs_from, report, |report, proved, unlisted| {
         let mut state = crate::attempt_state::AttemptState {
-            proved, settlement, runs_from, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
+            proved, settlement, watch, work: &mut work, runs_from, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
             listed: BTreeSet::new(), refused: BTreeSet::new(), told: None, placement_causes: Vec::new(), unlisted, call_scope: crate::call_scope::call_scope(&world.config.zones, ask, None),
         };
         let first = crate::first_attempt::first_attempt(&waited, world, &missing, bound, ask, report, &mut state);
         let ended = crate::ting_result::ting_result(first, world, &missing, bound, ask, report, &mut state);
+        let told = state.told.is_some() || matches!(ended, Err(RunFault::Stopped(
+            cjin_runner::StopKind::Ended | cjin_runner::StopKind::Refused, _
+        )));
+        let settled = state.work.settle(watch, world, &missing, state.proved, report, told);
         crate::name_told::name_told(
             state.told.take().map(|(_, told)| told), crate::runs_ended_since::runs_ended_since(state.runs_from), ended.is_ok(), report,
         );
-        ended
+        ended.and(settled)
     });
+    if work.told {
+        crate::watch_told::watch_told(report, crate::runs_ended_since::runs_ended_since(runs_from));
+    }
     crate::finish_left_out::finish_left_out(report, names);
     report.default_base = ask.default_base.line(&ask.base);
     report.check_deadline = bound.deadline();
@@ -61,6 +79,6 @@ pub fn prove_within(world: &World, settlement: &(dyn cjin_store::RunSettlement +
         report.exit = 1;
     }
     let result = crate::drain_faults_left::drain_faults_left(world, report, result, ask.plan);
-    report.told = cjin_runner::stop_requested();
+    report.told = work.told || cjin_runner::stop_requested();
     (proved, result)
 }

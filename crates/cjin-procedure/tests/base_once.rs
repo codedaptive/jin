@@ -19,7 +19,7 @@ fn prove_diffs_against_the_resolved_commit() {
         default_base: DefaultBase::None,
     };
     let mut report = Report::default();
-    let (_, result) = repo.with_world(|world| cjin_procedure::prove(world, &repo.store, &ask, &mut report));
+    let (_, result) = repo.with_world(|world| cjin_procedure::prove(world, &repo.store, None, &ask, &mut report));
     assert!(result.is_ok(), "{result:?}: {}", report.text());
     assert_eq!(*repo.revisions_read.lock().unwrap(), [commit]);
     assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);

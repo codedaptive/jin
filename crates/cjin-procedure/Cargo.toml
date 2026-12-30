@@ -20,6 +20,7 @@ plain-path = { path = "../plain-path" }
 read-regular = { path = "../read-regular" }
 
 [dev-dependencies]
+cjin-config = { path = "../cjin-config" }
 tempfile = "3"
 cjin-runner = { path = "../cjin-runner", features = ["test-support"] }
 cjin-store-contract = { path = "../cjin-store-contract" }

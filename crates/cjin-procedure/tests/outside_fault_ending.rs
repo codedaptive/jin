@@ -81,7 +81,7 @@ fn outside_fault_ending(check: Check, has_fault: bool) {
                     level: "zut".into(), zone: stored.then(|| "a".into()), base: "HEAD".into(),
                     commit: "HEAD".into(), full: !stored, jobs: 1, ..Default::default()
                 };
-                cjin_procedure::prove_on_clock(&world, &repo.store, &ask, &mut report, &|| Duration::from_secs(23)).1
+                cjin_procedure::prove_on_clock(&world, &repo.store, None, &ask, &mut report, &|| Duration::from_secs(23)).1
             }
             Check::Proven => cjin_procedure::proven(&world, "zut", Some("a"), Some("HEAD"), &mut report),
             Check::StoredForget | Check::EmptyForget => {

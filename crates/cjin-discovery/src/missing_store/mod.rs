@@ -10,8 +10,12 @@ mod history;
 mod in_look;
 mod inventories;
 mod latch_kind;
+mod latest_listing_end;
+#[cfg(test)]
+mod latest_listing_end_tests;
 #[path = "missing_store.rs"]
 mod store;
+mod note_listing_end;
 mod observations;
 mod observations_checked;
 #[cfg(test)]
@@ -33,7 +37,13 @@ mod save_listing_unsettled_tests;
 mod saved_listings;
 #[cfg(test)]
 mod saved_listings_tests;
+mod settle_staged;
+#[cfg(test)]
+mod settle_staged_tests;
 mod take_listing_draft;
+mod take_staged_listings;
+#[cfg(test)]
+mod take_staged_listings_tests;
 mod unless_refused;
 #[cfg(test)]
 mod unless_refused_tests;

@@ -35,7 +35,7 @@ fn later_cargo_launch_fits_each_runner_file() {
             full: true, because: "asked".into(), jobs: 1, ..Ask::default()
         };
         let mut report = Report::default();
-        let (_, result) = prove(world, &repo.store, &ask, &mut report);
+        let (_, result) = prove(world, &repo.store, None, &ask, &mut report);
         (report, result)
     });
     let text = report.text();
@@ -75,7 +75,7 @@ fn file_estimate(source: &str, file: &str, cases: &[(&str, Option<i64>)], file_m
             full: true, because: "asked".into(), jobs: 1, ..Ask::default()
         };
         let mut report = Report::default();
-        let (_, result) = prove(world, &repo.store, &ask, &mut report);
+        let (_, result) = prove(world, &repo.store, None, &ask, &mut report);
         (report, result)
     });
     let text = report.text();

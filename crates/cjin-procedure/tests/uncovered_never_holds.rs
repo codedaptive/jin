@@ -70,7 +70,7 @@ fn prove_says_no_hold_when_the_walk_stops_before_coverage() {
             ..Default::default()
         };
         let mut report = cjin_report::Report::default();
-        let (_, result) = cjin_procedure::prove(&world, &repo.store, &ask, &mut report);
+        let (_, result) = cjin_procedure::prove(&world, &repo.store, None, &ask, &mut report);
         (report, result)
     });
     let writes = store.into_writes();

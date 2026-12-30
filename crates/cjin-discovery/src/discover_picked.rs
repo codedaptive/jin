@@ -58,7 +58,9 @@ pub fn discover_picked<'a>(
                         Some(text) => Err(Box::new(ListingError::Fatal(text.clone()))),
                         None => {
                             let tool = select(&runner.kind);
-                            tool.list(runner, &root.path)
+                            let answer = tool.list(runner, &root.path);
+                            db.note_listing_end();
+                            answer
                                 .and_then(|mut found| {
                                     named = std::mem::take(&mut found.uncollected);
                                     test_files = files_of(&found.tests, runner, tool)?;

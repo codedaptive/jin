@@ -378,7 +378,7 @@ impl Repo {
 
     fn prove_with(&self, store: &(dyn cjin_store::Store + Sync), ask: &Ask, proved: &mut Proved) -> (Report, Result<(), RunFault>) {
         let mut report = Report::default();
-        let (carried, result) = self.with_store(store, None, |world| prove(world, &self.store, ask, &mut report));
+        let (carried, result) = self.with_store(store, None, |world| prove(world, &self.store, None, ask, &mut report));
         *proved = carried;
         (report, result)
     }
@@ -397,7 +397,7 @@ impl Repo {
         self.with_world(|world| {
             let ask = self.ask("zut", Some("a"), false, full);
             let mut report = Report::default();
-            let (_, result) = cjin_procedure::prove_on_clock(world, &self.store, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            let (_, result) = cjin_procedure::prove_on_clock(world, &self.store, None, &ask, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
             (report, result)
         })
     }
