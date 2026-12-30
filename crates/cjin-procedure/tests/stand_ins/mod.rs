@@ -634,7 +634,7 @@ impl Repo {
                 why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
                 duration_ms: Some(self.run_ms.get(test).copied().unwrap_or(5)), file_duration_ms: None, rows, group, reason: None, fault: None,
                 untracked: self.untracked_reads.get(test).cloned().unwrap_or_default(),
-                started: SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: SystemTime::UNIX_EPOCH,
+                started: SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(),
                 evidence: Default::default(), build_records: Default::default() };
             (test.clone(), Ok(run))
         }).collect();
