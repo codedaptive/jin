@@ -86,7 +86,8 @@ fn prove_with(
     args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, String, DefaultBase),
     report: &mut Report, ctx: &Context, db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved, kept: &mut Option<bool>,
 ) -> Result<(), RunFault> {
-    let watching = match ctx.config.watch.resolve(if args.plan { WatchCall::NoRun } else { WatchCall::Prove }).mode {
+    let mode = ctx.config.watch.resolve(if args.plan { WatchCall::NoRun } else { WatchCall::Prove }).mode;
+    let watching = match mode {
         WatchMode::Off => None,
         WatchMode::Legacy => {
             let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?.tracking(&ctx.tracked);
@@ -95,7 +96,7 @@ fn prove_with(
             watch.watch(&ctx.repo.top, notify::RecursiveMode::Recursive).map_err(error)?;
             changes.watch_marks(&mut watch, procio::own_start(), procio::sweep_temp).map(|()| Some((watch, changes)))?
         }
-        mode @ (WatchMode::Files | WatchMode::Directories) => return Err(tool_fault("cannot-watch", "the same command once Jin supports the requested watch mode",
+        WatchMode::Files | WatchMode::Directories => return Err(tool_fault("cannot-watch", "the same command once Jin supports the requested watch mode",
             &format!("cannot watch {} in {} mode: this Jin does not yet support that mode.", ctx.repo.top.display(), if mode == WatchMode::Files { "files" } else { "directories" })).into()),
     };
     let legacy = watching.as_ref().map(|(_, changes)| legacy_watcher::LegacyWatcher { changes });
@@ -104,7 +105,7 @@ fn prove_with(
     let (clock, checks_passed) = (move || bound.started.elapsed(), AtomicBool::new(false));
     let guard = crate::checks_guard::ChecksGuard(&checks_passed);
     let permit = Allowance::new(bound, &guard);
-    with_joined_runners(ctx, db, call, events, Some(&ting), &clock, args.plan, Some(commit.clone()), &permit, |runners, bounded| {
+    with_joined_runners(ctx, db, call, events, Some(&ting), &clock, args.plan, Some(commit.clone()), mode, &permit, |runners, bounded| {
         let world = World {
             top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners,
             rows: &ctx.evaluator, platform: &cjin_evaluator::platform(), permit: &permit, checks_passed: &checks_passed,

@@ -17,11 +17,12 @@ pub(crate) fn with_joined_runners<T>(
     clock: &(dyn Fn() -> Duration + Sync),
     plan: bool,
     base: Option<String>,
+    mode: cjin_rows::WatchMode,
     permit: &dyn cjin_runner::Permit,
     body: impl FnOnce(&Runners<'_>, &BoundedRows<'_>) -> T,
 ) -> T {
     let reads = MissingReads::new(db, call, if plan { OpenMode::ReadOnly } else { OpenMode::Write });
     let bounded = BoundedRows::new(&ctx.evaluator, clock, cjin_procedure::CHECK_BUDGET);
-    let runners = Runners::new(ctx, &bounded, &reads, events, ting, plan, permit).with_base(base);
+    let runners = Runners::new(ctx, &bounded, &reads, events, ting, plan, permit).with_base(base).with_watch_mode(mode);
     body(&runners, &bounded)
 }

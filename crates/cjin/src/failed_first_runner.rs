@@ -1,6 +1,6 @@
 use crate::failed_first::FailedFirst;
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, RunFault, Runner, TestRun, UncollectedBuild};
+use cjin_runner::{BuildRecords, Chain, Discovery, ListingError, MetFault, RunError, RunFault, Runner, TestRun, UncollectedBuild};
 use std::path::Path;
 
 impl<R: Runner> Runner for FailedFirst<R> {
@@ -15,6 +15,9 @@ impl<R: Runner> Runner for FailedFirst<R> {
     }
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         self.listed(runner, root, |inner| inner.list(runner, root))
+    }
+    fn take_listing_build_records(&self, root: &str) -> BuildRecords {
+        self.inner().take_listing_build_records(root)
     }
     fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
         self.inner().run(case)

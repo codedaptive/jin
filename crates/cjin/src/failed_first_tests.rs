@@ -1,7 +1,8 @@
 // codechi:test zut
 use crate::failed_first::FailedFirst;
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun, UncollectedBuild};
+use cjin_rows::{Row, WT};
+use cjin_runner::{BuildRecords, Chain, Discovery, ListingError, RunError, Runner, TestRun, UncollectedBuild};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,6 +15,11 @@ impl Runner for StandIn {
         self.0.set(self.0.get() + 1);
         Ok(Discovery { tests: vec!["inner:test".into()], ..Discovery::default() })
     }
+    fn take_listing_build_records(&self, root: &str) -> BuildRecords {
+        assert_eq!(root, "./crates/a");
+        self.0.set(self.0.get() + 1);
+        listing_records()
+    }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { unreachable!() }
     fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
@@ -24,6 +30,20 @@ impl Runner for StandIn {
             _ => UncollectedBuild::CannotTell,
         }
     }
+}
+
+fn listing_records() -> BuildRecords {
+    BuildRecords {
+        reads: vec![("build:a".into(), "key".into(), vec![Row::new(WT, "src/lib.rs", "hash")])],
+        writes: vec![("build:a".into(), vec!["out/z".into(), "out/a".into()])],
+    }
+}
+
+#[test]
+fn take_listing_build_records() {
+    let runner = FailedFirst::new(StandIn(Cell::new(0)), BTreeMap::new());
+    assert_eq!(runner.take_listing_build_records("./crates/a"), listing_records());
+    assert_eq!(runner.inner().0.get(), 1);
 }
 
 #[test]
