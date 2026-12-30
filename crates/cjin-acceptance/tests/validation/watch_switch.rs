@@ -156,7 +156,7 @@ fn check_table_watch_mode(mode: &str) {
     set_watch(&repo, &format!("{{ mode = '{mode}' }}"));
     Python.add(&repo, "planned", "", "pass");
     repo.commit();
-    let report = repo.json(&["prove"], 0);
+    let report = repo.json(&["prove", "--full", "--because", "the fixture asks"], 0);
     report::counts(&report, 1);
     let row = report::test(&report, &Python.id("planned"));
     assert_eq!(row["answered"], false, "{report}");
