@@ -2930,7 +2930,8 @@ that listing even when the listing's own build made it, since Jin took no report
 is not kept, and its line names the link. The next call takes reports for that folder from its start. By default and
 with `watch = true` no such look is made, and rule 11.8 excuses a listing's own work as it always has. A call asked to
 run tests that cannot get those reports for one of them, though it can read and list it, ends as the tool fault
-`cannot-watch`, naming the folder and the error the system gave: without them a name that came and went would go unseen, and a run not kept would promise a repeat that cannot help.
+`cannot-watch`, naming the folder and the error the system gave: without them a name that came and went would go
+unseen, and a run not kept would promise a repeat that cannot help.
 Jin judges a run only once every report through the run's end has reached it. Those reports come with no end of their
 own, so Jin marks the end: as the run ends, it makes and removes a file of a unique name in its own temp folder,
 which it watches through the same reports from the start of the call, and the report of that file closes the run's
