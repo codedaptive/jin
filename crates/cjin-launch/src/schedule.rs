@@ -43,11 +43,13 @@ pub(super) fn schedule(
         permit.head(head);
         permit.fits(unit)
     };
-    let mut offset = 0;
-    for group in units.chunk_by(|a, b| alone(a) == alone(b)) {
-        let width = if alone(&group[0]) { 1 } else { jobs.min(group.len()) };
+    let defers = |unit: &[&TestCase]| permit.first_granted().is_none() && !permit.fits(unit);
+    let groups = |last: bool| units.chunk_by(|a, b| alone(a) == alone(b))
+        .scan(0, move |end, group| { *end += group.len(); Some((last, *end - group.len(), group)) });
+    for (last, base, group) in groups(false).chain(groups(true)) {
+        if last && resolved.lock().unwrap_or_else(PoisonError::into_inner)[base..base + group.len()].iter().all(|&done| done) { continue; }
+        let width = if last || alone(&group[0]) { 1 } else { jobs.min(group.len()) };
         let queue = Mutex::new(group.iter().enumerate());
-        let base = offset;
         let halted = AtomicBool::new(false);
         let stop = || {
             permit.halt();
@@ -84,9 +86,14 @@ pub(super) fn schedule(
         let pick = || {
             let Ok(mut next) = queue.lock() else { stop(); return None };
             for job in next.by_ref() {
-                if !failed_root(job.1) && gate() { return Some(job); }
+                let at = base + job.0;
+                if last && resolved.lock().unwrap_or_else(PoisonError::into_inner)[at] { continue; }
+                if (last || !failed_root(job.1)) && gate() {
+                    if last || !defers(job.1) { return Some(job); }
+                    continue;
+                }
                 if halted.load(Ordering::Acquire) { break; }
-                resolve(base + job.0);
+                resolve(at);
             }
             None
         };
@@ -122,7 +129,7 @@ pub(super) fn schedule(
             drop(send);
             let mut failed = false;
             for (index, batch, late, reply) in receive {
-                let proceed = batch.is_empty() || publish(offset + index, batch, late);
+                let proceed = batch.is_empty() || publish(base + index, batch, late);
                 failed |= !proceed;
                 if permit.shut_at().is_some() {
                     allowed();
@@ -134,7 +141,6 @@ pub(super) fn schedule(
             !failed && !halted.load(Ordering::Acquire)
         });
         if !complete { break; }
-        offset += group.len();
     }
     met.kind()
 }

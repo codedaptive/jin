@@ -506,6 +506,58 @@ fn schedule_passes_over_the_head_when_a_later_file_fits() {
     }
 }
 
+fn held_after_fitting_build_fails(same_root: bool) -> (Option<StopKind>, Vec<String>, Vec<(usize, Vec<&'static str>)>) {
+    let cases = [case("p:0"), case("p:1")];
+    let units: Vec<_> = cases.iter().map(|case| vec![case]).collect();
+    let durations = BTreeMap::from([(cases[0].id.clone(), 100_000), (cases[1].id.clone(), 1_000)]);
+    let roots = BTreeMap::from([
+        (cases[0].id.clone(), "first".to_string()),
+        (cases[1].id.clone(), if same_root { "first" } else { "second" }.to_string()),
+    ]);
+    let failed = crate::failed_roots::FailedRoots::new(&roots);
+    let budget = ScriptedBudget { left: Duration::from_secs(10), spent: AtomicUsize::new(0), first_free: false };
+    let permit = Allowance::new(&budget, &ChecksPassed);
+    permit.open(&durations, &BTreeMap::new(), &BTreeMap::new());
+    let launched = Mutex::new(Vec::new());
+    let mut published = Vec::new();
+    let stop = schedule(|unit| unit.iter().any(|case| failed.contains(case)), &units, 1, &BTreeSet::new(), &permit,
+        None, || None, &StopMet::default(), |unit| failed.attempt(unit[0], || {
+            if unit[0].id == "p:1" {
+                return Err(RunError::from(Ending::Fatal("1:build failed".into())));
+            }
+            permit.start(unit)?;
+            permit.started();
+            launched.lock().unwrap().push(unit[0].id.clone());
+            Ok(vec![pass()])
+        }), |_, _| {}, 0, |index, attempts, _| {
+            published.push((index, attempts.into_iter().map(|(_, result)| match result {
+                None => "pending",
+                Some(Ok(_)) => "pass",
+                Some(Err(RunError { ending: Ending::Fatal(_), .. })) => "build-failed",
+                Some(Err(_)) => "error",
+            }).collect()));
+            true
+        });
+    published.sort_unstable_by_key(|(index, _)| *index);
+    (stop, launched.into_inner().unwrap(), published)
+}
+
+#[test]
+fn schedule_held_after_fitting_build_fails_in_a_different_root() {
+    let (stop, launched, published) = held_after_fitting_build_fails(false);
+    assert_eq!(launched, ["p:0"]);
+    assert_eq!(stop, None);
+    assert_eq!(published, [(0, vec!["pass"]), (1, vec!["build-failed"])]);
+}
+
+#[test]
+fn schedule_held_after_fitting_build_fails_in_the_same_root() {
+    let (stop, launched, published) = held_after_fitting_build_fails(true);
+    assert!(launched.is_empty());
+    assert_eq!(stop, None);
+    assert_eq!(published, [(0, vec!["pending"]), (1, vec!["build-failed"])]);
+}
+
 #[test]
 fn schedule_passes_over_the_next_file_after_a_failed_build_when_a_later_file_fits() {
     for (jobs, exclusive) in [(1, vec![]), (2, vec!["p:0", "p:1"])] {
