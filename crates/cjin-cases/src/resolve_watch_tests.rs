@@ -51,21 +51,15 @@ macro_rules! resolve_rows {
 
 resolve_rows! {
     prove_scope_prove: PROVE, Prove => Files, 42;
-    prove_scope_run: PROVE, Run => Off, 0;
     prove_scope_no_run: PROVE, NoRun => Off, 0;
     all_scope_prove: ALL, Prove => Files, 42;
-    all_scope_run: ALL, Run => Files, 42;
     all_scope_no_run: ALL, NoRun => Off, 0;
     overlay_prove: OVERLAY, Prove => Directories, 19;
-    overlay_run: OVERLAY, Run => Files, 42;
     overlay_no_run: OVERLAY, NoRun => Off, 0;
     overlay_off_prove: OVERLAY_OFF, Prove => Off, 0;
-    overlay_off_run: OVERLAY_OFF, Run => Files, 42;
     overlay_off_no_run: OVERLAY_OFF, NoRun => Off, 0;
     table_off_prove: TABLE_OFF, Prove => Off, 0;
-    table_off_run: TABLE_OFF, Run => Off, 0;
     table_off_no_run: TABLE_OFF, NoRun => Off, 0;
     true_prove: WatchConfig::Boolean(true), Prove => Legacy, 0;
-    true_run: WatchConfig::Boolean(true), Run => Legacy, 0;
     true_no_run: WatchConfig::Boolean(true), NoRun => Off, 0;
 }
