@@ -125,7 +125,7 @@ macro_rules! pending_kept_claim_rows {
             repo.ignored.push(test.clone());
             repo.include_ignored = true;
             let run = TestRun {
-                leftovers: vec![], input_gap: 0, outcome: $outcome.into(), reason: None, fault: None,
+                input_gap: 0, outcome: $outcome.into(), reason: None, fault: None,
                 why: $why.into(), output: String::new(), duration_ms: Some(5), file_duration_ms: None,
                 rows: vec![Row::new(WT, "a/src.py", "2")], group: None, untracked: vec![],
                 started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(),

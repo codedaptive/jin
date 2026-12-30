@@ -639,7 +639,7 @@ impl Repo {
                 rows.push(row.clone());
                 (format!("build:{test}"), row.hash, members)
             });
-            let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(),
+            let run = TestRun { input_gap: 0, outcome: outcome.clone(),
                 why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
                 duration_ms: Some(self.run_ms.get(test).copied().unwrap_or(5)), file_duration_ms: None, rows, group, reason: None, fault: None,
                 untracked: self.untracked_reads.get(test).cloned().unwrap_or_default(),
