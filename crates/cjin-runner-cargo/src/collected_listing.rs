@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 impl Cargo<'_> {
     pub(super) fn collected_listing(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        self.claim_listing_builds(root);
         let result = self.with_listing_events(|ctx| self.judge_listing(ctx, runner, root));
         self.settle_listing(root, &result);
         result
@@ -19,7 +20,7 @@ impl Cargo<'_> {
     fn judge_listing(&self, ctx: &cjin_execution::Execution<'_>, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let started = cjin_execution::begin(ctx);
         let now = std::time::Instant::now();
-        let build = self.build_with_dep_info(root, "listing-timeout", true);
+        let build = self.build_with_dep_info(root, "listing-timeout", None);
         let since = self.listing_since(root, now);
         let build = build.map_err(|e| self.failed_listing_build(root, started, since, e))?;
         let evidence = self.build_evidence.lock().unwrap_or_else(|e| e.into_inner()).by_root.remove(root);

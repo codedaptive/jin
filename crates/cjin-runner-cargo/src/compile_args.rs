@@ -8,8 +8,9 @@ use std::time::SystemTime;
 
 impl Cargo<'_> {
     pub(crate) fn compile_args(&self, workspace: &Path, manifest: &str, meta: &Value, mut args: Vec<String>, reason: &str,
-        listing_roots: (&[String], bool))
-        -> Result<(String, crate::units_untracked::UnitsUntracked, Option<Arc<cjin_rows::RunEvidence>>), cjin_runner::StepFault> {
+        (listing_roots, owner): ((&[String], bool), Option<&str>))
+        -> Result<(String, crate::units_untracked::UnitsUntracked, Option<Arc<cjin_rows::RunEvidence>>, cjin_runner::BuildRecords), cjin_runner::StepFault> {
+        let mut records = cjin_runner::BuildRecords::default();
         let locked = self.locked(workspace);
         if locked {
             args.push("--locked".into());
@@ -20,7 +21,7 @@ impl Cargo<'_> {
             let env = self.workspace_env(workspace)?;
             let output = crate::run_cargo::run_cargo(&args, top, &env, reason, &self.bound_faults, &crate::fault_key::fault_key(workspace))
                 .map_err(|e| crate::workspace_run_fault::workspace_run_fault(top, locked, e, std::time::Instant::now()))?;
-            return Ok((crate::library::archives(&output, None)?, Default::default(), None));
+            return Ok((crate::library::archives(&output, None)?, Default::default(), None, records));
         };
         let mut cleaned = BTreeSet::new();
         loop {
@@ -34,12 +35,14 @@ impl Cargo<'_> {
             trace.output = crate::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
-            let mut batch = ListingBuild::default();
+            let mut batch = ListingBuild::for_owner(owner);
             let verified = self.verify(workspace, &units, &trace, explained, started, meta, &mut batch);
-            batch.stage(self, store, listing_roots, verified.as_ref().err());
+            let staged = batch.stage(self, store, listing_roots, verified.as_ref().err());
             let (missing, untracked, evidence) = verified?;
+            records.reads.extend(staged.reads);
+            records.writes.extend(staged.writes);
             if missing.is_empty() {
-                return Ok((trace.output, untracked, Some(evidence)));
+                return Ok((trace.output, untracked, Some(evidence), records));
             }
             let missing: Vec<_> = missing.into_iter().collect();
             for package in &missing {

@@ -5,7 +5,7 @@ use cjin_rows::{Reason, Row};
 fn grouped_member_run_reports_process_time_only_as_file_time() {
     let row = Row { kind: "kind".into(), name: "name".into(), hash: "hash".into() };
     let run = TestRun {
-        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
         leftovers: vec!["leftover".into()], input_gap: 2, outcome: "fail".into(), reason: Some(Reason::Reported),
         fault: Some(cjin_runner::MetFault::new("cargo", "cargo test", "wait failed", "internal", std::time::Instant::now())),
         why: "why".into(), output: "output".into(), duration_ms: None, file_duration_ms: None,

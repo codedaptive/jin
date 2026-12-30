@@ -7,10 +7,10 @@ fn held_current(runner: &Cargo, build: &CargoBuild) -> bool {
 }
 
 impl Cargo<'_> {
-    pub(super) fn build_with_dep_info(&self, root: &str, reason: &str, for_listing: bool) -> Result<CargoBuild, cjin_runner::StepFault> {
+    pub(super) fn build_with_dep_info(&self, root: &str, reason: &str, mut records: Option<&mut cjin_runner::BuildRecords>) -> Result<CargoBuild, cjin_runner::StepFault> {
         let held_stale = {
             let _shared = self.access.read().unwrap_or_else(|e| e.into_inner());
-            let build = build_cargo(self, root, reason, for_listing)?;
+            let build = build_cargo(self, root, reason, records.as_deref_mut())?;
             if dep_info_gone(&build, Path::is_file).is_none() {
                 if held_current(self, &build) {
                     return Ok(build);
@@ -26,7 +26,7 @@ impl Cargo<'_> {
         } else {
             self.rebuild_once(root, &format!("{root}'s harness"), reason)?;
         }
-        let mut build = build_cargo(self, root, reason, for_listing)?;
+        let mut build = build_cargo(self, root, reason, records)?;
         if let Some(why) = dep_info_gone(&build, Path::is_file) {
             build.unknown = Some(format!("{why}. Dep-info is still gone after Cargo built {root} again, so what it was built from is unknown."));
         }

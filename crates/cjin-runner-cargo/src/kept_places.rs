@@ -1,5 +1,3 @@
-//! Ting's placements kept with the listing they were made for, so a later invocation answered by that stored listing
-//! places its tests the same way, never by a guess and never by another listing's placements.
 use super::Cargo;
 use cjin_rows::{Row, WT};
 use std::collections::BTreeSet;
@@ -30,11 +28,13 @@ impl Cargo<'_> {
         let bodies: BTreeSet<Row> = rows.iter().filter(|r| r.kind == WT && files.contains(r.name.as_str()) && cjin_runner::rows_current(self.ctx.evaluator, [*r])).filter_map(|r| self.body_row(&r.name)).collect();
         kept.extend(bodies);
         kept.extend(rows.iter().cloned());
-        self.store.save_build_reads(store, &unit, &key, &kept);
-        let mut index = vec![Row::new(KEY, &key, "")];
-        index.extend(self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY && r.name != key));
-        index.truncate(KEPT);
-        self.store.save_build_reads(store, &unit, KEY, &index);
+        self.store.listing_records(root, |records| {
+            self.store.save_build_reads(records, store, &unit, &key, &kept);
+            let mut index = vec![Row::new(KEY, &key, "")];
+            index.extend(self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY && r.name != key));
+            index.truncate(KEPT);
+            self.store.save_build_reads(records, store, &unit, KEY, &index);
+        });
         Ok(())
     }
 

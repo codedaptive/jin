@@ -58,7 +58,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
                 return Err(error.clone());
             }
             Ok(vec![TestRun {
-                started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
+                started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
                 reason: None, input_gap: 0,
                 outcome: "pass".into(),
                 why: String::new(),
@@ -142,7 +142,7 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_
     let mut launch = Launch::default();
     launch.files = files_of(&cases);
     launch.run(&store, &store, "host", &cases, &mut second, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| Ok(vec![TestRun {
-        started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
+        started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         leftovers: vec![], rows: vec![Row::new(WT, "x", "after")], group: None,
         untracked: Vec::new(), fault: None,
@@ -172,7 +172,7 @@ fn each_launch_saves_caller_env_without_reporting_values_or_digests() {
     for set in [&value, &changed] {
         let mut report = Report::default();
         Launch { files: files_of(&cases), ..Launch::default() }.run(&store, &store, "host", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| Ok(vec![TestRun {
-            started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
+            started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
             leftovers: vec![], group: None, untracked: Vec::new(), fault: None,
             rows: vec![Row::new(ENV, "SET", set), Row::new(ENV, "UNSET", &unset), Row::new(ENV, "EMPTY", &empty)],
@@ -214,7 +214,7 @@ fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() 
             return Err(RunError::from(Ending::Learned(vec!["app/bin/tool".into()])));
         }
         Ok(vec![TestRun {
-            started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
+            started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
             leftovers: vec![], rows: vec![Row::new(WT, "new", "h")], group: None, untracked: Vec::new(), fault: None }])
     }).unwrap();
@@ -264,7 +264,7 @@ fn unreported_single_test_is_an_error() {
                     return response.clone();
                 }
                 Ok(vec![TestRun {
-                    started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
+                    started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
                     reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
                     leftovers: vec![], rows: vec![Row::new(WT, id, "h")], group: None,
                     untracked: Vec::new(), fault: None,
@@ -316,7 +316,7 @@ fn a_gone_test_is_dropped_without_storing_a_result() {
             return Err(RunError::gone("new"));
         }
         Ok(vec![TestRun {
-            started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
+            started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
             leftovers: vec![], rows: vec![Row::new(WT, id, "h")], group: None,
             untracked: Vec::new(), fault: None,
@@ -352,7 +352,7 @@ fn a_failure_for_good_starts_nothing_new_and_still_saves_the_runs_that_finished(
         }
         std::thread::sleep(std::time::Duration::from_millis(400));
         Ok(vec![TestRun {
-            started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
+            started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: Some(400), file_duration_ms: None,
             leftovers: vec![], rows: vec![Row::new(WT, &id, "h")], group: None,
             untracked: Vec::new(), fault: None,

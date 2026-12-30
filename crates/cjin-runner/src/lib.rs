@@ -39,6 +39,8 @@ mod cmd;
 #[cfg(test)] mod cmd_tests;
 mod build_prefix;
 #[cfg(test)] mod build_prefix_tests;
+mod build_records;
+#[cfg(test)] mod build_records_tests;
 mod past_bound;
 mod ended_after_stop;
 mod wait_bounded; mod wait_error_at;
@@ -114,7 +116,7 @@ mod untracked_detail;
 mod unkept;
 #[cfg(test)] mod unkept_tests;
 mod unowned_ms;
-pub use self::{discovery::Discovery, test_file_roles::test_file_roles};
+pub use self::{build_records::BuildRecords, discovery::Discovery, test_file_roles::test_file_roles};
 pub use self::{
     before_start::before_start, own_limit_fault::own_limit_fault, step_fault::StepFault,
     arg_max::arg_max, bound_stop::BOUND_STOP, bounded::{wait_watched, Waited}, build_prefix::build_prefix,

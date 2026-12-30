@@ -23,7 +23,7 @@ fn split_part_keeps_reported_results_after_a_failed_wait() {
     ] {
         let row = std::panic::catch_unwind(|| {
             let run = TestRun {
-                started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+                started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
                 reason: Some(Reason::Unclear), output: output.into(),
                 outcome: "pass".into(), duration_ms: Some(12000), file_duration_ms: None, why: "wait failed".into(), leftovers: vec![], input_gap: 0,
                 rows: vec![], group: None, untracked: vec![], fault: faulted.then_some(fault.clone()),
@@ -69,7 +69,7 @@ fn unfinished_reasons() {
         (Reason::Signal("SIGSEGV".into()), None, "test a ... ok", Some(Stop::Cut(cjin_runner::StopKind::Bound)), [Some(Reason::Reported), None]),
     ] {
         let run = TestRun {
-            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
             reason: Some(reason), output: output.into(), outcome: "error".into(), duration_ms: Some(30000), file_duration_ms: None,
             why: String::new(), leftovers: vec![], input_gap: 0, rows: vec![], group: None,
             untracked: Vec::new(), fault: None,
@@ -101,7 +101,7 @@ fn unfinished_reasons() {
         kind: TestKind::Cargo { root: "p".into(), kind: "unit".into(), target: "lib".into(), name: name.into() },
     });
     let run = TestRun {
-        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Limit), output: "test a ... FAILED\ntest b ... FAILED\ntest c ... ".into(),
         outcome: "error".into(), duration_ms: Some(12000), file_duration_ms: None, why: String::new(), leftovers: vec![], input_gap: 0,
         rows: vec![], group: None, untracked: Vec::new(), fault: None,

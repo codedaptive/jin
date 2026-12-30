@@ -6,9 +6,9 @@ use cjin_rows::Reason;
 impl Cargo<'_> {
     pub(super) fn run_part(
         &self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase],
-        started: std::time::SystemTime, command: Command, known: BTreeSet<String>, names: &[&str],
+        started: std::time::SystemTime, command: Command, builds: (&BTreeSet<String>, &mut cjin_runner::BuildRecords), names: &[&str],
     ) -> Result<Vec<TestRun>, RunError> {
-        let (run, code, stop) = self.run_prepared(shared, cases, started, command, known, names)?;
+        let (run, code, stop) = self.run_prepared(shared, cases, started, command, builds, names)?;
         split_part(&run, code, stop, cases, names)
     }
 }

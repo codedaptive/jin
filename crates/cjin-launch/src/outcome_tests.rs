@@ -90,19 +90,19 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
     let started_monotonic = std::time::Instant::now();
     let ended_at = started + std::time::Duration::from_millis(1);
     let kept = |output: &str| Some(TestRun {
-        started, started_monotonic, ended_at, evidence: Default::default(),
+        started, started_monotonic, ended_at, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "fail".into(), output: output.into(), duration_ms: Some(1), file_duration_ms: None,
         why: "assertion failed".into(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: Vec::new(), fault: None,
     });
     let pass = || Some(TestRun {
-        started, started_monotonic, ended_at, evidence: Default::default(),
+        started, started_monotonic, ended_at, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: Vec::new(), fault: None,
     });
     let unknown = |reason| Some(TestRun {
-        started, started_monotonic, ended_at, evidence: Default::default(),
+        started, started_monotonic, ended_at, evidence: Default::default(), build_records: Default::default(),
         reason: Some(reason), outcome: "error".into(), output: String::new(), duration_ms: None, file_duration_ms: None,
         why: "the runner gave no result for it, so it is an error and never a pass".into(),
         rows: vec![], group: None, leftovers: vec![], input_gap: 0,
@@ -186,7 +186,7 @@ fn take_ranks_failed_wait_faults_and_leaves_unreported_cases_pending() {
     let message = "pytest: pytest: wait failed: no result; the next call runs it";
     let run = TestRun {
         started: std::time::UNIX_EPOCH, started_monotonic: fault.met,
-        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: vec![], fault: Some(fault.clone()),
@@ -303,7 +303,7 @@ fn take_returns_a_pending_kept_failure_and_keeps_its_fault_context() {
     let carried = cjin_runner::MetFault::new("pytest", "pytest", "wait failed", "internal", at);
     let failed = TestRun {
         started: std::time::UNIX_EPOCH, started_monotonic: at,
-        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "fail".into(), output: "boom".into(), duration_ms: Some(1), file_duration_ms: None,
         why: "assertion failed".into(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: vec![], fault: None,

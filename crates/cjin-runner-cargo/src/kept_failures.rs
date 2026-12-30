@@ -9,7 +9,7 @@ use std::path::Path;
 
 impl Cargo<'_> {
     pub(super) fn keep_failures(&self, run: &mut TestRun, code: Option<i32>, cases: &[&TestCase], names: &[&str], root: &str,
-        new: &BTreeSet<String>) -> ControlFlow<RunError, bool> {
+        new: (&BTreeSet<String>, &mut cjin_runner::BuildRecords)) -> ControlFlow<RunError, bool> {
         Self::keep_failures_with(run, code, cases, names, |run, learned| self.learn_inputs(run, learned, root, new))
     }
 
@@ -74,8 +74,9 @@ impl Cargo<'_> {
     }
 
     pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str,
-        new: &BTreeSet<String>) -> Result<BTreeSet<String>, RunError> {
-        self.learn_inputs_with(run, cases, root, new, |program| self.program_inputs(program), |told| self.prepare(root, told))
+        (new, records): (&BTreeSet<String>, &mut cjin_runner::BuildRecords)) -> Result<BTreeSet<String>, RunError> {
+        self.learn_inputs_with(run, cases, root, new, |program| self.program_inputs(program),
+            |told| self.prepare(root, told, records))
     }
 
     fn learn_inputs_with(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>,

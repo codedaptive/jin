@@ -20,7 +20,7 @@ struct Recording {
 }
 
 impl BuildSaves for Recording {
-    fn save_build_reads(&self, _: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {
+    fn save_build_reads(&mut self, _: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {
         self.calls.borrow_mut().push(format!("reads {unit}"));
         self.details.borrow_mut().push(Details::Reads(unit.into(), artifact.into(), rows.to_vec()));
     }
@@ -30,7 +30,7 @@ impl BuildSaves for Recording {
         self.details.borrow_mut().push(Details::Held(unit.into(), artifact.into(), rows.to_vec(), readers));
     }
 
-    fn save_build_writes(&self, _: &dyn BuildReads, unit: &str, files: &[String]) {
+    fn save_build_writes(&mut self, _: &dyn BuildReads, unit: &str, files: &[String]) {
         self.calls.borrow_mut().push(format!("writes {unit}"));
         self.details.borrow_mut().push(Details::Writes(unit.into(), files.to_vec()));
     }
@@ -38,7 +38,7 @@ impl BuildSaves for Recording {
 
 #[test]
 fn save_units_saves_reads_before_writes() {
-    let sink = Recording::default();
+    let mut sink = Recording::default();
     let reads = [
         ReadSave::Held {
             unit: "u1".into(), artifact: "artifact1".into(),
@@ -54,7 +54,7 @@ fn save_units_saves_reads_before_writes() {
         ("u1".into(), vec!["target/a.o".into(), "target/a.d".into()]),
         ("u2".into(), vec!["target/b.o".into()]),
     ];
-    save_units(&sink, &store_memory::Memory::default(), &reads, &writes);
+    save_units(&mut sink, &store_memory::Memory::default(), &reads, &writes);
     assert_eq!(*sink.calls.borrow(), ["hold u1", "reads u2", "writes u1", "writes u2"]);
     assert_eq!(*sink.details.borrow(), vec![
         Details::Held("u1".into(), "artifact1".into(),

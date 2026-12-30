@@ -5,6 +5,9 @@ use cjin_runner::before_start;
 impl Cargo<'_> {
     pub(super) fn trace(&self, cases: &[&TestCase], names: &[&str]) -> Result<Vec<TestRun>, RunError> {
         let case = cases[0];
+        let TestKind::Cargo { root, kind, target, name } = &case.kind else {
+            return Err(format!("{} is not a cargo test", case.id).into());
+        };
         let ctx = &self.ctx;
         let taken = std::time::SystemTime::now();
         ctx.evaluator.forget();
@@ -15,17 +18,15 @@ impl Cargo<'_> {
             })
             .collect();
         let started = begin(ctx);
-        let TestKind::Cargo { root, kind, target, name } = &case.kind else {
-            return Err(format!("{} is not a cargo test", case.id).into());
-        };
         ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         let mut rows = Vec::new();
         let mut known = BTreeSet::new();
         if let Some(store) = self.reads {
             for item in cases { known.extend(self.store.programs(store, &item.id)); }
         }
-        self.prepare(root, &known).map_err(before_start)?;
-        let build = self.build_with_dep_info(root, "build-timeout", false).map_err(before_start)?;
+        let mut records = cjin_runner::BuildRecords::default();
+        self.prepare(root, &known, &mut records).map_err(before_start)?;
+        let build = self.build_with_dep_info(root, "build-timeout", Some(&mut records)).map_err(before_start)?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
         if kind == "doc" {
             let mut outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
@@ -89,13 +90,15 @@ impl Cargo<'_> {
             }),
         };
         ctx.permit.start(&cases[range.clone()])?;
-        let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])
+        let prebuilt = self.store.take_prebuilt(root, &known);
+        let results = self.run_part(shared, &cases[range.clone()], started, command, (&known, &mut records), &names[range.clone()])
             .map_err(|error| match missing {
                 Some((copy, binary)) if tool_missing(&error) && !copy.exists() => {
                     super::artifacts::Artifacts::build_output_missing(&binary, &build.target_dir)
                 }
                 _ => error,
-            })?;
+            });
+        let results = super::attach_build_records::attach_build_records(results, prebuilt, records)?;
         if range.end == cases.len() && !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
                 .retain(|_, last_use| last_use.as_ref() != Some(&cases[cases.len() - 1].id));

@@ -18,6 +18,7 @@ pub struct TestRun {
     pub started_monotonic: std::time::Instant,
     pub ended_at: std::time::SystemTime,
     pub evidence: cjin_rows::RunEvidence,
+    pub build_records: crate::BuildRecords,
 }
 
 impl TestRun {

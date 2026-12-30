@@ -33,7 +33,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         ("partial failure", vec![a.clone(), b.clone()], BTreeSet::new(),
             RunError::from(Ending::Partial).with_kept(vec![Some(TestRun {
                 started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
-                ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
+                ended_at: std::time::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
                 reason: None,
                 leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
                 output: "failed".into(), duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,

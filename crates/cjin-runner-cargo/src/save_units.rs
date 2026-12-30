@@ -2,7 +2,7 @@ use super::{build_saves::BuildSaves, read_save::ReadSave};
 use cjin_store::BuildReads;
 
 pub(super) fn save_units(
-    sink: &dyn BuildSaves, store: &dyn BuildReads, reads: &[ReadSave], writes: &[(String, Vec<String>)],
+    sink: &mut dyn BuildSaves, store: &dyn BuildReads, reads: &[ReadSave], writes: &[(String, Vec<String>)],
 ) {
     for read in reads {
         match read {

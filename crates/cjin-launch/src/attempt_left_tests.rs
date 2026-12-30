@@ -11,7 +11,7 @@ fn case(id: &str) -> TestCase {
 fn run() -> TestRun {
     TestRun {
         started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH,
-        evidence: Default::default(),
+        evidence: Default::default(), build_records: Default::default(),
         outcome: "pass".into(), reason: None, why: String::new(), output: String::new(),
         duration_ms: None, file_duration_ms: None, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: Vec::new(), fault: None,

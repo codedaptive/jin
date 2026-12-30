@@ -7,7 +7,7 @@ use std::time::Instant;
 fn launched() -> TestRun {
     TestRun {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: Instant::now(),
-        ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+        ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
         leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
         output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
     }
@@ -119,7 +119,7 @@ fn keep_finished_row(selected: &str) {
     ] {
         if label != selected { continue; }
         let run = TestRun {
-            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
             leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
             fault: run_fault, why: "wait failed".into(), output: output.into(), duration_ms: Some(30), file_duration_ms: None,
             rows: vec![], group: None, untracked: vec![],

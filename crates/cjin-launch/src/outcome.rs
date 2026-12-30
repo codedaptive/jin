@@ -139,7 +139,7 @@ impl Left {
         let Some((started, started_monotonic, ended_at)) = self.missing_times.lock().unwrap_or_else(PoisonError::into_inner)
             .remove(&Self::occurrence(case)) else { report.pending.push((case.clone(), why.to_vec())); return None; };
         Some(TestRun {
-            started, started_monotonic, ended_at, evidence: Default::default(),
+            started, started_monotonic, ended_at, evidence: Default::default(), build_records: Default::default(),
             outcome: "error".into(), reason: Some(reason),
             why: "the runner gave no result for it, so it is an error and never a pass".into(),
             output: cjin_runner::UnknownMessage::output(message).to_string(),

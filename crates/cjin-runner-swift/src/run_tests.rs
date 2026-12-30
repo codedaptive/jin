@@ -4,6 +4,7 @@ use crate::{result::result, End, TestRun};
 #[test]
 fn skips_have_no_error_in_complete_or_stopped_runs() {
     let base = TestRun {
+        build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         reason: None, leftovers: vec![], input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
         duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None,
@@ -52,6 +53,7 @@ fn exited_own_time_row(count: usize, wall: Option<i64>, kept: bool, nonzero: boo
         })
     }).collect();
     let base = TestRun {
+        build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         reason: None, leftovers: vec![], input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
         duration_ms: wall, file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
@@ -92,6 +94,7 @@ fn exited_partial_subtracts_discarded_pass_time() {
             reported: true, outcome: outcome.into(), seconds, ..End::default()
         })).collect();
     let base = TestRun {
+        build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         reason: None, leftovers: vec![], input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
         duration_ms: Some(61_000), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
@@ -108,6 +111,7 @@ macro_rules! limited_own_time_rows {
         #[test]
         fn $name() {
             let base = TestRun {
+                build_records: Default::default(),
                 started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
                 reason: None, leftovers: vec![], input_gap: 0, outcome: "error".into(), why: String::new(),
                 output: String::new(), duration_ms: Some(61_000), file_duration_ms: None, rows: vec![],
@@ -136,6 +140,7 @@ macro_rules! finished_own_time_rows {
                 (id.to_string(), End { seconds, reported, outcome: "pass".into(), ..End::default() })
             }).collect();
             let base = TestRun {
+                build_records: Default::default(),
                 started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
                 reason: None, leftovers: vec![], input_gap: 0, outcome: "error".into(), why: String::new(),
                 output: String::new(), duration_ms: $wall, file_duration_ms: None, rows: vec![],

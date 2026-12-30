@@ -5,8 +5,10 @@ use cjin_cases::ToolFault;
 use cjin_runner::MetFault;
 use std::{ffi::OsString, path::{Path, PathBuf}, time::Instant};
 
-pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str, for_listing: bool) -> Result<CargoBuild, cjin_runner::StepFault> {
-    runner.prebuild_roots([root.to_owned()].into(), reason, for_listing);
+pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str, records: Option<&mut cjin_runner::BuildRecords>) -> Result<CargoBuild, cjin_runner::StepFault> {
+    let purpose = if records.is_none() { crate::BuildFor::Listing(root) } else { crate::BuildFor::Run };
+    let built = runner.prebuild_roots([root.to_owned()].into(), reason, purpose);
+    if let Some(records) = records { super::append_builds::append_builds(records, built); }
     runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root).cloned()
         .unwrap_or_else(|| Err(MetFault {
             met: Instant::now(), fault: ToolFault::internal(), cause: format!("{root}: cargo built no test target"),
@@ -15,10 +17,10 @@ pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str, for_listing:
 
 impl Cargo<'_> {
     pub fn prebuild_cargo(&self, roots: &[String]) {
-        self.prebuild_roots(roots.iter().cloned().collect(), "listing-timeout", true);
+        self.prebuild_roots(roots.iter().cloned().collect(), "listing-timeout", crate::BuildFor::Prebuild);
     }
 
-    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str, for_listing: bool) -> Result<(), cjin_runner::StepFault> {
+    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str, for_listing: bool) -> Result<cjin_runner::BuildRecords, cjin_runner::StepFault> {
         self.unpend_cache(workspace);
         if self.store.read_only {
             self.workspace_meta(&wanted[0])
@@ -48,7 +50,7 @@ impl Cargo<'_> {
             }.into());
         }
         let manifest = self.ctx.evaluator.top().join(&wanted[0]).join("Cargo.toml");
-        let (out, untracked, evidence) = self.compile(workspace, &manifest.to_string_lossy(), &meta, &ids,
+        let (out, untracked, evidence, records) = self.compile(workspace, &manifest.to_string_lossy(), &meta, &ids,
             reason, (wanted, for_listing))?;
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
@@ -74,7 +76,7 @@ impl Cargo<'_> {
         if docs_built_without_error && self.reads.is_some() {
             self.pend_cache(workspace, target);
         }
-        Ok(())
+        Ok(records)
     }
 }
 

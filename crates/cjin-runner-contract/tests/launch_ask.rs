@@ -81,6 +81,7 @@ fn fake_run_file_asks_once() {
     let case = TestCase { id: "p:test.py::test_a".into(), runner: "p".into(),
         kind: TestKind::Pytest { node: "test.py::test_a".into() } };
     let run = TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
+        build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         output: String::new(), duration_ms: Some(1), file_duration_ms: None, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None };
     static YES: ScriptedBudget = ScriptedBudget { accepted: true, asks: AtomicUsize::new(0) };

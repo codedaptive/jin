@@ -38,6 +38,7 @@ fn fake_keeps_group_results_in_request_order() {
     let good = python::ID;
     let bad = "r:sample/test_a.py::test_bad";
     let run = TestRun {
+        build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         reason: None, input_gap: 1, leftovers: vec![], outcome: "pass".into(),
         why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,

@@ -9,6 +9,7 @@ fn early_error_row_gives_the_error_line() {
     let reports = Reports::from([("one".into(), ("error".into(), output.into(), 1, Default::default()))]);
     let epoch = std::time::SystemTime::UNIX_EPOCH;
     let launched = TestRun {
+        build_records: Default::default(),
         started: epoch + std::time::Duration::from_secs(1), started_monotonic: std::time::Instant::now(),
         ended_at: epoch + std::time::Duration::from_secs(2),
         evidence: cjin_rows::RunEvidence { created: std::collections::BTreeSet::from(["made".into()]), ..Default::default() },

@@ -76,6 +76,7 @@ impl Swift<'_> {
         });
         rows.sort();
         let base = TestRun {
+            build_records: Default::default(),
             leftovers: Vec::new(), reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
             duration_ms: wall, file_duration_ms: None, rows, group, untracked: untracked.into_iter().collect(), fault: None,
             started, started_monotonic, ended_at, evidence: Default::default(),

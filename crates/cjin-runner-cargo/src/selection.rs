@@ -20,7 +20,7 @@ impl Cargo<'_> {
                 }
             }
         }
-        self.prebuild_roots(roots.clone(), "build-timeout", false);
+        let batches = self.prebuild_roots(roots.clone(), "build-timeout", crate::BuildFor::Run);
         let stopped = self.builds.lock().unwrap_or_else(|e| e.into_inner()).iter()
             .filter(|(root, _)| roots.contains(*root))
             .find_map(|(_, build)| match build {
@@ -30,11 +30,15 @@ impl Cargo<'_> {
         if let Some(stop) = stopped {
             return Err(stop);
         }
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases).map_err(cjin_runner::RunFault::Failed)
+        let exclusive = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases).map_err(cjin_runner::RunFault::Failed)?;
+        if !batches.is_empty() {
+            self.store.prebuilt.lock().unwrap_or_else(|e| e.into_inner()).extend(batches);
+        }
+        Ok(exclusive)
     }
 
     pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase], started: SystemTime, command: Command,
-        known: BTreeSet<String>, names: &[&str]) -> Result<(TestRun, Option<i32>, Option<Stop>), RunError> {
+        (known, records): (&BTreeSet<String>, &mut cjin_runner::BuildRecords), names: &[&str]) -> Result<(TestRun, Option<i32>, Option<Stop>), RunError> {
         let case = cases[0];
         let mut code = None;
         let mut stop = None;
@@ -69,20 +73,20 @@ impl Cargo<'_> {
             (Err(refused), registration) => return Err(Self::keep_refused(*refused, registration, failures)),
         };
         drop(shared);
-        let new: BTreeSet<_> = used.difference(&known).cloned().collect();
+        let new: BTreeSet<_> = used.difference(known).cloned().collect();
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
         if inputs_not_known.get() {
             let learned = super::learned_cases::learned_cases(&run, cases, names);
-            if let Err(error) = self.learn_inputs(&mut run, &learned, root, &new) {
+            if let Err(error) = self.learn_inputs(&mut run, &learned, root, (&new, records)) {
                 let fault = run.fault.take();
                 return Err(Self::after_learning(&run, fault, Err(error), names, cjin_outcome::cargo_failures(code, &run.output, names)));
             }
         } else if !new.is_empty() {
-            match self.keep_failures(&mut run, code, cases, names, root, &new) {
+            match self.keep_failures(&mut run, code, cases, names, root, (&new, &mut *records)) {
                 ControlFlow::Break(error) => return Err(error),
                 ControlFlow::Continue(true) => {}
                 ControlFlow::Continue(false) => {
-                    self.prepare(root, &new)?;
+                    self.prepare(root, &new, records)?;
                     return Err(RunError::from(Ending::Learned(new.into_iter().collect())));
                 }
             }

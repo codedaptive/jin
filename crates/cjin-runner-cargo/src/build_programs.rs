@@ -2,8 +2,8 @@ use super::{compiled_inputs::compiled_inputs, Cargo};
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn build_programs(&self, root: &str, workspace: &Path, owners: &[(String, String)], reason: &str)
-        -> Result<(), cjin_runner::StepFault> {
+    pub(super) fn build_programs(&self, root: &str, workspace: &Path, owners: &[(String, String)], reason: &str, purpose: crate::BuildFor<'_>)
+        -> Result<cjin_runner::BuildRecords, cjin_runner::StepFault> {
         let was_pending = self.unpend_cache(workspace);
         if self.store.read_only {
             return Err(super::needs_build::needs_build(root).into());
@@ -18,21 +18,14 @@ impl Cargo<'_> {
         }
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
         let manifest = manifest.to_string_lossy();
-        let mut args = ["build", "--profile", "test", "--keep-going", "--message-format=json", "--manifest-path",
-            &manifest].map(String::from).to_vec();
-        let mut wanted = Vec::new();
-        for (owner, id) in owners {
-            wanted.push(owner.clone());
-            args.extend(["-p".into(), id.clone()]);
-        }
-        args.push("--bins".into());
-        let (out, _, _) = self.compile_args(workspace, &manifest, &meta, args, reason, (&wanted, false))?;
+        let (args, wanted, listing) = self.program_targets(&manifest, owners, root, purpose);
+        let (out, _, _, records) = self.compile_args(workspace, &manifest, &meta, args, reason, ((&wanted, listing.is_some()), listing))?;
         let compiled = compiled_inputs(&out, workspace, target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, &wanted)?;
         if was_pending {
             self.pend_cache(workspace, target.to_owned());
         }
-        Ok(())
+        Ok(records)
     }
 }

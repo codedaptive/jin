@@ -41,7 +41,7 @@ impl Cargo<'_> {
         Ok((roots, gone))
     }
 
-    pub(super) fn prepare(&self, root: &str, programs: &BTreeSet<String>) -> Result<(), RunError> {
+    pub(super) fn prepare(&self, root: &str, programs: &BTreeSet<String>, records: &mut cjin_runner::BuildRecords) -> Result<(), RunError> {
         if programs.is_empty() {
             return Ok(());
         }
@@ -63,7 +63,7 @@ impl Cargo<'_> {
             self.rebuild_once(missing.owner, missing.program, "build-timeout")
                 .inspect_err(|_| { self.bound_faults.pass(missing.owner, root); })?;
         }
-        self.rebuild_programs(root, roots, programs)?;
+        self.rebuild_programs(root, roots, programs, records)?;
         self.check_programs(programs, &gone)
     }
 
@@ -86,13 +86,14 @@ impl Cargo<'_> {
         Ok(())
     }
 
-    fn rebuild_programs(&self, root: &str, roots: BTreeSet<String>, programs: &BTreeSet<String>) -> Result<(), cjin_runner::StepFault> {
+    fn rebuild_programs(&self, root: &str, roots: BTreeSet<String>, programs: &BTreeSet<String>,
+        records: &mut cjin_runner::BuildRecords) -> Result<(), cjin_runner::StepFault> {
         let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for r in &roots {
             builds.remove(r);
         }
         drop(builds);
-        self.prebuild_roots(roots, "build-timeout", false);
+        super::append_builds::append_builds(records, self.prebuild_roots(roots, "build-timeout", crate::BuildFor::Run));
         let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
             let owner = program_owner(program).ok_or_else(|| "invalid cargo program".to_owned())?;

@@ -1,8 +1,11 @@
-use super::{fault_key::fault_key, home::Home, Cargo};
+use super::{build_batch::BuildBatch, fault_key::fault_key, home::Home, Cargo};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Cargo<'_> {
-    pub(super) fn prebuild_roots(&self, roots: BTreeSet<String>, reason: &str, for_listing: bool) {
+    pub(super) fn prebuild_roots(&self, roots: BTreeSet<String>, reason: &str, purpose: crate::BuildFor<'_>)
+        -> Vec<BuildBatch> {
+        let for_listing = purpose != crate::BuildFor::Run;
+        let mut batches = Vec::new();
         let mut packages = BTreeMap::<_, Vec<String>>::new();
         let mut programs = BTreeMap::<_, Vec<_>>::new();
         for owner in roots {
@@ -37,24 +40,29 @@ impl Cargo<'_> {
             };
             self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(owner, Err(error));
         }
-        for (workspace, wanted) in packages {
-            if let Err(error) = self.build_workspace(&workspace, &wanted, reason, for_listing) {
-                self.bound_faults.move_to(&fault_key(&workspace), &wanted);
+        let mut complete = |workspace: &std::path::Path, wanted: Vec<String>, programs_only,
+                            result: Result<cjin_runner::BuildRecords, cjin_runner::StepFault>| match result {
+            Ok(records) => {
+                if !records.reads.is_empty() || !records.writes.is_empty() {
+                    batches.push(BuildBatch { roots: wanted, programs_only, records });
+                }
+            }
+            Err(error) => {
+                self.bound_faults.move_to(&fault_key(workspace), &wanted);
                 let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
                 for root in wanted {
                     builds.insert(root, Err(error.clone()));
                 }
             }
+        };
+        for (workspace, wanted) in packages {
+            let result = self.build_workspace(&workspace, &wanted, reason, for_listing);
+            complete(&workspace, wanted, false, result);
         }
         for ((root, workspace), owners) in programs {
-            if let Err(error) = self.build_programs(&root, &workspace, &owners, reason) {
-                let wanted: Vec<_> = owners.iter().map(|(owner, _)| owner.clone()).collect();
-                self.bound_faults.move_to(&fault_key(&workspace), &wanted);
-                let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-                for (owner, _) in owners {
-                    builds.insert(owner, Err(error.clone()));
-                }
-            }
+            let result = self.build_programs(&root, &workspace, &owners, reason, purpose);
+            complete(&workspace, owners.into_iter().map(|(owner, _)| owner).collect(), true, result);
         }
+        batches
     }
 }

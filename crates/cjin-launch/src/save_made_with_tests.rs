@@ -1,7 +1,9 @@
 // codechi:test zut
 use super::*;
 use cjin_cases::TestKind;
-use cjin_store::{CallKind, CallStart, History, Live, Observations, Prune, StagedRun, UnsettledListing};
+use cjin_rows::{Row, WT};
+use cjin_runner::BuildRecords;
+use cjin_store::{BuildReads, CallKind, CallStart, History, Live, Observations, Prune, StagedRun, UnsettledListing};
 use std::sync::Mutex;
 use std::time::{Duration, UNIX_EPOCH};
 use store_memory::Memory;
@@ -44,8 +46,9 @@ fn save_made_with_preserves_order_and_scopes_versions_to_runner_and_root() {
         ("cargo", "crates/c", "2", [true; 7]),
     ] {
         let db = Memory::default();
+        let builds = BuildRecords { reads: vec![], writes: vec![] };
         let runs = cases.iter().zip([2, 2, 2, 1, 1, 1, 2]).map(|((case, ..), seconds)| {
-            (case, saved(case), None, UNIX_EPOCH + Duration::from_secs(seconds))
+            (case, saved(case), None, UNIX_EPOCH + Duration::from_secs(seconds), &builds)
         });
         let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
         let (ids, ..) = save_made_with(&db, &db, WatchMode::Off, runs, (&crate::Latch::default(), &permit), &|case| {
@@ -67,6 +70,8 @@ fn save_made_with_preserves_order_and_scopes_versions_to_runner_and_root() {
 struct Captured {
     ended_at: SystemTime,
     tests: Vec<String>,
+    reads: Vec<(String, String, Vec<Row>)>,
+    writes: Vec<(String, Vec<String>)>,
     staged: StagedRun,
 }
 
@@ -81,6 +86,8 @@ impl RunSettlement for RecordingSettlement<'_> {
         self.calls.lock().unwrap().push(Captured {
             ended_at: batch.ended_at,
             tests: batch.runs.iter().map(|run| run.test.into()).collect(),
+            reads: batch.build_reads.iter().map(|read| (read.unit.into(), read.artifact.into(), read.rows.to_vec())).collect(),
+            writes: batch.build_writes.iter().map(|write| (write.unit.into(), write.files.to_vec())).collect(),
             staged: staged.clone(),
         });
         Ok(staged)
@@ -100,10 +107,20 @@ fn check_save_made_with(mode: WatchMode, staged_mode: bool) {
     let cases = ["late", "early"].map(|id| TestCase {
         id: id.into(), runner: "cargo".into(), kind: TestKind::Pytest { node: id.into() },
     });
+    let builds = [
+        BuildRecords {
+            reads: vec![("late-unit".into(), "late-artifact".into(), vec![Row::new(WT, "late.rs", "late-hash")])],
+            writes: vec![("late-unit".into(), vec!["late-output".into()])],
+        },
+        BuildRecords {
+            reads: vec![("early-unit".into(), "early-artifact".into(), vec![Row::new(WT, "early.rs", "early-hash")])],
+            writes: vec![("early-unit".into(), vec!["early-output".into()])],
+        },
+    ];
     let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
     let (ids, staged_ids, linked) = save_made_with(&db, &recording, mode,
-        cases.iter().zip([2, 1]).map(|(case, second)| {
-            (case, saved(case), None, UNIX_EPOCH + Duration::from_secs(second))
+        cases.iter().zip(&builds).zip([2, 1]).map(|((case, build), second)| {
+            (case, saved(case), None, UNIX_EPOCH + Duration::from_secs(second), build)
         }), (&crate::Latch::default(), &permit), &|_| (".".into(), None));
     let calls = recording.calls.lock().unwrap();
     if staged_mode {
@@ -112,6 +129,10 @@ fn check_save_made_with(mode: WatchMode, staged_mode: bool) {
         assert_eq!(calls[1].ended_at, UNIX_EPOCH + Duration::from_secs(2));
         assert_eq!(calls[0].tests, ["early"]);
         assert_eq!(calls[1].tests, ["late"]);
+        assert_eq!(calls[0].reads, builds[1].reads);
+        assert_eq!(calls[0].writes, builds[1].writes);
+        assert_eq!(calls[1].reads, builds[0].reads);
+        assert_eq!(calls[1].writes, builds[0].writes);
         assert_eq!(ids, [calls[1].staged.result_ids[0].clone(), calls[0].staged.result_ids[0].clone()]);
         assert_ne!(calls[0].staged.id, calls[1].staged.id);
         assert_eq!(linked, [calls[0].staged.clone(), calls[1].staged.clone()]);
@@ -139,3 +160,60 @@ watch_case!(save_made_with_off, WatchMode::Off, false);
 watch_case!(save_made_with_legacy, WatchMode::Legacy, false);
 watch_case!(save_made_with_files, WatchMode::Files, true);
 watch_case!(save_made_with_directories, WatchMode::Directories, true);
+
+#[test]
+fn sibling_build_records_are_published_in_run_order_with_repeats() {
+    let db = started();
+    let recording = RecordingSettlement { db: &db, calls: Mutex::new(Vec::new()) };
+    let cases = ["first", "second"].map(|id| TestCase {
+        id: id.into(), runner: "cargo".into(), kind: TestKind::Pytest { node: id.into() },
+    });
+    let read = |hash| ("unit".to_string(), "artifact".to_string(), vec![Row::new(WT, "lib.rs", hash)]);
+    let write = |file: &str| ("unit".to_string(), vec![file.to_string()]);
+    let builds = [
+        BuildRecords { reads: vec![read("a"), read("b")], writes: vec![write("a"), write("b")] },
+        BuildRecords { reads: vec![read("a")], writes: vec![write("a")] },
+    ];
+    let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+    save_made_with(&db, &recording, WatchMode::Files,
+        cases.iter().zip(&builds).map(|(case, build)| (case, saved(case), None, UNIX_EPOCH, build)),
+        (&crate::Latch::default(), &permit), &|_| (".".into(), None));
+    {
+        let calls = recording.calls.lock().unwrap();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].reads, [read("a"), read("b"), read("a")]);
+        assert_eq!(calls[0].writes, [write("a"), write("b"), write("a")]);
+    }
+    recording.settle_call().unwrap();
+    assert_eq!(db.build_reads("unit", "artifact").unwrap(), Some(read("a").2));
+    assert_eq!(db.build_writes("unit").unwrap(), Some(write("a").1));
+}
+
+#[test]
+fn runs_without_results_are_published_or_withdrawn_by_their_own_id() {
+    let db = started();
+    let recording = RecordingSettlement { db: &db, calls: Mutex::new(Vec::new()) };
+    let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+    let batch = UnsettledRun {
+        runs: &[], ended_at: UNIX_EPOCH, runner: "cargo", root: ".", tools: &[], files: &[],
+        replaced: &[], kept: &[], build_reads: &[], build_writes: &[],
+    };
+    let builds = ["withdrawn", "kept"].map(|unit| BuildRecords {
+        reads: vec![(unit.into(), "artifact".into(), vec![Row::new(WT, "lib.rs", unit)])],
+        writes: vec![(unit.into(), vec!["output".into()])],
+    });
+    let [first, second] = builds.each_ref().map(|build| {
+        stage_group(&recording, batch, &[build], (&crate::Latch::default(), &permit)).unwrap()
+    });
+    assert!(!first.id.is_empty());
+    assert!(!second.id.is_empty());
+    assert_ne!(first.id, second.id);
+    assert!(first.result_ids.is_empty());
+    assert!(second.result_ids.is_empty());
+    recording.withdraw_run(&first.id).unwrap();
+    recording.settle_call().unwrap();
+    assert_eq!(db.build_reads("withdrawn", "artifact").unwrap(), None);
+    assert_eq!(db.build_writes("withdrawn").unwrap(), None);
+    assert_eq!(db.build_reads("kept", "artifact").unwrap(), Some(builds[1].reads[0].2.clone()));
+    assert_eq!(db.build_writes("kept").unwrap(), Some(builds[1].writes[0].1.clone()));
+}

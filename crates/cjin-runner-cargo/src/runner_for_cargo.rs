@@ -38,6 +38,10 @@ impl Runner for Cargo<'_> {
         Ok(discovery)
     }
 
+    fn take_listing_build_records(&self, root: &str) -> cjin_runner::BuildRecords {
+        self.store.listings.lock().unwrap_or_else(|e| e.into_inner()).remove(root).unwrap_or_default()
+    }
+
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let case = cases.first().ok_or_else(|| "empty cargo selection".to_string())?;
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else {

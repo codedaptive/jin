@@ -16,6 +16,9 @@ pub trait Runner {
     }
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { None }
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError>;
+    fn take_listing_build_records(&self, _root: &str) -> crate::BuildRecords {
+        crate::BuildRecords::default()
+    }
     fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
         let mut runs = self.run_file(&[case])?;
         if runs.len() != 1 { return Err(RunError::unknown(&case.id)); }

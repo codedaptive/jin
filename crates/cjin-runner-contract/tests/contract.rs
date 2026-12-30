@@ -110,6 +110,7 @@ fn fake_tool_versions_follow_a_run() {
         (None, None),
     ] {
         let result = TestRun {
+            build_records: Default::default(),
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             reason: None, input_gap: 0, leftovers: vec![], outcome: "pass".into(), why: String::new(),
             output: String::new(), duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
@@ -148,6 +149,7 @@ fn fake_lists_and_runs_one_case() {
     let config = config("pytest");
     let row = Row::new(DECL, "platform", cjin_evaluator::platform());
     let result = TestRun {
+        build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         reason: None, input_gap: 0,
         leftovers: vec![],

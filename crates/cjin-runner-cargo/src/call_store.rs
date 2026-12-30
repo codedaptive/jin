@@ -1,4 +1,5 @@
-use cjin_rows::Row;
+use cjin_rows::{Row, WatchMode};
+use cjin_runner::BuildRecords;
 use cjin_store::BuildReads;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::AtomicBool;
@@ -23,6 +24,9 @@ pub(super) struct CallStore<'a> {
     failed: OnceLock<cjin_runner::MetFault>,
     named: AtomicBool,
     pub(super) read_only: bool,
+    pub(super) mode: WatchMode,
+    pub(super) listings: Mutex<HashMap<String, BuildRecords>>,
+    pub(super) prebuilt: Mutex<Vec<crate::build_batch::BuildBatch>>,
 }
 
 impl<'a> CallStore<'a> {
@@ -37,6 +41,9 @@ impl<'a> CallStore<'a> {
             failed: OnceLock::new(),
             named: AtomicBool::new(false),
             read_only: false,
+            mode: WatchMode::Off,
+            listings: Mutex::default(),
+            prebuilt: Mutex::default(),
         }
     }
 
@@ -74,9 +81,12 @@ impl<'a> CallStore<'a> {
         reads.insert(key, rows.to_vec());
     }
 
-    pub(super) fn save_build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {
+    pub(super) fn save_build_reads(&self, records: &mut BuildRecords, store: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {
         self.hold_build_reads(unit, artifact, rows, BTreeMap::new());
-        if self.saves() {
+        if !self.saves() { return; }
+        if self.deferred() {
+            records.reads.push((unit.into(), artifact.into(), rows.to_vec()));
+        } else {
             self.missing(store.save_build_reads(unit, artifact, rows));
         }
     }
@@ -90,9 +100,12 @@ impl<'a> CallStore<'a> {
         Some(self.writes.lock().unwrap_or_else(|e| e.into_inner()).entry(unit.into()).or_insert(files).clone())
     }
 
-    pub(super) fn save_build_writes(&self, store: &dyn BuildReads, unit: &str, files: &[String]) {
+    pub(super) fn save_build_writes(&self, records: &mut BuildRecords, store: &dyn BuildReads, unit: &str, files: &[String]) {
         self.writes.lock().unwrap_or_else(|e| e.into_inner()).insert(unit.into(), files.to_vec());
-        if self.saves() {
+        if !self.saves() { return; }
+        if self.deferred() {
+            records.writes.push((unit.into(), files.to_vec()));
+        } else {
             self.missing(store.save_build_writes(unit, files));
         }
     }

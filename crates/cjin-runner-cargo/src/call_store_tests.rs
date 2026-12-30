@@ -98,7 +98,7 @@ fn build_writes() {
         for step in steps {
             match step {
                 Step::Seed(files) => store.memory.save_build_writes("unit", &owned(files)).expect("seed writes"),
-                Step::Save(files) => call.save_build_writes(&store, "unit", &owned(files)),
+                Step::Save(files) => call.save_build_writes(&mut Default::default(), &store, "unit", &owned(files)),
                 Step::Read(unit, expected) => assert_eq!(call.build_writes(&store, unit), expected.map(owned), "{case}: {unit}"),
             }
         }
@@ -159,7 +159,7 @@ fn save_build_reads() {
         let call = CallStore::new(&permit);
         let store = Store::new(reply);
         call.hold_build_reads("unit", "artifact", &[], BTreeMap::from([("local.rs".into(), "dep".into())]));
-        call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "new.rs", "new-hash")]);
+        call.save_build_reads(&mut Default::default(), &store, "unit", "artifact", &[Row::new("wt", "new.rs", "new-hash")]);
         assert_eq!(call.build_reads(&store, "unit", "artifact"),
             Some(vec![Row::new("wt", "new.rs", "new-hash")]), "{case}");
         assert_eq!(call.held_readers("unit", "artifact"), None, "{case}");
@@ -174,7 +174,7 @@ fn read_only() {
         let call = CallStore { read_only: true, ..CallStore::new(&permit) };
         let store = Store::new(Reply::Data);
         if case == "save_build_reads" {
-            call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "local.rs", "local-hash")]);
+            call.save_build_reads(&mut Default::default(), &store, "unit", "artifact", &[Row::new("wt", "local.rs", "local-hash")]);
             assert_eq!(store.calls.get(), 0, "{case}: save");
             assert_eq!(call.build_reads(&store, "unit", "artifact"),
                 Some(vec![Row::new("wt", "local.rs", "local-hash")]), "{case}");
@@ -229,8 +229,8 @@ fn refusal_keeps_reads_and_stops_saves() {
     assert_eq!(call.missing::<()>(Err("store opened read-only, write refused: save_build_reads".into())), None);
     assert_eq!(call.programs(&store, "one"), BTreeSet::from(["store/tool".into()]));
     assert_eq!(store.calls.get(), 1);
-    call.save_build_reads(&store, "unit", "artifact", &[]);
-    call.save_build_writes(&store, "unit", &["target/debug/app".into()]);
+    call.save_build_reads(&mut Default::default(), &store, "unit", "artifact", &[]);
+    call.save_build_writes(&mut Default::default(), &store, "unit", &["target/debug/app".into()]);
     call.learn(&store, "one", &BTreeSet::from(["app/bin/tool".into()]));
     assert_eq!(store.calls.get(), 1);
     assert!(call.failed().is_none());
@@ -252,9 +252,9 @@ fn failures_stop_store_access_but_keep_call_memory() {
         }
         assert_eq!(store.calls.get(), 1, "{case}: initial read");
         assert!(permit.shut_at().is_some(), "{case}: permit");
-        call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "new.rs", "new-hash")]);
+        call.save_build_reads(&mut Default::default(), &store, "unit", "artifact", &[Row::new("wt", "new.rs", "new-hash")]);
         call.learn(&store, "one", &["app/bin/tool".into()].into_iter().collect());
-        call.save_build_writes(&store, "unit", &["target/app".into()]);
+        call.save_build_writes(&mut Default::default(), &store, "unit", &["target/app".into()]);
         assert_eq!(call.build_writes(&store, "unit"), Some(vec!["target/app".into()]));
         assert_eq!(call.build_writes(&store, "other"), None);
         assert_eq!(call.build_reads(&store, "unit", "artifact"),

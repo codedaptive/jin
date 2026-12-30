@@ -12,6 +12,11 @@ impl Runner for StandIn {
 }
 
 #[test]
+fn take_listing_build_records() {
+    assert_eq!(StandIn.take_listing_build_records("root"), crate::BuildRecords { reads: vec![], writes: vec![] });
+}
+
+#[test]
 fn uncollected_builds_from() {
     assert_eq!(StandIn.uncollected_builds_from("root", "root/test.rs", "root/src.rs"), crate::UncollectedBuild::Alone);
 }

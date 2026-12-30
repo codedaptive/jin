@@ -5,6 +5,7 @@ use crate::{Ending, MetFault, RunError, TestRun};
 fn unfinished_keeps_results_without_copying_the_fault() {
     let fault = MetFault::new("cargo", "cargo test", "wait failed", "internal", std::time::Instant::now());
     let run = TestRun {
+        build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: None,
         fault: Some(fault.clone()), why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
