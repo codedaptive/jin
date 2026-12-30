@@ -1,6 +1,6 @@
 use super::forget_keys::forget_keys;
 use super::run_by_id::run_by_id;
-use super::{push_findings, save_into, unsettled, Key, Memory};
+use super::{push_findings, unsettled, Key, Memory};
 use cjin_store::*;
 use std::collections::{BTreeSet, HashMap};
 
@@ -12,8 +12,8 @@ impl Observations for Memory {
         &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
         self.access_holding("save_runs", |state, own, _| {
-            let saved = (runs, files);
-            Ok(save_into::save_into(state, saved, (runner, root, tools), &self.8, self.7.clone(), own, self.now()))
+            let (held, changed) = self.save_into(state, (runs, files), (runner, root, tools), own, None);
+            Ok((held.results.clone(), held, changed))
         })
     }
     fn save_runs_replacing(
@@ -21,19 +21,10 @@ impl Observations for Memory {
         replaced: &[(String, Vec<String>)], kept: &[String], files: &[FileTime<'_>],
     ) -> Result<Vec<String>, String> {
         self.access_holding("save_runs_replacing", |state, own, _| {
-            let mut forgotten = false;
-            for (test, keys) in replaced {
-                for key in keys {
-                    forgotten |= forget_keys(
-                        &self.8, state, test, std::slice::from_ref(key),
-                        &Forgetting::replacing(&self.8, runs, test, key, kept),
-                    ) > 0;
-                }
-            }
-            let (ids, held, changed) = save_into::save_into(
-                state, (runs, files), (runner, root, tools), &self.8, self.7.clone(), own, self.now(),
+            let (held, changed) = self.save_replacing_into(
+                state, (runs, files), (runner, root, tools), (replaced, kept), own, None,
             );
-            Ok((ids, held, changed || forgotten))
+            Ok((held.results.clone(), held, changed))
         })
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
@@ -43,7 +34,7 @@ impl Observations for Memory {
     }
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
         self.access("observation_of", true, |state| {
-            let Some(((test, key), (obs, false, output, _, time))) = run_by_id(state, id) else { return Ok(None) };
+            let Some(((test, key), (obs, false, output, ..))) = run_by_id(state, id) else { return Ok(None) };
             let kind = test_kind(&self.8, test);
             let (outcome, reason) = match state.unreadable.get(id) {
                 Some(why) => (StoredOutcome::Damaged(why.clone()), None),
@@ -51,7 +42,7 @@ impl Observations for Memory {
                 None => (classify_outcome(kind, obs.outcome.clone(), test, || Ok::<_, String>([output]))?, obs.reason.clone()),
             };
             Ok(Some(StoredObservation {
-                id: obs.id.clone(), test: test.clone(), key: key.clone(), time: RecordTime::At(*time), outcome, reason,
+                id: obs.id.clone(), test: test.clone(), key: key.clone(), time: obs.time, outcome, reason,
             }))
         })
     }

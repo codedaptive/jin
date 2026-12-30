@@ -13,4 +13,5 @@ pub use {opening::open_store::open_store, opening::repo_folder_name::repo_folder
 pub struct Database(
     Db, Option<String>, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>,
     std::sync::Mutex<cjin_store::CallState>, std::sync::Mutex<Vec<calls::unmet::Unmet>>, cjin_store::RunnerKinds,
+    std::sync::Mutex<cjin_store::PendingRuns>,
 );

@@ -1,19 +1,25 @@
 use super::run_by_id::run_by_id;
-use super::{selected, State};
-use cjin_store::{classify_outcome, test_kind, Receipt, RunnerKinds, StoredOutcome, REFUSED_RECEIPT};
+use super::{selected, Key, State};
+use cjin_store::{classify_outcome, test_kind, HeldTest, PendingRuns, Receipt, RunnerKinds, StoredOutcome, REFUSED_RECEIPT};
+
+fn held_key<'a>(state: &'a State, held: &'a HeldTest) -> Result<Option<&'a Key>, String> {
+    if held.result.is_empty() {
+        return Ok(selected(&state.runs, Some(std::slice::from_ref(&held.test)))
+            .find(|(_, runs)| runs.iter().any(|(o, ..)| o.id == held.result)).map(|(key, _)| key));
+    }
+    let found = run_by_id(state, &held.result).filter(|(key, _)| key.0 == held.test);
+    if PendingRuns::is_staged_id(&held.result) && found.is_none_or(|(_, run)| run.1) {
+        return Err(format!("{REFUSED_RECEIPT}{} has no settled result.", held.test));
+    }
+    Ok(found.map(|(key, _)| key))
+}
 
 pub(super) fn save_receipt_state(state: &mut State, receipt: &Receipt, kinds: &RunnerKinds) -> Result<String, String> {
     let id = receipt.id();
     for held in &receipt.tests {
-        let key = if held.result.is_empty() {
-            selected(&state.runs, Some(std::slice::from_ref(&held.test)))
-                .find(|(_, runs)| runs.iter().any(|(o, ..)| o.id == held.result)).map(|(k, _)| k.clone())
-        } else {
-            run_by_id(state, &held.result).filter(|(key, _)| key.0 == held.test).map(|(key, _)| key.clone())
-        };
-        let Some(key) = key else { continue };
+        let Some(key) = held_key(state, held)? else { continue };
         let kind = test_kind(kinds, &key.0);
-        if state.runs[&key].iter().any(|(obs, forgotten, output, _, _)| {
+        if state.runs[key].iter().any(|(obs, forgotten, output, _, _)| {
             let Ok(stored) = classify_outcome(kind, obs.outcome.clone(), &key.0, || Ok::<_, std::convert::Infallible>([output]));
             !forgotten && obs.outcome != "pass" && stored != StoredOutcome::Skip
         }) {

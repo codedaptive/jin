@@ -20,18 +20,21 @@ impl History for Memory {
         Ok(())
     }
     fn close_call(&self, holder: Option<&Holder>) -> Result<(), String> {
+        let mut pending = self.9.lock().map_err(|e| e.to_string())?;
+        let abandoned = std::mem::take(&mut *pending).active();
         let mut tag = self.5.lock().map_err(|e| e.to_string())?;
         if let CallState::Open(start, id) | CallState::AgedOut(start, id) = &*tag {
             let order = call_order(start, *id);
-            let proving = proving(&tag);
-            execute::execute(self, "close_call", false, || self.2.held(), |state| {
-                if proving {
+            let closed = execute::execute(self, "close_call", false, || self.2.held(), |state| {
+                if !abandoned && proving(&tag) {
                     state.settle_call(order, start, holder, self.now());
                 }
                 state.call_holds.remove(id);
                 state.calls.remove(&order);
                 Ok(())
-            })?;
+            });
+            if abandoned && closed.is_err() { *tag = CallState::AgedOut(start.clone(), *id); }
+            closed?;
         }
         *tag = CallState::Untagged;
         Ok(())

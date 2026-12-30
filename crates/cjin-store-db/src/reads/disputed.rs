@@ -5,14 +5,14 @@ use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::{unread_stored, Unmet, MISSING};
 use ccsrv_db::persistence_kit::{RowStore, StorageRow};
 use ccsrv_db::{Db, DbError};
-use cjin_store::{classify_outcome, flag_unknown, test_kind, Receipt, RunnerKinds, StoredOutcome, REFUSED_RECEIPT};
+use cjin_store::{classify_outcome, flag_unknown, test_kind, PendingRuns, Receipt, RunnerKinds, StoredOutcome, REFUSED_RECEIPT};
 
 pub(super) fn disputed(
     store: &dyn RowStore, receipt: &Receipt, kinds: &RunnerKinds, unread: &mut Vec<Unmet>,
 ) -> Result<Option<String>, DbError> {
     for held in &receipt.tests {
-        if did_not_pass_beside(store, &held.test, &held.result, kinds, unread)? {
-            return Ok(Some(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test)));
+        if let Some(reason) = result_dispute(store, &held.test, &held.result, kinds, unread)? {
+            return Ok(Some(reason));
         }
     }
     for child in &receipt.children {
@@ -24,19 +24,32 @@ pub(super) fn disputed(
     Ok(None)
 }
 
-fn did_not_pass_beside(
+fn result_dispute(
     store: &dyn RowStore, test: &str, result: &str, kinds: &RunnerKinds, unread: &mut Vec<Unmet>,
-) -> Result<bool, DbError> {
+) -> Result<Option<String>, DbError> {
     let which = eq("observations", "id", result);
     let found = store.query("observations", Some(&which), &[], Some(1), None).map_err(Db::kit)?;
-    let Some(held) = found.first() else { return Ok(false) };
+    let staged = PendingRuns::is_staged_id(result);
+    let missing = || format!("{REFUSED_RECEIPT}{test} has no settled result.");
+    let Some(held) = found.first() else { return Ok(staged.then(missing)) };
+    if staged && (cleared(held) || held.text_in("test", "test") != Ok(test)) {
+        return Ok(Some(missing()));
+    }
     let key = match held.text_in("key", "key") {
         Ok(key) => key,
         Err(reason) => {
             unread.push(unread_stored("observations", vec![held.get("id").cloned()], test, MISSING, &reason));
-            return Ok(false);
+            return Ok(staged.then(missing));
         }
     };
+    Ok(did_not_pass_beside(store, test, key, kinds, unread)?.then(|| {
+        format!("{REFUSED_RECEIPT}{test} is disputed: a run of the same code did not pass.")
+    }))
+}
+
+fn did_not_pass_beside(
+    store: &dyn RowStore, test: &str, key: &str, kinds: &RunnerKinds, unread: &mut Vec<Unmet>,
+) -> Result<bool, DbError> {
     let mut beside = runs_beside(store, test, key)?;
     beside.retain(|run| !cleared(run) && readable_non_pass(run, test, key, unread));
     let outputs = output_rows(store, &beside)?;

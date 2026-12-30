@@ -8,7 +8,7 @@ use crate::Database;
 use ccsrv_db::persistence_kit::{RowStore, StorageRow, TypedValue::Text};
 use ccsrv_db::{Db, DbError};
 use cjin_rows::Row;
-use cjin_store::{Inventories, StoredInventory};
+use cjin_store::{Inventories, StoredInventory, UnsettledListingOutcome};
 use std::collections::BTreeMap;
 
 impl Inventories for Database {
@@ -35,16 +35,13 @@ impl Inventories for Database {
         &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
         needs_features: Option<&BTreeMap<String, String>>, test_files: &[(String, String)],
     ) -> Result<(), String> {
-        let listed = serde_json::to_string(&(tests, ignored, needs_features))
-            .map_err(|e| self.failure("save_inventory_needing", e))?;
-        self.save_listed("save_inventory_needing", source, key, rows, &listed, test_files)
+        self.save_listed("save_inventory_needing", source, key, rows, UnsettledListingOutcome::Listed {
+            tests, ignored, needs_features, test_files,
+        })
     }
 
     fn save_failed_inventory(&self, source: &str, key: &str, rows: &[Row], failure: &str) -> Result<(), String> {
-        let none: &[String] = &[];
-        let listed = serde_json::to_string(&(none, none, None::<&BTreeMap<String, String>>, failure))
-            .map_err(|e| self.failure("save_failed_inventory", e))?;
-        self.save_listed("save_failed_inventory", source, key, rows, &listed, &[])
+        self.save_listed("save_failed_inventory", source, key, rows, UnsettledListingOutcome::Failed { failure })
     }
 }
 

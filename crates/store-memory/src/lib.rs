@@ -26,6 +26,7 @@ mod lose;
 mod group_keys;
 mod history;
 mod inventories;
+mod insert_inventory;
 mod live_ids;
 mod key_time;
 use key_time::key_time;
@@ -46,7 +47,9 @@ mod receipts;
 mod remove_runs;
 mod remove_standing_on;
 mod run_by_id;
+mod run_settlement;
 mod save_into;
+mod save_replacing_into;
 mod save_invocation;
 mod save_receipt_entry;
 mod save_receipt_state;
@@ -86,14 +89,14 @@ type CallOrder = (i64, u32, i64);
 #[derive(Clone)]
 pub struct Memory(
     Arc<Mutex<State>>, Deadline, Arc<Latch>, Arc<AtomicBool>, Option<SetAside>,
-    Arc<Mutex<CallState>>, Arc<AtomicU64>, Option<String>, Arc<RunnerKinds>,
+    Arc<Mutex<CallState>>, Arc<AtomicU64>, Option<String>, Arc<RunnerKinds>, Arc<Mutex<PendingRuns>>,
 );
 
 impl Default for Memory {
     fn default() -> Self {
         Self(
             Default::default(), Deadline::new(Deadline::DEFAULT), Default::default(), Default::default(),
-            None, Default::default(), Default::default(), None, Default::default(),
+            None, Default::default(), Default::default(), None, Default::default(), Default::default(),
         )
     }
 }

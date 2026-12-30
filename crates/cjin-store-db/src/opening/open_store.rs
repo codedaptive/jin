@@ -15,7 +15,7 @@ pub fn open_store(state: &Path, name: &str, first_commit: &str, mode: OpenMode) 
     match open_selected(state, name, first_commit, mode, &mut set_aside, &mut notices) {
         Ok(db) => {
             let database = Database(db, None, Deadline::new(Deadline::DEFAULT), Default::default(), mode, set_aside,
-                Default::default(), Default::default(), Default::default());
+                Default::default(), Default::default(), Default::default(), Default::default());
             database.meet(notices);
             Ok(database)
         }

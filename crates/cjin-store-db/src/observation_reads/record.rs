@@ -26,7 +26,7 @@ impl Record {
         let identity = [("test", run.test), ("key", run.key)];
         let mut observation = values(
             &[("id", id), identity[0], identity[1], ("outcome", saved_outcome(kind, run.outcome, run.test, run.output)), ("caller", run.caller)],
-            &[("forgotten", 0), ("time", time)],
+            &[("forgotten", 0)],
         );
         if let Some(reason) = reason_kept(kind, run.outcome, run.test, run.output, run.reason.as_ref()) {
             observation.insert("reason".into(), TypedValue::Text(reason.to_string()));
@@ -39,7 +39,8 @@ impl Record {
     }
 
     pub fn write(
-        mut self, store: &dyn RowStore, identity: &[String], versions: i64, build: Option<&str>, unread: &mut Vec<Unmet>,
+        mut self, store: &dyn RowStore, identity: &[String], versions: i64, build: Option<&str>,
+        ended_ms: Option<i64>, unread: &mut Vec<Unmet>,
     ) -> Result<(), DbError> {
         self.observation.insert("versions".into(), TypedValue::Int(versions));
         if let Some(build) = build {
@@ -48,8 +49,9 @@ impl Record {
         let which = eq("registrations", "test", &self.test);
         let last = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
             .iter().map(|row| int_of(row, "time")).max();
-        let time = last.map_or(self.time, |last| self.time.max(last + 1));
-        self.observation.insert("time".into(), TypedValue::Int(time));
+        let initial = ended_ms.unwrap_or(self.time);
+        let time = last.map_or(initial, |last| initial.max(last.saturating_add(1)));
+        self.observation.insert("time".into(), TypedValue::Int(ended_ms.unwrap_or(time)));
         let mut registration = values(
             &[("test", self.test.as_str()), ("key", self.key.as_str()), ("platform", self.platform.as_str())],
             &[("time", time)],

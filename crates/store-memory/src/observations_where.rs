@@ -1,6 +1,6 @@
 use super::{selected, Key, Memory, State};
 use cjin_store::{
-    known_outcome, read_outcome, recorded_history, test_kind, DamagedRecord, RecordTime, Recorded, RunnerKinds, UNKNOWN_OUTCOME,
+    known_outcome, read_outcome, recorded_history, test_kind, DamagedRecord, Recorded, RunnerKinds, UNKNOWN_OUTCOME,
 };
 use std::collections::HashMap;
 
@@ -11,13 +11,13 @@ impl Memory {
             let kind = test_kind(kinds, &key.0);
             let mut damaged = Vec::new();
             let mut readable = Vec::new();
-            for (obs, _, output, _, time) in records.iter().filter(|run| !run.1) {
+            for (obs, _, output, ..) in records.iter().filter(|run| !run.1) {
                 match state.unreadable.get(&obs.id) {
                     Some(reason) => damaged.push(DamagedRecord {
-                        time: RecordTime::At(*time), id: obs.id.clone(), reason: reason.clone(),
+                        time: obs.time, id: obs.id.clone(), reason: reason.clone(),
                     }),
                     None if !known_outcome(&obs.outcome) => damaged.push(DamagedRecord {
-                        time: RecordTime::At(*time), id: obs.id.clone(), reason: UNKNOWN_OUTCOME.into(),
+                        time: obs.time, id: obs.id.clone(), reason: UNKNOWN_OUTCOME.into(),
                     }),
                     None => {
                         let mut obs = obs.clone();

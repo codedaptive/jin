@@ -10,7 +10,14 @@ use std::time::SystemTime;
 
 impl Database {
     pub(crate) fn close_call_record(&self, holder: Option<&Holder>) -> Result<(), String> {
+        let mut pending = self.9.lock().unwrap_or_else(|e| e.into_inner());
         let mut state = self.call_state();
+        if pending.active() {
+            *pending = Default::default();
+            if let CallState::Open(start, id) = &*state {
+                *state = CallState::AgedOut(start.clone(), *id);
+            }
+        }
         if let CallState::Open(start, id) | CallState::AgedOut(start, id) = &*state {
             let mut unread = vec![];
             let closed = self.write_guarded("close_call", Self::marked, |store| {

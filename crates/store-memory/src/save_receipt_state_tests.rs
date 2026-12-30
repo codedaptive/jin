@@ -25,6 +25,33 @@ fn saving_a_deferred_id_after_validation_is_a_fresh_save() {
 }
 
 #[test]
+fn reserved_result_requires_a_live_row_for_the_named_test() {
+    let staged = "staged-result-0000000000000012-00000001-0000000000000001";
+    for (id, source, forgotten, refused) in [
+        (staged, None, false, true),
+        (staged, Some("other"), false, true),
+        (staged, Some("t"), true, true),
+        (staged, Some("t"), false, false),
+        ("ordinary-unknown", None, false, false),
+    ] {
+        let mut state = State::default();
+        if let Some(test) = source {
+            let obs = Observation { time: RecordTime::At(1), id: id.into(), outcome: "pass".into(), cjin: None, reason: None, duration_ms: None };
+            state.add_run((test.into(), "key".into()), (obs, forgotten, String::new(), None, 1));
+        }
+        let receipt = Receipt::new("node".into(), "zut".into(), "code".into(), Default::default(), Default::default(),
+            vec![HeldTest { test: "t".into(), result: id.into(), outcome: "pass".into() }], vec![]).unwrap();
+        let result = save_receipt_state(&mut state, &receipt, &Default::default());
+        if refused {
+            assert!(result.unwrap_err().starts_with(REFUSED_RECEIPT), "{source:?} {forgotten}");
+            assert!(state.receipts.is_empty());
+        } else {
+            assert_eq!(result.unwrap(), receipt.id(), "{id}");
+        }
+    }
+}
+
+#[test]
 fn held_result_lookup_stays_within_its_test() {
     for (held_test, result, refused) in [("t1", "run", false), ("t2", "", true)] {
         let mut state = State::default();
