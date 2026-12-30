@@ -77,6 +77,20 @@ mod jin_config;
 #[cfg(test)]
 mod jin_config_tests;
 pub use jin_config::JinConfig;
+mod resolve_watch;
+mod resolved_watch;
+mod table_watch_mode;
+mod watch_call;
+mod watch_config;
+mod watch_config_deserialize;
+mod watch_override;
+mod watch_scope;
+mod watch_table;
+pub use self::{
+    resolved_watch::ResolvedWatch, watch_call::WatchCall, watch_config::WatchConfig,
+    watch_table::WatchTable,
+};
+pub use cjin_rows::WatchMode;
 mod limits;
 mod limits_deserialize;
 mod listing_settings;

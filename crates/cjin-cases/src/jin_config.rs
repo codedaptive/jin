@@ -1,4 +1,4 @@
-use crate::{FeedbackConfig, Limits, RunnerConfig, ZoneConfig};
+use crate::{FeedbackConfig, Limits, RunnerConfig, WatchConfig, ZoneConfig};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
@@ -24,7 +24,7 @@ pub struct JinConfig {
     #[serde(default)]
     pub feedback: FeedbackConfig,
     #[serde(default)]
-    pub watch: bool,
+    pub watch: WatchConfig,
 }
 
 impl JinConfig {

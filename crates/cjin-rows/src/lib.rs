@@ -1,3 +1,29 @@
+mod git_view;
+pub use git_view::GitView;
+#[cfg(test)]
+mod git_view_tests;
+mod watch_mode;
+pub use watch_mode::WatchMode;
+#[cfg(test)]
+mod watch_mode_tests;
+mod watcher;
+pub use watcher::Watcher;
+mod watch_clock;
+pub use watch_clock::WatchClock;
+mod watch_event_source;
+pub use watch_event_source::WatchEventSource;
+mod watch_event;
+pub use watch_event::WatchEvent;
+mod watch_signal;
+pub use watch_signal::WatchSignal;
+mod watch_report;
+pub use watch_report::WatchReport;
+mod run_watch_reports;
+pub use run_watch_reports::RunWatchReports;
+#[cfg(test)]
+mod run_watch_reports_tests;
+mod cannot_watch;
+pub use cannot_watch::CannotWatch;
 mod is_build_output;
 pub use is_build_output::is_build_output;
 mod exe_digest;
