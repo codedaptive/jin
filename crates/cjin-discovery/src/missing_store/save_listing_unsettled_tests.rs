@@ -7,7 +7,7 @@ use cjin_runner::BuildRecords;
 use cjin_store::{BuildReads, CallKind, CallStart, History, Inventories, RunSettlement, StagedRun, UnsettledListing, UnsettledListingNote, UnsettledRun};
 use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use store_memory::Memory;
 
 struct FailingSettlement(AtomicUsize);
@@ -39,6 +39,7 @@ fn save_listing_unsettled_publishes_inventory_and_builds_only_after_settlement()
     let outcome = DraftOutcome::Listed { tests: tests.clone(), ignored: ignored.clone(), test_files: files.clone() };
     let attempt = ListingAttempt {
         ended_at: UNIX_EPOCH + Duration::from_secs(100),
+        ended_monotonic: Instant::now(),
         builds,
         inventory: Some(DraftInventory { key: "key".into(), rows: rows.clone(), outcome }),
     };
@@ -80,6 +81,7 @@ fn save_listing_unsettled_latches_failure_and_suppresses_later_writes() {
         let outcome = DraftOutcome::Failed { failure: "listing failed".into() };
         let attempt = ListingAttempt {
             ended_at: UNIX_EPOCH,
+            ended_monotonic: Instant::now(),
             builds: BuildRecords::default(),
             inventory: Some(DraftInventory { key: key.into(), rows: vec![], outcome }),
         };

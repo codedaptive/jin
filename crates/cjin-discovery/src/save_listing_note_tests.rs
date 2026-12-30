@@ -5,7 +5,7 @@ use crate::MissingStore;
 use cjin_rows::{Row, WT};
 use cjin_runner::BuildRecords;
 use cjin_store::{BuildReads, CallKind, CallStart, Deadline, History, Inventories, RunSettlement, LISTING_NOTE_KIND};
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime};
 use store_memory::Memory;
 
 type Fields = Option<(String, String)>;
@@ -87,7 +87,7 @@ fn a_draft_without_an_inventory_keeps_the_note_roles() {
     let memory = Memory::default();
     start_call(&memory);
     let store = MissingStore::new(&memory).with_settlement(&memory);
-    store.open_listing_draft("py:a", || BuildRecords { reads: vec![], writes: vec![] });
+    store.open_listing_draft("py:a", (Instant::now(), SystemTime::now()), || BuildRecords { reads: vec![], writes: vec![] });
     save_listing_note::<String>(&store, |_| Some("hash".into()), "py:a", None, None, |_| Ok(supplied())).unwrap();
     assert!(memory.findings().unwrap().is_empty());
     memory.settle_call().unwrap();
@@ -105,7 +105,7 @@ fn a_draft_with_unreadable_state_stages_only_the_note() {
         let memory = Memory::default();
         start_call(&memory);
         let store = MissingStore::new(&memory).with_settlement(&memory);
-        store.open_listing_draft("py:a", || BuildRecords {
+        store.open_listing_draft("py:a", (Instant::now(), SystemTime::now()), || BuildRecords {
             reads: vec![("unit".into(), "artifact".into(), vec![Row::new(WT, "a/build-input", "v2")])],
             writes: vec![("unit".into(), vec!["target/bin".into()])],
         });

@@ -21,6 +21,7 @@ impl MissingStore<'_> {
             key: inventory.map_or("", |inventory| inventory.key.as_str()),
             rows: inventory.map_or(&[][..], |inventory| inventory.rows.as_slice()),
             ended_at: attempt.ended_at,
+            ended_monotonic: attempt.ended_monotonic,
             outcome: inventory.map(|inventory| inventory.outcome.as_unsettled()),
             note: Some(note),
             build_reads: &build_reads, build_writes: &build_writes,

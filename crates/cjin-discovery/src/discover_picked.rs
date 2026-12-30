@@ -5,6 +5,7 @@ use cjin_cases::{RunnerConfig, TestCase, ToolFault};
 use cjin_rows::{Row, UNREADABLE, WT};
 use cjin_runner::{Discovery, ListingError, RunFault, Runner, Uncollected};
 use cjin_store::History;
+use std::time::{Instant, SystemTime};
 use crate::uncollected_look::UncollectedLook;
 
 pub fn discover_picked<'a>(
@@ -58,9 +59,7 @@ pub fn discover_picked<'a>(
                         Some(text) => Err(Box::new(ListingError::Fatal(text.clone()))),
                         None => {
                             let tool = select(&runner.kind);
-                            let answer = tool.list(runner, &root.path);
-                            db.note_listing_end();
-                            answer
+                            tool.list(runner, &root.path)
                                 .and_then(|mut found| {
                                     named = std::mem::take(&mut found.uncollected);
                                     test_files = files_of(&found.tests, runner, tool)?;
@@ -70,7 +69,9 @@ pub fn discover_picked<'a>(
                         }
                     };
                     let Some(listed) = fresh_listing::fresh_listing(&mut refused, &source, list) else { break 'walk };
-                    db.open_listing_draft(&source, || select(&runner.kind).take_listing_build_records(&root.path));
+                    let ended = (Instant::now(), SystemTime::now());
+                    db.note_listing_end(ended.0);
+                    db.open_listing_draft(&source, ended, || select(&runner.kind).take_listing_build_records(&root.path));
                     let mut found = match listed {
                         Ok(found) => found,
                         Err(error) => {
