@@ -7,7 +7,7 @@ fn skips_have_no_error_in_complete_or_stopped_runs() {
         build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
-        reason: None, leftovers: vec![], input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
+        reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
         duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     };
@@ -57,7 +57,7 @@ fn exited_own_time_row(count: usize, wall: Option<i64>, kept: bool, nonzero: boo
         build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
-        reason: None, leftovers: vec![], input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
+        reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
         duration_ms: wall, file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     let raw = if nonzero { if cfg!(unix) { 256 } else { 1 } } else { 0 };
@@ -99,7 +99,7 @@ fn exited_partial_subtracts_discarded_pass_time() {
         build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
-        reason: None, leftovers: vec![], input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
+        reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
         duration_ms: Some(61_000), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     let status = std::process::ExitStatus::from_raw(if cfg!(unix) { 256 } else { 1 });
@@ -117,7 +117,7 @@ macro_rules! limited_own_time_rows {
                 build_records: Default::default(),
                 started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
                 ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
-                reason: None, leftovers: vec![], input_gap: 0, outcome: "error".into(), why: String::new(),
+                reason: None, input_gap: 0, outcome: "error".into(), why: String::new(),
                 output: String::new(), duration_ms: Some(61_000), file_duration_ms: None, rows: vec![],
                 group: None, untracked: vec![], fault: None,
             };
@@ -147,7 +147,7 @@ macro_rules! finished_own_time_rows {
                 build_records: Default::default(),
                 started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
                 ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
-                reason: None, leftovers: vec![], input_gap: 0, outcome: "error".into(), why: String::new(),
+                reason: None, input_gap: 0, outcome: "error".into(), why: String::new(),
                 output: String::new(), duration_ms: $wall, file_duration_ms: None, rows: vec![],
                 group: None, untracked: vec![], fault: None,
             };

@@ -28,7 +28,7 @@ fn split_part_keeps_reported_results_after_a_failed_wait() {
                 ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
                 evidence: Default::default(), build_records: Default::default(),
                 reason: Some(Reason::Unclear), output: output.into(),
-                outcome: "pass".into(), duration_ms: Some(12000), file_duration_ms: None, why: "wait failed".into(), leftovers: vec![], input_gap: 0,
+                outcome: "pass".into(), duration_ms: Some(12000), file_duration_ms: None, why: "wait failed".into(), input_gap: 0,
                 rows: vec![], group: None, untracked: vec![], fault: faulted.then_some(fault.clone()),
             };
             let result = split_part(&run, Some(0), None, &cases.each_ref()[..count], &["a", "b", "c"][..count]);
@@ -77,7 +77,7 @@ fn unfinished_reasons() {
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
             evidence: Default::default(), build_records: Default::default(),
             reason: Some(reason), output: output.into(), outcome: "error".into(), duration_ms: Some(30000), file_duration_ms: None,
-            why: String::new(), leftovers: vec![], input_gap: 0, rows: vec![], group: None,
+            why: String::new(), input_gap: 0, rows: vec![], group: None,
             untracked: Vec::new(), fault: None,
         };
         let kept = match (stop, unfinished(&run, code, stop, &[&cases[0], &cases[1]], &["a", "b"])) {
@@ -112,7 +112,7 @@ fn unfinished_reasons() {
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
         evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Limit), output: "test a ... FAILED\ntest b ... FAILED\ntest c ... ".into(),
-        outcome: "error".into(), duration_ms: Some(12000), file_duration_ms: None, why: String::new(), leftovers: vec![], input_gap: 0,
+        outcome: "error".into(), duration_ms: Some(12000), file_duration_ms: None, why: String::new(), input_gap: 0,
         rows: vec![], group: None, untracked: Vec::new(), fault: None,
     };
     let kept = unfinished(&run, None, None, &cases.each_ref(), &["a", "b", "c"]).kept;

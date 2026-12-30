@@ -66,9 +66,7 @@ fn a_bytecode_write_explains_the_package_timestamp_but_not_a_sibling_edit() {
         if sibling {
             assert!(pending(result, true).contains("lib/dan/other changed while"));
         } else {
-            let (test, _) = result.unwrap();
-            assert!(test.leftovers.is_empty());
-            assert!(!test.rows.iter().any(|r| r.name.contains("__pycache__")));
+            assert!(!result.unwrap().0.rows.iter().any(|r| r.name.contains("__pycache__")));
         }
     }
 }

@@ -8,7 +8,7 @@ fn fatal_batch_rows() {
     let run = |outcome: &str| TestRun {
         started: std::time::UNIX_EPOCH, started_monotonic, ended_at: std::time::UNIX_EPOCH, ended_monotonic: started_monotonic, evidence: Default::default(), build_records: Default::default(),
         reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
+        duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     let fatal = || RunError::from(Ending::Fatal("lost".into()));
     for (label, from, error, expected) in [

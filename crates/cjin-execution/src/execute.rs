@@ -102,9 +102,6 @@ pub fn execute(
         let error = super::held_error::held_error(&case.id, limit, cases, error, cut, fault, mark);
         return Err(Box::new(Refused { error, inputs, launched: Some(ran) }));
     }
-    let leftovers = read.outputs.into_iter()
-        .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)
-        .collect();
     if !built.is_empty() {
         let (_, members) = graph.get_or_insert_with(|| (cjin_rows::build_group(&case.runner), Vec::new()));
         members.extend(built);
@@ -140,7 +137,7 @@ pub fn execute(
     untracked.sort();
     untracked.dedup();
     Ok(TestRun {
-        reason, fault, input_gap: 0, leftovers, outcome, why, output: run.output,
+        reason, fault, input_gap: 0, outcome, why, output: run.output,
         duration_ms: i64::try_from(run.wall.as_millis()).ok(), file_duration_ms: None, rows, group, untracked, ..ran
     })
 }

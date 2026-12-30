@@ -42,7 +42,6 @@ fn completed(case: &TestCase) -> TestRun {
         reason: None, input_gap: 0,
         outcome: if case.id == "p:4" { "fail" } else { "pass" }.into(),
         output: case.id.clone(), why: String::new(), duration_ms: Some(1), file_duration_ms: None,
-        leftovers: vec![format!("{}.tmp", case.id)],
         rows: vec![Row::new(WT, &case.id, "hash")], group: None,
         untracked: Vec::new(), fault: None,
     }
@@ -114,11 +113,10 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
     let cjin_store::Newest::Usable(key) = &index["p:2"] else { panic!("p:2: newest unusable") };
     assert_eq!(newest_read("p:2", &observations[&("p:2".to_string(), key.clone())]).outcome, "error");
     assert_eq!(db.pending_of(&ids).unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
-    assert_eq!(report.findings.len(), 6);
+    assert_eq!(report.findings.len(), 2);
     assert!(report.findings.iter().any(|f| f == "x changed while p:1 ran; tests left: p:1 (1)."));
     assert!(!report.findings.iter().any(|f| f == "edited"));
     assert!(report.findings.iter().any(|f| f == "unknown test p:2"));
-    assert!(report.findings.iter().any(|f| f.contains("p:0.tmp")));
 }
 
 #[test]

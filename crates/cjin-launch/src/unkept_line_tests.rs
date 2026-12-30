@@ -14,7 +14,7 @@ fn unkept_line_names_pending_entries_in_order() {
     let passed = TestRun {
         started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(), build_records: Default::default(),
-        leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: None,
+        input_gap: 0, outcome: "pass".into(), reason: None,
         why: String::new(), output: String::new(), duration_ms: Some(0), file_duration_ms: None, rows: vec![],
         group: None, fault: None, untracked: vec![],
     };

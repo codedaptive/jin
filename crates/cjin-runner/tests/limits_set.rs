@@ -16,7 +16,7 @@ fn configured_limits_apply_once() {
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
             evidence: Default::default(),
-            leftovers: Vec::new(), reason: Some(Reason::Reported), input_gap: 0, outcome: "pass".into(),
+            reason: Some(Reason::Reported), input_gap: 0, outcome: "pass".into(),
             why: String::new(), output: "only_bad".into(), duration_ms: Some(own_ms), file_duration_ms: None, rows: Vec::new(), group: None,
             untracked: Vec::new(), fault: None,
         };

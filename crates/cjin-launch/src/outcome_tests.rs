@@ -108,20 +108,20 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
     let kept = |output: &str| Some(TestRun {
         started, started_monotonic, ended_at, ended_monotonic, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "fail".into(), output: output.into(), duration_ms: Some(1), file_duration_ms: None,
-        why: "assertion failed".into(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        why: "assertion failed".into(), rows: vec![], group: None, input_gap: 0,
         untracked: Vec::new(), fault: None,
     });
     let pass = || Some(TestRun {
         started, started_monotonic, ended_at, ended_monotonic, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
-        why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        why: String::new(), rows: vec![], group: None, input_gap: 0,
         untracked: Vec::new(), fault: None,
     });
     let unknown = |reason| Some(TestRun {
         started, started_monotonic, ended_at, ended_monotonic, evidence: Default::default(), build_records: Default::default(),
         reason: Some(reason), outcome: "error".into(), output: String::new(), duration_ms: None, file_duration_ms: None,
         why: "the runner gave no result for it, so it is an error and never a pass".into(),
-        rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        rows: vec![], group: None, input_gap: 0,
         untracked: Vec::new(), fault: None,
     });
     let gone = "dropped p:t: the run of its file collected no test by that id, so it is gone and nothing is stored for it";
@@ -204,7 +204,7 @@ fn take_ranks_failed_wait_faults_and_leaves_unreported_cases_pending() {
         started: std::time::UNIX_EPOCH, started_monotonic: fault.met,
         ended_at: std::time::UNIX_EPOCH, ended_monotonic: fault.met, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
-        why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        why: String::new(), rows: vec![], group: None, input_gap: 0,
         untracked: vec![], fault: Some(fault.clone()),
     };
     for (label, attempt, has_run, has_fault) in [
@@ -321,7 +321,7 @@ fn take_returns_a_pending_kept_failure_and_keeps_its_fault_context() {
         started: std::time::UNIX_EPOCH, started_monotonic: at,
         ended_at: std::time::UNIX_EPOCH, ended_monotonic: at, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "fail".into(), output: "boom".into(), duration_ms: Some(1), file_duration_ms: None,
-        why: "assertion failed".into(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        why: "assertion failed".into(), rows: vec![], group: None, input_gap: 0,
         untracked: vec![], fault: None,
     };
     let missing = "4:missing program in build folder\ntool fault: build-output-missing; slower path: the same command, which builds it again";

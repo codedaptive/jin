@@ -11,7 +11,7 @@ fn refused_partial_names_a_left_out_group_member() {
         started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(), build_records: Default::default(),
         reason: None,
-        leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
+        input_gap: 0, outcome: "fail".into(), why: String::new(),
         output: String::new(), duration_ms: Some(1), file_duration_ms: None, rows: vec![],
         group: Some(("lib".into(), "hash".into(), vec![Row::new(cjin_rows::STAT, "src/hidden.rs", "hash")])),
         untracked: Vec::new(), fault: None,
@@ -43,7 +43,7 @@ fn refused_keeps_a_pending_reason_or_kept_failure_over_a_left_out_read() {
         started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(), build_records: Default::default(),
         reason: None,
-        leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
+        input_gap: 0, outcome: "fail".into(), why: String::new(),
         output: String::new(), duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     };

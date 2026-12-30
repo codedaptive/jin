@@ -15,7 +15,7 @@ fn a_cut_leaves_the_run_as_it_was() {
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
         evidence: Default::default(), build_records: Default::default(),
         reason: None, output: String::new(), outcome: "passed".into(), duration_ms: Some(1), file_duration_ms: None, why: String::new(),
-        leftovers: vec![], input_gap: 0, rows, untracked: vec![], fault: None,
+        input_gap: 0, rows, untracked: vec![], fault: None,
         group: group.map(|(hash, members)| ("build:cargo:p".into(), hash.into(), members)),
     };
     let (a, b, shared, old) = (wt("a/src/lib.rs", "1"), wt("b/src/lib.rs", "2"), wt("shared.rs", "3"), wt("old.rs", "0"));

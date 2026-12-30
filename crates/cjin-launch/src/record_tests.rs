@@ -19,7 +19,7 @@ fn saved_preserves_measured_and_unmeasured_duration() {
         let done = Completed { case: &case, why: &[], tests_left: vec![], run: TestRun {
             started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-            leftovers: vec![], duration_ms: duration, file_duration_ms: file_duration,
+            duration_ms: duration, file_duration_ms: file_duration,
             rows: vec![], group: None, untracked: Vec::new(), fault: None,
         } };
         assert_eq!(done.saved("host", "key").duration_ms, expected);
@@ -63,7 +63,7 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
                 Completed { case, why: &[], tests_left: vec![], run: TestRun {
                     started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
                     reason: if case == &a { reason.clone() } else { None }, input_gap: 0, outcome: if case == &a || outcome != "skipped" { outcome } else { "pass" }.into(), why: String::new(), output: if case == &a { output } else { "" }.into(),
-                    leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows, group,
+                    duration_ms: Some(1), file_duration_ms: None, rows, group,
                     untracked: Vec::new(), fault: None,
                 } }
             }).collect();
@@ -118,7 +118,7 @@ fn record_stores_a_skip_as_the_newest_record_over_a_pass_on_the_same_code() {
         let run = TestRun {
             started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
             reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
-            leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "pair.py", "hash")],
+            duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "pair.py", "hash")],
             group: None, untracked: Vec::new(), fault: None,
         };
         record(&launch, &db, &db, "host", &mut report, vec![Completed { case: &case, why: &[], tests_left: vec![], run }],
@@ -156,7 +156,7 @@ fn record_reports_skip_text_only_under_the_cases_runner_kind() {
             started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
             reason: Some(Reason::Exit(1)), input_gap: 0, outcome: "error".into(), why: String::new(),
             output: "the test was skipped when run, so it proves nothing".into(),
-            leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: Vec::new(), fault: None,
+            duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: Vec::new(), fault: None,
         } }];
         record(&launch, &db, &db, "host", &mut report, runs, &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)),&|_| (".".to_string(), None));
         assert_eq!(report.ran.len(), 1, "{kind}: count");
@@ -179,7 +179,7 @@ fn record_leaves_out_a_skip_that_read_a_left_out_path() {
     let run = TestRun {
         started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
+        duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
         group: None, untracked: Vec::new(), fault: None,
     };
     record(&launch, &db, &db, "host", &mut report, vec![Completed { case: &case, why: &[], tests_left: vec![], run }],
@@ -191,7 +191,7 @@ fn record_leaves_out_a_skip_that_read_a_left_out_path() {
     let run = TestRun {
         started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), input_gap: 0, outcome: "skipped".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
+        duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
         group: None, untracked: Vec::new(), fault: None,
     };
     record(&launch, &db, &db, "host", &mut report, vec![Completed { case: &case, why: &[], tests_left: vec![], run }],
@@ -236,7 +236,7 @@ fn launch_keeps_one_staged_run_per_recorded_run_and_none_for_a_dropped_one() {
             |_| Ok(vec![TestRun {
                 started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
                 reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-                leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
+                duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
                 group: None, untracked: Vec::new(), fault: None,
             }])).unwrap();
     }

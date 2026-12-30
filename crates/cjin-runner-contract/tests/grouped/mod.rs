@@ -43,7 +43,7 @@ fn fake_keeps_group_results_in_request_order() {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
         evidence: Default::default(),
-        reason: None, input_gap: 1, leftovers: vec![], outcome: "pass".into(),
+        reason: None, input_gap: 1, outcome: "pass".into(),
         why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         rows: vec![Row::new(cjin_rows::WT, "input", "hi")], group: None,
         untracked: Vec::new(), fault: None,

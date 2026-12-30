@@ -143,7 +143,7 @@ impl Left {
             outcome: "error".into(), reason: Some(reason),
             why: "the runner gave no result for it, so it is an error and never a pass".into(),
             output: cjin_runner::UnknownMessage::output(message).to_string(),
-            duration_ms: None, file_duration_ms: None, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+            duration_ms: None, file_duration_ms: None, rows: vec![], group: None, input_gap: 0,
             untracked: Vec::new(), fault: None,
         })
     }

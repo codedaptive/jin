@@ -14,7 +14,7 @@ fn early_error_row_gives_the_error_line() {
         started: epoch + std::time::Duration::from_secs(1), started_monotonic,
         ended_at: epoch + std::time::Duration::from_secs(2), ended_monotonic: started_monotonic + std::time::Duration::from_secs(1),
         evidence: cjin_rows::RunEvidence { created: std::collections::BTreeSet::from(["made".into()]), ..Default::default() },
-        leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
+        input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
         output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
     };
     let Some(RunError { ending: Ending::Partial, kept, .. }) = early(&[&case], &reports, &launched) else { panic!() };

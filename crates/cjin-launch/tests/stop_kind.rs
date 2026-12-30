@@ -55,7 +55,7 @@ fn launch_run(row: Row) {
         Ok(group.iter().map(|_| TestRun {
             started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-            leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
+            duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
         }).collect())
     });
     match row.expected {
@@ -94,7 +94,7 @@ fn bounded_kept_runs_preserve_late_fault() {
     let run = |outcome: &str| TestRun {
         started: UNIX_EPOCH, started_monotonic, ended_at: UNIX_EPOCH, ended_monotonic: started_monotonic, evidence: Default::default(), build_records: Default::default(),
         reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
+        duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     let bounded = |kept| Err(RunError::from(Ending::Bounded {
         message: "time".into(), stop: StopKind::Bound,
@@ -143,7 +143,7 @@ fn pytest_file_cut_keeps_reported_failure_and_pending_sibling() {
                 Some(TestRun {
                     started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
                     reason: None, input_gap: 0, outcome: "fail".into(), why: String::new(), output: String::new(),
-                    leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
+                    duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
                     untracked: vec![], fault: None,
                 }),
                 None,
@@ -188,7 +188,7 @@ fn changed_input_keeps_reported_failure_and_pending_sibling() {
             }).with_kept(vec![Some(TestRun {
                 started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
                 reason: None, input_gap: 0, outcome: "fail".into(), why: String::new(), output: String::new(),
-                leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
+                duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
                 untracked: vec![], fault: None,
             }), None]))
         },

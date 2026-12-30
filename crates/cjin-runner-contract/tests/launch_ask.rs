@@ -86,7 +86,7 @@ fn fake_run_file_asks_once() {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
         evidence: Default::default(),
-        output: String::new(), duration_ms: Some(1), file_duration_ms: None, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None };
+        output: String::new(), duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None };
     static YES: ScriptedBudget = ScriptedBudget { accepted: true, asks: AtomicUsize::new(0) };
     static NO: ScriptedBudget = ScriptedBudget { accepted: false, asks: AtomicUsize::new(0) };
     for budget in [&YES, &NO] {

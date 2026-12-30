@@ -51,7 +51,7 @@ fn passed() -> TestRun {
         started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(), build_records: Default::default(),
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
+        duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     }
 }

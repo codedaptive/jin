@@ -18,7 +18,7 @@ fn split_keeps_reported_results_after_a_failed_wait() {
                 build_records: Default::default(),
                 started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
                 ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
-                leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: Some(Unclear), why: "wait failed".into(),
+                input_gap: 0, outcome: "pass".into(), reason: Some(Unclear), why: "wait failed".into(),
                 output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
                 untracked: vec![], fault: Some(fault.clone()),
             };
@@ -60,7 +60,7 @@ fn faulted_stray_row(second: &str, expected: [Option<&str>; 2]) {
     let run = TestRun {
         build_records: Default::default(),
         started, started_monotonic, ended_at, ended_monotonic, evidence: evidence.clone(),
-        leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: Some(Unclear), why: "wait failed".into(),
+        input_gap: 0, outcome: "error".into(), reason: Some(Unclear), why: "wait failed".into(),
         output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
         untracked: vec![], fault: Some(fault.clone()),
     };
@@ -75,7 +75,7 @@ fn faulted_stray_row(second: &str, expected: [Option<&str>; 2]) {
         assert_eq!(failure, &TestRun {
             build_records: Default::default(),
             started, started_monotonic, ended_at, ended_monotonic, evidence,
-            leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: Some(Reported), why: String::new(),
+            input_gap: 0, outcome: "fail".into(), reason: Some(Reported), why: String::new(),
             output: "b output".into(), duration_ms: Some(1), file_duration_ms: Some(8), rows: vec![], group: None, untracked: vec![], fault: None,
         });
     }
@@ -90,7 +90,7 @@ fn split_partial_subtracts_discarded_pass_time() {
         build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
-        leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: Some(Exit(1)), why: String::new(),
+        input_gap: 0, outcome: "error".into(), reason: Some(Exit(1)), why: String::new(),
         output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
         untracked: vec![], fault: None,
     };
@@ -128,7 +128,7 @@ fn split_own_time_row(count: usize, duration_ms: Option<i64>, first_ms: i64, exp
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
         reason: Some(Reported), outcome: "pass".into(), output: String::new(), why: String::new(),
-        duration_ms, file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
+        duration_ms, file_duration_ms: None, input_gap: 0, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     let reports = [("one", first_ms), ("two", 4)].into_iter().take(count)
         .map(|(node, ms)| (node.into(), ("pass".into(), String::new(), ms, BTreeSet::new()))).collect();
@@ -147,7 +147,7 @@ fn split_single_limit_without_own_time() {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
         reason: Some(Reason::Limit), outcome: "error".into(), output: String::new(), why: String::new(),
-        duration_ms: Some(61_000), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![],
+        duration_ms: Some(61_000), file_duration_ms: None, input_gap: 0, rows: vec![],
         group: None, untracked: vec![], fault: None,
     };
     let runs = split(&[&case], Default::default(), None, run, None, false).unwrap();
@@ -186,7 +186,7 @@ fn split_reasons() {
             build_records: Default::default(),
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
-            leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(reason), why: "slow".into(),
+            input_gap: 0, outcome: outcome.into(), reason: Some(reason), why: "slow".into(),
             output: "ModuleNotFoundError: No module named 'pytest'\n".into(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
             untracked: Vec::new(), fault: None,
         };
@@ -233,7 +233,7 @@ fn split_reasons() {
         build_records: Default::default(),
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
-        leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: Some(Exit(1)), why: String::new(),
+        input_gap: 0, outcome: "fail".into(), reason: Some(Exit(1)), why: String::new(),
         output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     };
@@ -259,7 +259,7 @@ fn split_words_a_cut_run_by_its_kind() {
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
             reason: Some(Unclear), outcome: "error".into(), output: String::new(), why: String::new(),
-            duration_ms, file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
+            duration_ms, file_duration_ms: None, input_gap: 0, rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let cut = split(&cases.each_ref(), Reports::new(), None, run, Some(stop), false);
         assert_eq!(cut, Err(RunError::from(Ending::Bounded { stop, message }).with_kept(vec![None, None])));
@@ -287,7 +287,7 @@ fn split_error_rows_give_the_error_line_and_keep_the_output() {
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
             reason: Some(Exit(1)), outcome: outcome.into(), output: String::new(), why: "file run failed".into(),
-            duration_ms: Some(2), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
+            duration_ms: Some(2), file_duration_ms: None, input_gap: 0, rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let mut reports = Reports::from([("one".into(), ("error".into(), output.into(), 1, BTreeSet::new()))]);
         if count == 2 {
@@ -314,7 +314,7 @@ fn split_stores_a_reported_skip_as_skipped() {
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
             reason: Some(Exit(code)), outcome: ran.into(), output: String::new(), why: "file run failed".into(),
-            duration_ms: Some(1), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
+            duration_ms: Some(1), file_duration_ms: None, input_gap: 0, rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let mut reports = Reports::new();
         reports.insert("test".into(), ("skipped".into(), String::new(), 1, BTreeSet::new()));
@@ -334,7 +334,7 @@ fn split_keeps_a_reported_failure_before_a_bound_cut() {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
         reason: Some(Unclear), outcome: "error".into(), output: String::new(), why: String::new(),
-        duration_ms: Some(10), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![],
+        duration_ms: Some(10), file_duration_ms: None, input_gap: 0, rows: vec![],
         group: None, untracked: vec![], fault: None,
     };
     let reports = Reports::from([(
@@ -361,7 +361,7 @@ fn split_keeps_a_complete_run_that_ended_as_the_bound_passed() {
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
             reason: Some(Reported), outcome: "pass".into(), output: String::new(), why: String::new(),
-            duration_ms: Some(2), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
+            duration_ms: Some(2), file_duration_ms: None, input_gap: 0, rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let reports = ["one", "two"].into_iter()
             .map(|node| (node.into(), ("pass".into(), String::new(), 1, BTreeSet::new()))).collect();

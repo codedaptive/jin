@@ -31,7 +31,7 @@ fn after_learning_row(row: u8) {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
         evidence: Default::default(), build_records: Default::default(),
-        leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
+        input_gap: 0, outcome: "error".into(), reason: None,
         fault: None, why: "wait failed".into(), output: "test a ... ok\ntest b ... FAILED\n".into(),
         duration_ms: Some(30), file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
     };
@@ -39,7 +39,7 @@ fn after_learning_row(row: u8) {
         started: run.started, started_monotonic: run.started_monotonic,
         ended_at: run.ended_at, ended_monotonic: run.ended_monotonic,
         evidence: run.evidence.clone(), build_records: Default::default(),
-        leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(cjin_rows::Reason::Reported),
+        input_gap: 0, outcome: outcome.into(), reason: Some(cjin_rows::Reason::Reported),
         fault, why: String::new(), output: output.into(), duration_ms: None, file_duration_ms: Some(30),
         rows: vec![], group: None, untracked: vec![],
     };
@@ -104,7 +104,7 @@ fn learn_inputs_widens_and_does_not_learn_an_untold_program() {
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
             evidence: Default::default(), build_records: Default::default(),
-            leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None,
+            input_gap: 0, outcome: "fail".into(), reason: None,
             fault: None, why: String::new(), output: String::new(), duration_ms: Some(0), file_duration_ms: None,
             rows: vec![], group: None, untracked: vec![],
         };
@@ -143,7 +143,7 @@ fn keep_failures_widens_a_passing_run_with_an_untold_program() {
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
             evidence: Default::default(), build_records: Default::default(),
-            leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: None, fault: None,
+            input_gap: 0, outcome: "pass".into(), reason: None, fault: None,
             why: String::new(), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(), duration_ms: Some(0), file_duration_ms: None,
             rows: vec![], group: None, untracked: vec![],
         };
@@ -170,7 +170,7 @@ fn learn_inputs_widens_when_an_owned_program_has_no_metadata() {
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
             evidence: Default::default(), build_records: Default::default(),
-            leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None, fault: None,
+            input_gap: 0, outcome: "fail".into(), reason: None, fault: None,
             why: String::new(), output: String::new(), duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
         };
         let new = BTreeSet::from(["outside/bin/the-program".to_string()]);
@@ -191,7 +191,7 @@ fn fatal_prepare_row(untold: bool) {
         let cases = ["a", "b"].map(|name| TestCase::parse(&format!("r:a/test/suite::{name}"), &config).unwrap());
         let fault = MetFault::new("test", "test suite", "run-fault", "internal", Instant::now());
         let clock = Instant::now();
-        let mut run = TestRun { leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None,
+        let mut run = TestRun { input_gap: 0, outcome: "fail".into(), reason: None,
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
             evidence: Default::default(), build_records: Default::default(),
@@ -249,7 +249,7 @@ fn reported_copies_do_not_carry_the_run_fault() {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
         evidence: Default::default(), build_records: Default::default(),
-        leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
+        input_gap: 0, outcome: "error".into(), reason: None,
         fault: Some(MetFault::new("cargo", "cargo test", "wait failed", "internal", Instant::now())),
         why: "wait failed".into(), output: String::new(), duration_ms: Some(12000), file_duration_ms: None,
         rows: vec![], group: None, untracked: vec![],

@@ -14,7 +14,6 @@ pub(crate) fn unscanned(cases: &[&TestCase], early: &Reports, run: &TestRun, err
         file_duration_ms,
         rows: run.rows.clone(),
         group: run.group.clone(),
-        leftovers: run.leftovers.clone(),
         ..test
     })).collect();
     Some(match run.fault.clone() {

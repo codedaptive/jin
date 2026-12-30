@@ -17,7 +17,7 @@ fn error_finding_names_the_runners_file_of_an_errored_case() {
             started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
             ended_at: std::time::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(), build_records: Default::default(),
             reason: None, input_gap: 0, outcome: outcome.into(), why: "did not build".into(), output: String::new(),
-            leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: Vec::new(), fault: None,
+            duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: Vec::new(), fault: None,
         };
         let found = error_finding(&launch, &case, &run).map(|finding| match finding {
             Finding::Event { kind: "error", test, files, message } => (test, files, message),

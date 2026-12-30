@@ -10,7 +10,7 @@ fn launched(elapsed: Duration) -> TestRun {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
         ended_at: std::time::SystemTime::UNIX_EPOCH + elapsed, ended_monotonic: clock + elapsed,
         evidence: Default::default(), build_records: Default::default(),
-        leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
+        input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
         output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
     }
 }
@@ -125,7 +125,7 @@ fn keep_finished_row(selected: &str) {
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
             ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
             evidence: Default::default(), build_records: Default::default(),
-            leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
+            input_gap: 0, outcome: "error".into(), reason: None,
             fault: run_fault, why: "wait failed".into(), output: output.into(), duration_ms: Some(30), file_duration_ms: None,
             rows: vec![], group: None, untracked: vec![],
         };

@@ -110,11 +110,6 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
     let mut candidates = std::collections::BTreeSet::new();
     for done @ Completed { case, run, .. } in runs {
         untracked_runs::untracked_runs(report, done);
-        let leftover = (!run.leftovers.is_empty()).then(|| {
-            let message = format!("{} left behind {}. Remove test outputs before returning.", case.id, run.leftovers.join(", "));
-            report.findings.push(message.clone());
-            Finding::Feedback { kind: "leftover", tests: std::slice::from_ref(&case.id), message }
-        });
         if !run.untracked.is_empty() { continue; }
         if run.input_gap > 0 && candidates.insert(launch.file(case)) {
             let file = launch.file(case);
@@ -122,7 +117,6 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
             findings.push(Finding::Feedback { kind: "per_case", tests: std::slice::from_ref(&case.id), message });
         }
         findings.extend(error_finding::error_finding(launch, case, run));
-        findings.extend(leftover);
     }
     if !findings.is_empty() && latch.can_write(permit) {
         if let Err(error) = db.save_findings(&findings) {

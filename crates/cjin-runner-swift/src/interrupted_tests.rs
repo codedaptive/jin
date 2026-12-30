@@ -9,7 +9,7 @@ fn a_run() -> TestRun {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: Instant::now(),
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(),
         outcome: "pass".into(), reason: None, why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
-        leftovers: vec![], input_gap: 0, rows: vec![], group: None, untracked: vec![], fault: None,
+        input_gap: 0, rows: vec![], group: None, untracked: vec![], fault: None,
     }
 }
 

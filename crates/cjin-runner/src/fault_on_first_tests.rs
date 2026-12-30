@@ -12,7 +12,7 @@ fn fault_on_first_attaches_or_retains_the_fault() {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
         evidence: Default::default(),
-        leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None,
+        input_gap: 0, outcome: "fail".into(), reason: None,
         fault: None, why: String::new(), output: "a".into(), duration_ms: Some(1), file_duration_ms: None,
         rows: vec![], group: None, untracked: vec![],
     };

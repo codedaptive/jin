@@ -404,7 +404,7 @@ fn passed() -> TestRun {
         ended_at: std::time::UNIX_EPOCH, ended_monotonic: Instant::now(), evidence: Default::default(), build_records: Default::default(),
         reason: None,
         input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
+        duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     }
 }
@@ -469,7 +469,7 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), RunFault>, Re
                 run.outcome = "fail".into();
             }
             if mode == "save_findings" && case.id == "py:tests/test_a.py::test_a" {
-                run.leftovers = vec!["out.txt".into()];
+                run.input_gap = 1;
             }
             run
         }).collect())
@@ -589,8 +589,7 @@ fn run_keeps_results_when_the_store_is_not_ready() {
         ("store-not-ready: save_runs_made_with fails", "save_runs", "save_runs_made_with", plain.into(),
             vec!["store unusable for this call: save_runs_made_with: store unavailable"], &[a][..], &[b][..], 1, 0, Ok(()), 1),
         ("store-not-ready: save_findings fails", "save_findings", "save_findings", plain.into(),
-            vec!["py:tests/test_a.py::test_a left behind out.txt. Remove test outputs before returning.",
-                "store unusable for this call: save_findings: store unavailable"], &[a], &[b], 1, 0, Ok(()), 1),
+            vec!["store unusable for this call: save_findings: store unavailable"], &[a], &[b], 1, 0, Ok(()), 1),
         ("store-not-ready: learn_program fails", "learn_program", "learn_program", plain.into(),
             vec!["store unusable for this call: learn_program: store unavailable"], &[], &[a, b], 1, 0, Ok(()), 1),
         ("store-not-ready: learn_program fails and every run starts a new program", "learn_always", "learn_program", plain.into(),
@@ -605,11 +604,11 @@ fn run_keeps_results_when_the_store_is_not_ready() {
             Err(RunFault::Failed(ReadOnlyRefusal::new("save_runs_made_with").to_string())), 1),
         ("read-only refusal: no save_findings after save_runs_made_with refused", "save_findings", "save_runs_made_with",
             ReadOnlyRefusal::new("save_runs_made_with").to_string(),
-            vec!["py:tests/test_a.py::test_a left behind out.txt. Remove test outputs before returning."], &[a], &[b], 1, 0,
+            vec![], &[a], &[b], 1, 0,
             Err(RunFault::Failed(ReadOnlyRefusal::new("save_runs_made_with").to_string())), 1),
         ("read-only refusal: save_findings refused", "save_findings", "save_findings",
             ReadOnlyRefusal::new("save_findings").to_string(),
-            vec!["py:tests/test_a.py::test_a left behind out.txt. Remove test outputs before returning."], &[a], &[b], 1, 0,
+            vec![], &[a], &[b], 1, 0,
             Err(RunFault::Failed(ReadOnlyRefusal::new("save_findings").to_string())), 1),
         ("read-only refusal: learn_program refused", "learn_program", "learn_program",
             ReadOnlyRefusal::new("learn_program").to_string(), vec![], &[], &[a, b], 1, 0,

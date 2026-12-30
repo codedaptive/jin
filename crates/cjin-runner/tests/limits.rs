@@ -9,7 +9,7 @@ fn ended(outcome: &str) -> TestRun {
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
         ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
         evidence: Default::default(),
-        leftovers: Vec::new(), reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: "only_bad".into(),
+        reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: "only_bad".into(),
         duration_ms: Some(45_000), file_duration_ms: None, rows: Vec::new(), group: None,
         untracked: Vec::new(), fault: None,
     }

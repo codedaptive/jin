@@ -2,7 +2,6 @@ use cjin_rows::{Reason, Row};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestRun {
-    pub leftovers: Vec<String>,
     pub input_gap: usize,
     pub outcome: String,
     pub reason: Option<Reason>,
