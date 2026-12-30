@@ -2918,7 +2918,12 @@ Jin also learns of writes, and of names added or removed, from the system's repo
 reports, the mark that closes them, their deadline, `cannot-watch` and the late line holds only then; the look at the
 end of a run holds in both. A call asked to run no test, such as `prove --plan`, watches nothing in any mode, since
 the reports serve only to judge the runs, and the listings they need, of a call asked to run tests. Jin learns of them from the system's reports for the repository's top folder and for each declared `outside` folder (rule 8.4), and for each
-folder a link the walk followed leads to. A call asked to run tests that cannot get those reports for one of them, though
+folder a link leads to that a walk of the call follows: the call's walk, and each root's listing, which walks as rule
+8.4 says every walk does. Before it starts taking reports, Jin finds by the listing's own rules each folder a link
+leads to from each root the call will list, so the reports for it are taken from that start. A link to a folder whose
+reports Jin is not taking, made after that start under a folder a listing walks, is a change to that listing even
+when the listing's own build made it, since Jin took no report of what lies behind it: the listing is not kept, and
+its line names the link. The next call takes reports for that folder from its start. A call asked to run tests that cannot get those reports for one of them, though
 it can read and list it, ends as the tool fault `cannot-watch`, naming the folder and the error the system gave:
 without them a name that came and went would go unseen, and a run not kept would promise a repeat that cannot help.
 Jin judges a run only once every report through the run's end has reached it. Those reports come with no end of their
