@@ -94,7 +94,7 @@ fn publish(launch: &Launch, db: &dyn Store, settlement: &dyn RunSettlement, plat
     }).collect();
     let saved = runs.iter().zip(&keys).map(|(done, key)| {
         let measured = launch.files.get(&done.case.id).map(String::as_str).zip(done.run.file_duration_ms);
-        (done.case, done.saved(platform, key), measured, done.run.ended_at, &done.run.build_records)
+        (done.case, done.saved(platform, key), measured, done.run.ended_at, done.run.ended_monotonic, &done.run.build_records)
     });
     save_made_with::save_made_with(db, settlement, launch.watch, saved, gate, versions)
 }

@@ -5,7 +5,7 @@ use cjin_rows::{Row, WT};
 use cjin_runner::BuildRecords;
 use cjin_store::{BuildReads, CallKind, CallStart, History, Live, Observations, Prune, StagedRun, UnsettledListing};
 use std::sync::Mutex;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use store_memory::Memory;
 
 fn saved(case: &TestCase) -> SavedRun<'_> {
@@ -47,8 +47,9 @@ fn save_made_with_preserves_order_and_scopes_versions_to_runner_and_root() {
     ] {
         let db = Memory::default();
         let builds = BuildRecords { reads: vec![], writes: vec![] };
+        let base = Instant::now();
         let runs = cases.iter().zip([2, 2, 2, 1, 1, 1, 2]).map(|((case, ..), seconds)| {
-            (case, saved(case), None, UNIX_EPOCH + Duration::from_secs(seconds), &builds)
+            (case, saved(case), None, UNIX_EPOCH + Duration::from_secs(seconds), base + Duration::from_secs(seconds), &builds)
         });
         let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
         let (ids, ..) = save_made_with(&db, &db, WatchMode::Off, runs, (&crate::Latch::default(), &permit), &|case| {
@@ -69,6 +70,7 @@ fn save_made_with_preserves_order_and_scopes_versions_to_runner_and_root() {
 #[derive(Debug, PartialEq, Eq)]
 struct Captured {
     ended_at: SystemTime,
+    ended_monotonic: Instant,
     tests: Vec<String>,
     reads: Vec<(String, String, Vec<Row>)>,
     writes: Vec<(String, Vec<String>)>,
@@ -85,6 +87,7 @@ impl RunSettlement for RecordingSettlement<'_> {
         let staged = self.db.save_runs_unsettled(batch)?;
         self.calls.lock().unwrap().push(Captured {
             ended_at: batch.ended_at,
+            ended_monotonic: batch.ended_monotonic,
             tests: batch.runs.iter().map(|run| run.test.into()).collect(),
             reads: batch.build_reads.iter().map(|read| (read.unit.into(), read.artifact.into(), read.rows.to_vec())).collect(),
             writes: batch.build_writes.iter().map(|write| (write.unit.into(), write.files.to_vec())).collect(),
@@ -101,7 +104,7 @@ impl RunSettlement for RecordingSettlement<'_> {
     fn withdraw_listing(&self, id: &str) -> Result<(), String> { self.db.withdraw_listing(id) }
 }
 
-fn check_save_made_with(mode: WatchMode, staged_mode: bool) {
+fn check_save_made_with(mode: WatchMode, staged_mode: bool, wall_seconds: [u64; 2]) {
     let db = started();
     let recording = RecordingSettlement { db: &db, calls: Mutex::new(Vec::new()) };
     let cases = ["late", "early"].map(|id| TestCase {
@@ -118,15 +121,18 @@ fn check_save_made_with(mode: WatchMode, staged_mode: bool) {
         },
     ];
     let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+    let base = Instant::now();
     let (ids, staged_ids, linked) = save_made_with(&db, &recording, mode,
-        cases.iter().zip(&builds).zip([2, 1]).map(|((case, build), second)| {
-            (case, saved(case), None, UNIX_EPOCH + Duration::from_secs(second), build)
+        cases.iter().zip(&builds).zip(wall_seconds).zip([2, 1]).map(|(((case, build), wall), measured)| {
+            (case, saved(case), None, UNIX_EPOCH + Duration::from_secs(wall), base + Duration::from_secs(measured), build)
         }), (&crate::Latch::default(), &permit), &|_| (".".into(), None));
     let calls = recording.calls.lock().unwrap();
     if staged_mode {
         assert_eq!(calls.len(), 2, "{mode:?}");
-        assert_eq!(calls[0].ended_at, UNIX_EPOCH + Duration::from_secs(1));
-        assert_eq!(calls[1].ended_at, UNIX_EPOCH + Duration::from_secs(2));
+        assert_eq!(calls[0].ended_at, UNIX_EPOCH + Duration::from_secs(wall_seconds[1]));
+        assert_eq!(calls[1].ended_at, UNIX_EPOCH + Duration::from_secs(wall_seconds[0]));
+        assert_eq!(calls[0].ended_monotonic, base + Duration::from_secs(1));
+        assert_eq!(calls[1].ended_monotonic, base + Duration::from_secs(2));
         assert_eq!(calls[0].tests, ["early"]);
         assert_eq!(calls[1].tests, ["late"]);
         assert_eq!(calls[0].reads, builds[1].reads);
@@ -150,16 +156,20 @@ fn check_save_made_with(mode: WatchMode, staged_mode: bool) {
 }
 
 macro_rules! watch_case {
-    ($name:ident, $mode:expr, $staged:expr) => {
+    ($name:ident, $mode:expr, $staged:expr, $wall:expr) => {
         #[test]
-        fn $name() { check_save_made_with($mode, $staged); }
+        fn $name() { check_save_made_with($mode, $staged, $wall); }
     };
 }
 
-watch_case!(save_made_with_off, WatchMode::Off, false);
-watch_case!(save_made_with_legacy, WatchMode::Legacy, false);
-watch_case!(save_made_with_files, WatchMode::Files, true);
-watch_case!(save_made_with_directories, WatchMode::Directories, true);
+watch_case!(save_made_with_off, WatchMode::Off, false, [2, 1]);
+watch_case!(save_made_with_legacy, WatchMode::Legacy, false, [2, 1]);
+watch_case!(save_made_with_files, WatchMode::Files, true, [2, 1]);
+watch_case!(save_made_with_directories, WatchMode::Directories, true, [2, 1]);
+watch_case!(save_made_with_files_equal_wall, WatchMode::Files, true, [1, 1]);
+watch_case!(save_made_with_directories_equal_wall, WatchMode::Directories, true, [1, 1]);
+watch_case!(save_made_with_files_backwards_wall, WatchMode::Files, true, [1, 2]);
+watch_case!(save_made_with_directories_backwards_wall, WatchMode::Directories, true, [1, 2]);
 
 #[test]
 fn sibling_build_records_are_published_in_run_order_with_repeats() {
@@ -175,8 +185,9 @@ fn sibling_build_records_are_published_in_run_order_with_repeats() {
         BuildRecords { reads: vec![read("a")], writes: vec![write("a")] },
     ];
     let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+    let base = Instant::now();
     save_made_with(&db, &recording, WatchMode::Files,
-        cases.iter().zip(&builds).map(|(case, build)| (case, saved(case), None, UNIX_EPOCH, build)),
+        cases.iter().zip(&builds).map(|(case, build)| (case, saved(case), None, UNIX_EPOCH, base, build)),
         (&crate::Latch::default(), &permit), &|_| (".".into(), None));
     {
         let calls = recording.calls.lock().unwrap();
@@ -195,7 +206,7 @@ fn runs_without_results_are_published_or_withdrawn_by_their_own_id() {
     let recording = RecordingSettlement { db: &db, calls: Mutex::new(Vec::new()) };
     let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
     let batch = UnsettledRun {
-        runs: &[], ended_at: UNIX_EPOCH, runner: "cargo", root: ".", tools: &[], files: &[],
+        runs: &[], ended_at: UNIX_EPOCH, ended_monotonic: Instant::now(), runner: "cargo", root: ".", tools: &[], files: &[],
         replaced: &[], kept: &[], build_reads: &[], build_writes: &[],
     };
     let builds = ["withdrawn", "kept"].map(|unit| BuildRecords {
