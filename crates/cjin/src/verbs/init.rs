@@ -51,7 +51,9 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| repo.top.join("jin.toml"), std::path::PathBuf::from);
     let mut done = Vec::new();
     let mut pending: Option<String> = None;
-    let mut text = match crate::context::config_text(&path)? {
+    let found = crate::context::config_text(&path)?;
+    let create_only = found.is_none();
+    let mut text = match found {
         Some(text) => text,
         None if !undeclared => {
             let tables = cjin_config::detected_runners(&repo.top);
@@ -341,7 +343,7 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
     }
     survey.notes.extend(notes);
     if let Some(text) = &pending {
-        super::init_replace::init_replace(&path, text, &cjin_runner::stop_requested)?;
+        super::init_replace::init_replace(&path, text, create_only, &cjin_runner::stop_requested)?;
     }
     Ok(report(&survey))
 }
