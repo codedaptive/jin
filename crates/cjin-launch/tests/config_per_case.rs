@@ -1,6 +1,6 @@
 // codechi:test rit
 use cjin_cases::{TestCase, TestKind};
-use cjin_config::config_from_text;
+use cjin_config::{settings_from_named, PlaceRead};
 use cjin_launch::Launch;
 use cjin_report::Report;
 use cjin_runner::TestRun;
@@ -55,7 +55,7 @@ fn config_from_text_per_case_controls_launch_run_grouping_for_plain_files() {
     ];
     for (label, entries, expected) in rows {
         let text = format!("levels = ['rit']\n[feedback]\nper_case = {entries}\n");
-        let config = config_from_text(&text, Path::new("jin.toml")).unwrap();
+        let config = settings_from_named(PlaceRead::Text(text), Path::new("jin.toml")).unwrap();
         let mut launch = Launch { per_case: config.feedback.per_case.into_iter().collect(), ..Launch::default() };
         let cases = [case("tests/solo.py", "one"), case("tests/solo.py", "two"),
             case("tests/pair.py", "one"), case("tests/pair.py", "two")];
