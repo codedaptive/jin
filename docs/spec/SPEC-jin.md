@@ -1097,7 +1097,9 @@ run (rule 5.5).
   fault's last line. The line that says the bound or a signal ended the call (rule 10.5's bound line, or rule
   10.10's line that says Jin was told to stop and how many runs it ended) says what finished is saved only when the
   save succeeded; when it failed, it says what finished is not kept. A store the call met not ready at a read saves
-  nothing after that read, so that line then says what finished is not kept, though no save failed. When nothing
+  nothing after that read, so that line then says what finished is not kept, though no save failed. Under a `[watch]`
+mode other than `"off"`, a call told to stop settles nothing (rule 12.2), so its line says what finished is not
+kept, though no save failed. When nothing
   finished that a save would keep (above), that line says neither. Once any save of the call has failed, the line
   says what finished is not kept, whatever a later save did: one loss is never hidden. A line about one
   run the call ended (a test run, a listing, a build, or a call to Ting or git) is not that line: it keeps its own
@@ -2146,7 +2148,8 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
   tree, is Ting's and not the call's: Ting keeps one server for each of its state folders, shared by every Ting client
   and ending itself when idle. Jin never ends it, on a stop as when the call ends on its own (rule 10.12), and never
   names it as left running. What is still in the call's own tree at the stop is ended as above. [answer]
-- **What it keeps.** What finished is saved (rule 12.2), and no receipt is written from a run it stopped. A test it
+- **What it keeps.** What finished is saved (rule 12.2), except under a `[watch]` mode other than `"off"`, where a
+  call told to stop never settles and so saves nothing it ran; no receipt is written from a run it stopped. A test it
   stopped is not an error: it is left to run, and the next call runs it again (rule 10.3).
 - **How it ends.** It says once, in one line, that it was told to stop and how many runs it ended, and exits 5, as a
   call `--within` stopped: the same command repeats the work. This holds whatever the verb, and however early the
@@ -2944,7 +2947,8 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
   taken. The deadline is one per call, never one per test, file or job, and no report moves it. With `settle_ms = 0`,
   Jin takes only what has already reached it. A report that comes after the deadline is not taken and ends nothing.
   These modes have no late line, since the look at the end of each run has already judged what lasted. The wait is no
-  part of any test's or file's time (rule 10.6).
+  part of any test's or file's time (rule 10.6). A call the bound ends (rule 10.5) still waits out its window after
+  the cut and settles what finished: the wait is outside the bound, as writing the answer is (rule 10.13).
 - **Results before the deadline.** Jin keeps each run's results for the call as the run ends, but under these modes
   that is no save: they are unsettled until the call's deadline has passed and its reports are judged, and are saved
   only when the call settles them (below). An unsettled result
@@ -2954,9 +2958,10 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
   against every run of the call that started before Jin took it and whose inputs it touches, whether that run had
   ended or not, and however runs overlapped. The rules for a report hold unchanged: a write the change time dates
   before a run's start, with the margin above, is no change to that run, and neither is the run's own work (rule
-  11.8). The results of a call that ends before its deadline, killed or stopped, never settle, so they answer no later
-  call.
-- **What settling is.** Until its call settles them, a run's results are the call's own and touch nothing else.
+  11.8). The results of a call that ends before its deadline, killed or told to stop (rule 10.10), never settle, so
+  they are never saved and answer no later call.
+- **What settling is.** Until its call settles them, a run's results are the call's own and touch nothing else. A
+  root's listing the call made is kept and settled the same way, as is everything below said of results.
   - They replace no stored result, register no test, let no receipt be written and end no hold. Every earlier result,
     answer and hold stands.
   - They are no record the stored history gives (rule 15.6).
@@ -3070,7 +3075,8 @@ each file the build wrote. Later, the file counts as the build's only while both
   build, or within the same stamp tick right after it, that leaves the bytes and mode the build wrote is not seen. A
   write by a process of the run is seen from the trace, and every later write is seen. [answer]
 
-A result kept from a killed or stopped run is saved exactly as one from a run that ended. No receipt is written from
+A result kept from a killed or stopped run is saved exactly as one from a run that ended: as the run ends, or under a
+`[watch]` mode other than `"off"` when the call settles it, which a call told to stop never does (rule 12.2). No receipt is written from
 a run Jin stopped (rule 10.10). A long run holds little in memory. [r51, r88, Bob]
 
 A test that starts a newly discovered program on every run is a case where no run would tell what the program is
