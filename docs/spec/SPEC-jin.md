@@ -3378,7 +3378,10 @@ the root is listed again where it is needed (rule 10.6), never answered from an 
 - **Build records** (what a unit was built from, rule 11.10, and which files its traced build wrote, rule 12.2) are
   kept while a call saved or used them within the last 7 days. A removed one is a missing one: the unit is built again
   under trace (rule 11.10), never answered from, and a unit whose list of written files is missing costs one more
-  call, as its first build does (rule 12.2).
+  call, as its first build does (rule 12.2). In every mode, a build record a root's listing made is saved only when
+  that listing is kept, and a build that served the listings of several roots at once (rule 10.6) is saved when any
+  of them is kept and goes only when none is: by default and with `watch = true` it is saved once, with the first
+  kept one, and under a `[watch]` mode it settles with each kept one (rule 12.2).
 - **Input groups.** A group of inputs is kept while a kept result or a link from another input record still names it:
   the read path follows that link, so removing the group would turn a kept result into one whose inputs are not known.
   So what keeps a group is what the read path of a kept result reaches: the kept result's own set, a group set that
