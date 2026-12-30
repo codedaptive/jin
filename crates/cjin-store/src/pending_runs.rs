@@ -1,13 +1,17 @@
-use crate::{PendingBatch, PendingListing, UnsettledListing, UnsettledRun};
+use crate::{PendingBatch, PendingListing, StagedRun, UnsettledListing, UnsettledRun};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+mod publication_order;
+
+const STAGED_RUN: &str = "staged-run-";
 const STAGED_RESULT: &str = "staged-result-";
 const STAGED_LISTING: &str = "staged-listing-";
 
 #[derive(Default)]
 pub struct PendingRuns {
     active: bool,
+    staged: u64,
     batches: InEndOrder<PendingBatch>,
     listings: InEndOrder<PendingListing>,
 }
@@ -17,27 +21,29 @@ impl PendingRuns {
         id.starts_with(STAGED_RESULT)
     }
 
-    pub fn stage_run(&mut self, batch: UnsettledRun<'_>, build: Option<&str>) -> Vec<String> {
-        let ids: Vec<String> = batch.runs.iter().map(|_| new_id(STAGED_RESULT)).collect();
-        self.batches.insert(batch.ended_at, PendingBatch::of(batch, ids.clone(), build));
-        self.active = true;
-        ids
+    pub fn stage_run(&mut self, batch: UnsettledRun<'_>, build: Option<&str>) -> StagedRun {
+        let id = new_id(STAGED_RUN);
+        let result_ids: Vec<String> = batch.runs.iter().map(|_| new_id(STAGED_RESULT)).collect();
+        let order = self.stage_order(batch.ended_at);
+        self.batches.insert(order, PendingBatch::of(batch, id.clone(), result_ids.clone(), build));
+        StagedRun { id, result_ids }
     }
 
     pub fn stage_listing(&mut self, listing: UnsettledListing<'_>) -> String {
         let id = new_id(STAGED_LISTING);
-        self.listings.insert(listing.ended_at, PendingListing::of(listing, id.clone()));
-        self.active = true;
+        let order = self.stage_order(listing.ended_at);
+        self.listings.insert(order, PendingListing::of(listing, id.clone()));
         id
     }
 
-    pub fn withdraw_run(&mut self, ids: &[String]) -> Result<(), String> {
-        let named = |id: &String| ids.contains(id);
-        if self.batches.items.iter().any(|batch| batch.ids.iter().any(named) && !batch.ids.iter().all(named)) {
-            return Err("a withdrawal must name every result of a run".into());
-        }
-        self.batches.retain(|batch| !batch.ids.iter().any(named));
-        Ok(())
+    fn stage_order(&mut self, end: SystemTime) -> (SystemTime, u64) {
+        self.active = true;
+        self.staged += 1;
+        (end, self.staged)
+    }
+
+    pub fn withdraw_run(&mut self, id: &str) {
+        self.batches.retain(|batch| batch.id != id);
     }
 
     pub fn withdraw_listing(&mut self, id: &str) {
@@ -58,26 +64,26 @@ impl PendingRuns {
 }
 
 struct InEndOrder<T> {
-    ends: Vec<SystemTime>,
+    orders: Vec<(SystemTime, u64)>,
     items: Vec<T>,
 }
 
 impl<T> Default for InEndOrder<T> {
     fn default() -> Self {
-        InEndOrder { ends: Vec::new(), items: Vec::new() }
+        InEndOrder { orders: Vec::new(), items: Vec::new() }
     }
 }
 
 impl<T> InEndOrder<T> {
-    fn insert(&mut self, end: SystemTime, item: T) {
-        let at = self.ends.partition_point(|earlier| *earlier <= end);
-        self.ends.insert(at, end);
+    fn insert(&mut self, order: (SystemTime, u64), item: T) {
+        let at = self.orders.partition_point(|earlier| *earlier <= order);
+        self.orders.insert(at, order);
         self.items.insert(at, item);
     }
 
     fn retain(&mut self, keep: impl Fn(&T) -> bool) {
         let mut items = self.items.iter();
-        self.ends.retain(|_| items.next().is_some_and(&keep));
+        self.orders.retain(|_| items.next().is_some_and(&keep));
         self.items.retain(keep);
     }
 }

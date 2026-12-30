@@ -9,7 +9,7 @@ use crate::Database;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
 use cjin_rows::Row;
-use cjin_store::{failed_tests, test_kind, FileTime, Forgetting, RunnerKinds, SavedRun};
+use cjin_store::{failed_tests, test_kind, FileTime, Forgetting, PendingBuilds, RunnerKinds, SavedRun};
 
 pub(super) struct WritePreparedRuns<'a> {
     pub runs: &'a [SavedRun<'a>],
@@ -21,6 +21,7 @@ pub(super) struct WritePreparedRuns<'a> {
     pub replaced: &'a [(String, Vec<String>)],
     pub kept: &'a [String],
     pub build: Option<&'a str>,
+    pub builds: Option<&'a PendingBuilds>,
     pub ended_ms: Option<i64>,
 }
 

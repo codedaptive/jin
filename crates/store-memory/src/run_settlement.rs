@@ -1,5 +1,5 @@
-use super::{insert_inventory::insert_inventory, Memory};
-use cjin_store::{CallState, Held, PendingRuns, RunSettlement, UnsettledListing, UnsettledRun};
+use super::{build_reads::apply_builds, insert_inventory::insert_inventory, Memory};
+use cjin_store::{CallState, Held, PendingPublication, PendingRuns, RunSettlement, StagedRun, UnsettledListing, UnsettledRun};
 use std::sync::MutexGuard;
 
 impl Memory {
@@ -17,12 +17,13 @@ impl Memory {
 }
 
 impl RunSettlement for Memory {
-    fn save_runs_unsettled(&self, batch: UnsettledRun<'_>) -> Result<Vec<String>, String> {
+    fn save_runs_unsettled(&self, batch: UnsettledRun<'_>) -> Result<StagedRun, String> {
         Ok(self.pending_for("save_runs_unsettled")?.stage_run(batch, self.7.as_deref()))
     }
 
-    fn withdraw_run(&self, result_ids: &[String]) -> Result<(), String> {
-        self.pending_for("withdraw_run")?.withdraw_run(result_ids)
+    fn withdraw_run(&self, run_id: &str) -> Result<(), String> {
+        self.pending_for("withdraw_run")?.withdraw_run(run_id);
+        Ok(())
     }
 
     fn save_listing_unsettled(&self, listing: UnsettledListing<'_>) -> Result<String, String> {
@@ -43,16 +44,27 @@ impl RunSettlement for Memory {
                 }
                 let mut held = Held::default();
                 let mut changed = false;
-                for batch in pending.batches() {
-                    let (saved, wrote) = self.save_replacing_into(
-                        state, (&batch.runs(), &batch.files()), (&batch.runner, &batch.root, &batch.tools),
-                        (&batch.replaced, &batch.kept), own, Some(batch),
-                    );
-                    held.results.extend(saved.results);
-                    changed |= wrote;
-                }
-                for listing in pending.listings() {
-                    held.listings.push(insert_inventory(state, &listing.source, listing.inventory.clone(), Some(listing.ended_ms)));
+                for publication in pending.publication_order() {
+                    let builds = match publication {
+                        PendingPublication::Run(index) => {
+                            let batch = &pending.batches()[index];
+                            let (saved, wrote) = self.save_replacing_into(
+                                state, (&batch.runs(), &batch.files()), (&batch.runner, &batch.root, &batch.tools),
+                                (&batch.replaced, &batch.kept), own, Some(batch),
+                            );
+                            held.results.extend(saved.results);
+                            changed |= wrote;
+                            &batch.builds
+                        }
+                        PendingPublication::Listing(index) => {
+                            let listing = &pending.listings()[index];
+                            held.listings.push(insert_inventory(
+                                state, &listing.source, listing.inventory.clone(), Some(listing.ended_ms),
+                            ));
+                            &listing.builds
+                        }
+                    };
+                    changed |= apply_builds(state, builds);
                 }
                 Ok(((), held, changed))
             })?;

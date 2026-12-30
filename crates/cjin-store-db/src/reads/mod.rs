@@ -1,5 +1,6 @@
 mod budgeted;
 mod build_reads;
+pub(crate) mod build_record;
 mod clear_doomed;
 pub(crate) mod decode_row_cell;
 #[cfg(test)]
@@ -32,6 +33,7 @@ pub(crate) mod receipt_of;
 mod receipts;
 mod save_receipt_rows;
 pub(crate) mod standing;
+mod stored;
 mod update_fault_records;
 pub(crate) mod upsert_findings;
 mod write_caller_env;

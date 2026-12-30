@@ -1,8 +1,8 @@
 use super::PendingRuns;
-use crate::{SavedRun, UnsettledListing, UnsettledListingOutcome, UnsettledRun};
+use crate::{SavedRun, StagedRun, UnsettledListing, UnsettledListingOutcome, UnsettledRun};
 use std::time::{Duration, UNIX_EPOCH};
 
-fn stage(pending: &mut PendingRuns, root: &str, elapsed: Duration, count: usize) -> Vec<String> {
+pub(super) fn stage(pending: &mut PendingRuns, root: &str, elapsed: Duration, count: usize) -> StagedRun {
     let runs: Vec<_> = (0..count)
         .map(|_| SavedRun {
             test: "a", key: "k", rows: &[], duration_ms: None, platform: "macos", outcome: "pass",
@@ -12,16 +12,16 @@ fn stage(pending: &mut PendingRuns, root: &str, elapsed: Duration, count: usize)
     pending.stage_run(
         UnsettledRun {
             runs: &runs, ended_at: UNIX_EPOCH + elapsed, runner: "cargo", root,
-            tools: &[], files: &[], replaced: &[], kept: &[],
+            tools: &[], files: &[], replaced: &[], kept: &[], build_reads: &[], build_writes: &[],
         },
         None,
     )
 }
 
-fn list(pending: &mut PendingRuns, source: &str, elapsed: Duration) -> String {
+pub(super) fn list(pending: &mut PendingRuns, source: &str, elapsed: Duration) -> String {
     pending.stage_listing(UnsettledListing {
         source, key: "k", rows: &[], ended_at: UNIX_EPOCH + elapsed,
-        outcome: UnsettledListingOutcome::Failed { failure: "no" },
+        outcome: UnsettledListingOutcome::Failed { failure: "no" }, build_reads: &[], build_writes: &[],
     })
 }
 
@@ -32,15 +32,18 @@ fn roots(pending: &PendingRuns) -> Vec<&str> {
 #[test]
 fn only_distinct_result_ids_are_marked_as_staged() {
     let mut pending = PendingRuns::default();
-    let ids = stage(&mut pending, "one", Duration::from_secs(1), 2);
+    let staged_run = stage(&mut pending, "one", Duration::from_secs(1), 2);
+    let ids = &staged_run.result_ids;
     let listing = list(&mut pending, "cargo:one", Duration::from_secs(1));
-    assert_eq!((ids.len(), &pending.batches()[0].ids), (2, &ids));
+    let batch = &pending.batches()[0];
+    assert_eq!((ids.len(), &batch.id, &batch.ids), (2, &staged_run.id, ids));
     assert_ne!(ids[0], ids[1]);
     assert_eq!(pending.listings()[0].id, listing);
     let ordinary = "0000000000000001-00000002-0000000000000003";
     for (name, id, staged) in [
         ("first result", ids[0].as_str(), true),
         ("second result", ids[1].as_str(), true),
+        ("run owner", staged_run.id.as_str(), false),
         ("listing", listing.as_str(), false),
         ("ordinary result", ordinary, false),
     ] {
@@ -69,17 +72,21 @@ fn keeps_runs_and_listings_in_run_end_order() {
 }
 
 #[test]
-fn withdraws_whole_runs_and_leaves_the_others() {
+fn withdraws_the_whole_run_of_the_named_owner_and_leaves_the_others() {
     let mut pending = PendingRuns::default();
-    let first = stage(&mut pending, "first", Duration::from_secs(1), 2);
+    stage(&mut pending, "first", Duration::from_secs(1), 2);
     let second = stage(&mut pending, "second", Duration::from_secs(2), 2);
-    let part_of_second = [first[0].clone(), first[1].clone(), second[0].clone()];
-    assert!(pending.withdraw_run(&part_of_second).is_err());
-    assert_eq!(roots(&pending), ["first", "second"]);
-    assert_eq!(pending.withdraw_run(&["unknown".into()]), Ok(()));
-    assert_eq!(roots(&pending), ["first", "second"]);
-    assert_eq!(pending.withdraw_run(&second), Ok(()));
-    assert_eq!(roots(&pending), ["first"]);
+    let empty = stage(&mut pending, "empty", Duration::from_secs(3), 0);
+    assert!(empty.result_ids.is_empty());
+    for (name, id, left) in [
+        ("unknown", "unknown", &["first", "second", "empty"][..]),
+        ("a result id", second.result_ids[0].as_str(), &["first", "second", "empty"][..]),
+        ("owner", second.id.as_str(), &["first", "empty"][..]),
+        ("owner without results", empty.id.as_str(), &["first"][..]),
+    ] {
+        pending.withdraw_run(id);
+        assert_eq!(roots(&pending), left, "{name}");
+    }
 }
 
 #[test]
@@ -96,8 +103,8 @@ fn withdraws_only_the_named_listing() {
 fn stays_active_once_anything_was_staged() {
     let mut runs = PendingRuns::default();
     assert!(!runs.active());
-    let ids = stage(&mut runs, "one", Duration::from_secs(1), 1);
-    assert_eq!(runs.withdraw_run(&ids), Ok(()));
+    let staged = stage(&mut runs, "one", Duration::from_secs(1), 1);
+    runs.withdraw_run(&staged.id);
     assert!(runs.active());
     let mut listings = PendingRuns::default();
     let id = list(&mut listings, "one", Duration::from_secs(1));

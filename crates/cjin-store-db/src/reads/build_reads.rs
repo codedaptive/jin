@@ -1,12 +1,11 @@
-use super::decode_row_cell::decode_row_cell;
-use super::list_cell::list_cell;
+use super::build_record::BuildRecord;
+use super::stored::{stored_build, stored_files, Stored};
 use crate::calls::readable_call::TypedRow;
-use crate::calls::unmet::{unread_stored, Unmet, BUILT_AGAIN, MISSING, MISSING_BUILD_RECORD};
-use crate::support::owner_words::owner_words;
+use crate::calls::unmet::{unread_stored, MISSING};
 use crate::support::predicates::{all_eq, eq, keys, values};
 use crate::Database;
-use ccsrv_db::persistence_kit::{RowStore, StoragePredicate, TypedValue::Text};
-use ccsrv_db::{Db, DbError, OpenMode};
+use ccsrv_db::persistence_kit::RowStore;
+use ccsrv_db::{Db, OpenMode};
 use cjin_rows::Row;
 use cjin_store::{build_time_after, BuildReads};
 use std::time::SystemTime;
@@ -41,7 +40,7 @@ impl BuildReads for Database {
 
     fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String> {
         let which = all_eq("crate_builds", &[("unit", unit), ("artifact", artifact)]);
-        let lookup = |store: &dyn RowStore| stored_build(self, store, &which, unit, artifact);
+        let lookup = |store: &dyn RowStore| stored_build(store, &which, unit, artifact, |item| self.meet(vec![item]));
         match self.read("build_reads", lookup).map_err(|e| self.failure("build_reads", e))? {
             Stored::Absent | Stored::Damaged => return Ok(None),
             Stored::Readable((reads, _)) if self.4 != OpenMode::Write => return Ok(Some(reads)),
@@ -56,25 +55,12 @@ impl BuildReads for Database {
     }
 
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
-        self.refuse_read_only("save_build_reads")?;
-        self.marked()?;
-        let reads = super::encode_rows::encode_rows(rows).map_err(|e| self.failure("save_build_reads", e))?;
-        self.write("save_build_reads", |store| {
-            let which = all_eq("crate_builds", &[("unit", unit), ("artifact", artifact)]);
-            let previous = match stored_build(self, store, &which, unit, artifact)? {
-                Stored::Damaged => return Ok(()),
-                Stored::Absent => None,
-                Stored::Readable((_, time)) => Some(time),
-            };
-            let time = build_time_after(previous.as_deref(), SystemTime::now());
-            let row = values(&[("unit", unit), ("artifact", artifact), ("reads", &reads), ("time", &time)], &[]);
-            store.upsert("crate_builds", row, &keys(&["unit", "artifact"])).map(|_| ()).map_err(Db::kit)
-        }).map_err(|e| self.failure("save_build_reads", e))
+        save_build(self, "save_build_reads", || BuildRecord::reads(unit, artifact, rows, None))
     }
 
     fn build_writes(&self, unit: &str) -> Result<Option<Vec<String>>, String> {
         self.read("build_writes", |store| {
-            match stored_files(self, store, unit)? {
+            match stored_files(store, unit, |item| self.meet(vec![item]))? {
                 Stored::Readable(files) => Ok(Some(files)),
                 Stored::Absent | Stored::Damaged => Ok(None),
             }
@@ -82,61 +68,15 @@ impl BuildReads for Database {
     }
 
     fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String> {
-        self.refuse_read_only("save_build_writes")?;
-        self.marked()?;
-        let files = serde_json::to_string(files).map_err(|e| self.failure("save_build_writes", e))?;
-        self.write("save_build_writes", |store| {
-            if let Stored::Damaged = stored_files(self, store, unit)? {
-                return Ok(());
-            }
-            store.upsert("build_writes", values(&[("unit", unit), ("files", &files)], &[]), &keys(&["unit"]))
-                .map(|_| ()).map_err(Db::kit)
-        }).map_err(|e| self.failure("save_build_writes", e))
+        save_build(self, "save_build_writes", || BuildRecord::writes(unit, files))
     }
 }
 
-enum Stored<T> {
-    Absent,
-    Damaged,
-    Readable(T),
-}
-
-fn stored_build(
-    db: &Database, store: &dyn RowStore, which: &StoragePredicate, unit: &str, artifact: &str,
-) -> Result<Stored<(Vec<Row>, String)>, DbError> {
-    let rows = store.query("crate_builds", Some(which), &[], Some(1), None).map_err(Db::kit)?;
-    let Some(row) = rows.first() else { return Ok(Stored::Absent) };
-    match (decode_row_cell(row, "reads"), row.text_in("time", "time")) {
-        (Ok(reads), Ok(time)) => Ok(Stored::Readable((reads, time.to_owned()))),
-        (reads, time) => {
-            let reason = [reads.err(), time.err()].into_iter().flatten().collect::<Vec<_>>().join("; ");
-            db.meet(vec![unread_build(unit, Some(artifact), &reason)]);
-            Ok(Stored::Damaged)
-        }
-    }
-}
-
-fn stored_files(db: &Database, store: &dyn RowStore, unit: &str) -> Result<Stored<Vec<String>>, DbError> {
-    let which = eq("build_writes", "unit", unit);
-    let rows = store.query("build_writes", Some(&which), &[], Some(1), None).map_err(Db::kit)?;
-    let Some(row) = rows.first() else { return Ok(Stored::Absent) };
-    match list_cell(row, "files", "files", |text| serde_json::from_str(text)) {
-        Ok(files) => Ok(Stored::Readable(files)),
-        Err(reason) => {
-            db.meet(vec![unread_build(unit, None, &reason)]);
-            Ok(Stored::Damaged)
-        }
-    }
-}
-
-fn unread_build(unit: &str, artifact: Option<&str>, reason: &str) -> Unmet {
-    let mut key = vec![Some(Text(unit.into()))];
-    let (table, name, meaning) = match artifact {
-        Some(artifact) => {
-            key.push(Some(Text(artifact.into())));
-            ("crate_builds", format!("the build of {unit}"), BUILT_AGAIN)
-        }
-        None => ("build_writes", owner_words("build_writes", unit), MISSING_BUILD_RECORD),
-    };
-    unread_stored(table, key, &name, meaning, reason)
+fn save_build<'a>(
+    db: &Database, call: &str, prepare: impl FnOnce() -> Result<BuildRecord<'a>, String>,
+) -> Result<(), String> {
+    db.refuse_read_only(call)?;
+    db.marked()?;
+    let record = prepare().map_err(|e| db.failure(call, e))?;
+    db.write(call, |store| record.write(store, |item| db.meet(vec![item]))).map_err(|e| db.failure(call, e))
 }

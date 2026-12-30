@@ -22,7 +22,7 @@ fn receipt(test: &str, id: &str) -> Receipt {
 fn batch<'a>(runs: &'a [SavedRun<'a>], seconds: u64, files: &'a [FileTime<'a>],
     replaced: &'a [(String, Vec<String>)], kept: &'a [String], tools: &'a [(String, String)]) -> UnsettledRun<'a> {
     UnsettledRun { runs, ended_at: UNIX_EPOCH + Duration::from_secs(seconds), runner: "cargo", root: "crates/example",
-        tools, files, replaced, kept }
+        tools, files, replaced, kept, build_reads: &[], build_writes: &[] }
 }
 
 fn results<S: Store + RunSettlement>(open: impl Fn() -> S) {
@@ -39,15 +39,15 @@ fn results<S: Store + RunSettlement>(open: impl Fn() -> S) {
     let first = writer.save_runs_unsettled(batch(&[
         SavedRun { rows: &rows, output: "new output", ..run("key", "pass", &[]) },
         SavedRun { test: "b", ..run("b-key", "pass", &[]) },
-    ], 1_800_000_001, &files, &replaced, &kept, &tools)).unwrap();
+    ], 1_800_000_001, &files, &replaced, &kept, &tools)).unwrap().result_ids;
     let withdrawn = writer.save_runs_unsettled(batch(&[
         SavedRun { test: "c", ..run("c-key", "pass", &[]) },
         SavedRun { test: "d", ..run("d-key", "pass", &[]) },
     ], 1_800_000_002, &[], &[], &[], &tools)).unwrap();
     let last = writer.save_runs_unsettled(batch(&[
         SavedRun { test: "e", ..run("e-key", "pass", &[]) },
-    ], 1_800_000_003, &[], &[], &[], &tools)).unwrap();
-    assert_eq!((first.len(), withdrawn.len(), last.len()), (2, 2, 1));
+    ], 1_800_000_003, &[], &[], &[], &tools)).unwrap().result_ids;
+    assert_eq!((first.len(), withdrawn.result_ids.len(), last.len()), (2, 2, 1));
     let names: Vec<String> = ["a", "b", "c", "d", "e"].into_iter().map(str::to_string).collect();
     let observed = reader.observations_of(&names).unwrap();
     assert_eq!(observed.len(), 1);
@@ -57,11 +57,11 @@ fn results<S: Store + RunSettlement>(open: impl Fn() -> S) {
     assert!(!registered.by_test.contains_key("b"));
     assert!(reader.file_times_of(&[("cargo:crates/example".into(), "tests/a.rs".into())]).unwrap().is_empty());
     assert!(reader.receipt(&old_receipt).unwrap().is_some());
-    for (name, id) in [("a", &first[0]), ("b", &first[1]), ("c", &withdrawn[0]), ("d", &withdrawn[1]), ("e", &last[0])] {
+    for (name, id) in [("a", &first[0]), ("b", &first[1]), ("c", &withdrawn.result_ids[0]), ("d", &withdrawn.result_ids[1]), ("e", &last[0])] {
         assert!(reader.observation_of(id).unwrap().is_none(), "{name}");
         assert!(reader.save_receipt(&receipt(name, id)).is_err(), "{name}");
     }
-    writer.withdraw_run(&withdrawn).unwrap();
+    writer.withdraw_run(&withdrawn.id).unwrap();
     writer.settle_call().unwrap();
     let reopened = open();
     let observed = reopened.observations_of(&names).unwrap();
@@ -80,7 +80,7 @@ fn results<S: Store + RunSettlement>(open: impl Fn() -> S) {
     assert_eq!(reopened.output_for(&first[0]).unwrap().as_deref(), Some("new output"));
     assert_eq!(reopened.file_times_of(&[("cargo:crates/example".into(), "tests/a.rs".into())]).unwrap()
         .get(&("cargo:crates/example".into(), "tests/a.rs".into())), Some(&813));
-    for (name, id) in [("c", &withdrawn[0]), ("d", &withdrawn[1])] {
+    for (name, id) in [("c", &withdrawn.result_ids[0]), ("d", &withdrawn.result_ids[1])] {
         assert!(reopened.observation_of(id).unwrap().is_none(), "{name}");
         assert!(reopened.save_receipt(&receipt(name, id)).is_err(), "{name}");
     }
@@ -95,11 +95,11 @@ fn early_end<S: Store + RunSettlement>(open: impl Fn() -> S, close: bool) {
     let writer = open();
     writer.start_call(&start(123, 1000, "/repo")).unwrap();
     let replaced = [("a".into(), vec!["old".into()])];
-    let ids = writer.save_runs_unsettled(batch(&[run("old", "fail", &[])], 1_800_000_001, &[], &replaced, &[], &[])).unwrap();
+    let ids = writer.save_runs_unsettled(batch(&[run("old", "fail", &[])], 1_800_000_001, &[], &replaced, &[], &[])).unwrap().result_ids;
     assert_eq!(reader.receipt(&old_receipt_id).unwrap(), Some(old_receipt.clone()));
     writer.save_listing_unsettled(UnsettledListing { source: "cargo:root", key: "key", rows: &[],
         ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001),
-        outcome: UnsettledListingOutcome::Failed { failure: "new failure" } }).unwrap();
+        outcome: UnsettledListingOutcome::Failed { failure: "new failure" }, build_reads: &[], build_writes: &[] }).unwrap();
     if close { writer.close_call(None).unwrap(); }
     drop(writer);
     let reopened = open();
@@ -128,13 +128,13 @@ fn listings<S: Store + RunSettlement>(open: impl Fn() -> S) {
     let features = [("new".into(), "feature".into())].into();
     let kept = writer.save_listing_unsettled(UnsettledListing { source: "cargo:root", key: "key", rows: &rows,
         ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001),
-        outcome: UnsettledListingOutcome::Listed { tests: &tests, ignored: &ignored, needs_features: Some(&features), test_files: &files } }).unwrap();
+        outcome: UnsettledListingOutcome::Listed { tests: &tests, ignored: &ignored, needs_features: Some(&features), test_files: &files }, build_reads: &[], build_writes: &[] }).unwrap();
     let removed = writer.save_listing_unsettled(UnsettledListing { source: "cargo:other", key: "other", rows: &[],
         ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_002),
-        outcome: UnsettledListingOutcome::Failed { failure: "listing failed" } }).unwrap();
+        outcome: UnsettledListingOutcome::Failed { failure: "listing failed" }, build_reads: &[], build_writes: &[] }).unwrap();
     let failed = writer.save_listing_unsettled(UnsettledListing { source: "cargo:failed", key: "failed", rows: &rows,
         ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_003),
-        outcome: UnsettledListingOutcome::Failed { failure: "compiler failed" } }).unwrap();
+        outcome: UnsettledListingOutcome::Failed { failure: "compiler failed" }, build_reads: &[], build_writes: &[] }).unwrap();
     assert_ne!(kept, removed);
     assert_ne!(failed, removed);
     let before = reader.inventories_of("cargo:root").unwrap();
@@ -181,8 +181,9 @@ macro_rules! damaged_listing {
             writer.save_listing_unsettled(UnsettledListing { source: "cargo:root", key: "key", rows: &rows,
                 ended_at: UNIX_EPOCH + Duration::from_secs(1_800_000_001),
                 outcome: UnsettledListingOutcome::Listed { tests: &tests, ignored: &[], needs_features: None, test_files: &[] },
+                build_reads: &[], build_writes: &[],
             }).unwrap();
-            let ids = writer.save_runs_unsettled(batch(&[run("unrelated", "pass", &[])], 1_800_000_002, &[], &[], &[], &[])).unwrap();
+            let ids = writer.save_runs_unsettled(batch(&[run("unrelated", "pass", &[])], 1_800_000_002, &[], &[], &[], &[])).unwrap().result_ids;
             writer.settle_call().unwrap();
             let reader = open_store(dir.path(), "proof", "proof", Write).unwrap();
             let listings = reader.inventories_of("cargo:root").unwrap();

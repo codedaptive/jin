@@ -1,7 +1,8 @@
 use crate::run_end_ms::run_end_ms;
-use crate::{StoredInventory, UnsettledListing, UnsettledListingOutcome};
+use crate::{PendingBuilds, StoredInventory, UnsettledListing, UnsettledListingOutcome};
 
 pub struct PendingListing {
+    pub builds: PendingBuilds,
     pub source: String,
     pub inventory: StoredInventory,
     pub ended_ms: i64,
@@ -28,7 +29,8 @@ impl PendingListing {
             }
             UnsettledListingOutcome::Failed { failure } => inventory.failure = Some(failure.into()),
         }
-        PendingListing { source: listing.source.into(), inventory, ended_ms: run_end_ms(listing.ended_at), id }
+        let builds = PendingBuilds::of(listing.ended_at, listing.build_reads, listing.build_writes);
+        PendingListing { builds, source: listing.source.into(), inventory, ended_ms: run_end_ms(listing.ended_at), id }
     }
 }
 

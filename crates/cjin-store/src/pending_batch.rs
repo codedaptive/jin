@@ -1,9 +1,11 @@
 use crate::pending_result::PendingResult;
 use crate::run_end_ms::run_end_ms;
-use crate::{FileTime, SavedRun, UnsettledRun};
+use crate::{FileTime, PendingBuilds, SavedRun, UnsettledRun};
 
 pub struct PendingBatch {
+    pub id: String,
     pub ids: Vec<String>,
+    pub builds: PendingBuilds,
     pub ended_ms: i64,
     pub build: Option<String>,
     pub runner: String,
@@ -16,9 +18,11 @@ pub struct PendingBatch {
 }
 
 impl PendingBatch {
-    pub(crate) fn of(batch: UnsettledRun<'_>, ids: Vec<String>, build: Option<&str>) -> PendingBatch {
+    pub(crate) fn of(batch: UnsettledRun<'_>, id: String, ids: Vec<String>, build: Option<&str>) -> PendingBatch {
         PendingBatch {
+            id,
             ids,
+            builds: PendingBuilds::of(batch.ended_at, batch.build_reads, batch.build_writes),
             ended_ms: run_end_ms(batch.ended_at),
             build: build.map(Into::into),
             runner: batch.runner.into(),

@@ -1,5 +1,5 @@
 use super::PendingListing;
-use crate::{StoredInventory, UnsettledListing, UnsettledListingOutcome};
+use crate::{StoredInventory, UnsettledBuildReads, UnsettledBuildWrites, UnsettledListing, UnsettledListingOutcome};
 use cjin_rows::{Row, WT};
 use std::time::{Duration, UNIX_EPOCH};
 
@@ -29,8 +29,18 @@ fn keeps_a_listed_or_failed_listing_with_its_reads_and_run_end() {
         ("failed", UnsettledListingOutcome::Failed { failure: "compiler failed" }, failed),
     ] {
         let ended_at = UNIX_EPOCH + Duration::from_secs(1_800_000_002);
-        let listing = UnsettledListing { source: "cargo:root", key: "key", rows: &rows, ended_at, outcome };
+        let outputs = ["out.rs".to_string()];
+        let listing = UnsettledListing {
+            source: "cargo:root", key: "key", rows: &rows, ended_at, outcome,
+            build_reads: &[UnsettledBuildReads { unit: "cargo:root", artifact: "lib", rows: &rows }],
+            build_writes: &[UnsettledBuildWrites { unit: "cargo:root", files: &outputs }],
+        };
         let kept = PendingListing::of(listing, "one".into());
+        assert_eq!(
+            (kept.builds.ended_at, kept.builds.reads[0].1.as_str(), kept.builds.writes[0].0.as_str()),
+            (ended_at, "lib", "cargo:root"),
+            "{name}"
+        );
         assert_eq!((kept.source.as_str(), kept.id.as_str()), ("cargo:root", "one"), "{name}");
         assert_eq!(kept.ended_ms, 1_800_000_002_000, "{name}");
         assert!(kept.inventory == expected, "{name}");
