@@ -150,3 +150,26 @@ fn plan_with_watch_true_makes_no_mark() {
     assert!(!text.contains("cannot-watch"), "{text}");
     assert!(!has_mark(scratch.path()), "--plan left a watch mark folder");
 }
+
+fn check_unavailable_mode(mode: &str) {
+    let repo = Python.repo();
+    set_watch(&repo, &format!("{{ mode = '{mode}' }}"));
+    Python.add(&repo, "planned", "", "pass");
+    repo.commit();
+    let report = repo.json(&["prove"], 4);
+    assert_eq!(report["fault"]["reason"], "cannot-watch", "{report}");
+    let refusal = report["refusal"].as_str().unwrap();
+    assert!(refusal.contains(&format!("{mode} mode")), "{report}");
+    let folder = repo.root.file_name().unwrap().to_string_lossy();
+    assert!(refusal.contains(&*folder), "{report}");
+}
+
+#[test]
+fn unavailable_watch_mode_files_is_refused() {
+    check_unavailable_mode("files");
+}
+
+#[test]
+fn unavailable_watch_mode_directories_is_refused() {
+    check_unavailable_mode("directories");
+}
