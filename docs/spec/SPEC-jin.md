@@ -2907,8 +2907,8 @@ run; when more than one run is not kept, that line is the first one's. A failure
 mode or attributes during the run is a change too, and a folder the run listed has changed when its names did (rule
 4.25), less the names a root's walk passes over (rule 11.6): a write under such a name is no change, and any other
 name added to or removed from that folder is one. With `watch = true` or the `"files"` mode, a name reported added or
-removed is one even when it is gone again or back again when the run ends, since the run may have listed the folder while it was there.
-By default only the look at the run's end judges the folder, so only names that differ at the end count (below).
+removed is one even when it is gone again or back again when the run ends, since the run may have listed the folder
+while it was there. By default only the look at the run's end judges the folder, so only names that differ at the end count (below).
 
 What Jin watches while a run runs depends on `watch` in `jin.toml` (rule 2.8): missing or `false`, `true`, or a
 `[watch]` table, whose modes the paragraph after the late line gives. By default, Jin watches nothing: it
@@ -2928,7 +2928,9 @@ bounds it as it bounds the call. It may use what the check's walk of the same ro
 to a folder whose reports Jin is not taking, made after that start under a folder a listing walks, is a change to
 that listing even when the listing's own build made it, since Jin took no report of what lies behind it: the listing
 is not kept, and its line names the link. The next call takes reports for that folder from its start. By default and
-with `watch = true` no such look is made, and rule 11.8 excuses a listing's own work as it always has. A call asked to
+with `watch = true` no such look is made, and rule 11.8 excuses a listing's own work as it always has. So with
+`watch = true`, a folder a listing reaches only through a link the call's walk did not follow is unwatched: the look
+at the run's end alone judges it, as by default, and a name that came and went there goes unseen. A call asked to
 run tests that cannot get those reports for one of them, though it can read and list it, ends as the tool fault
 `cannot-watch`, naming the folder and the error the system gave: without them a name that came and went would go
 unseen, and a run not kept would promise a repeat that cannot help.
@@ -2938,11 +2940,11 @@ which it watches through the same reports from the start of the call, and the re
 reports. Jin never writes into the repository for this. The temp folder is one per call, made in the temporary
 folder of rule 8.6 and named as rule 10.14 names a temporary folder Jin makes, so a later call removes one a dead
 call left; a call that cannot make it, or cannot make or remove a mark in it, ends as `no-temp-folder` (the run
-that mark would have closed is not kept, and its tests are left to run), and one whose reports the system will not give ends
-as `cannot-watch`, naming it, as for the repository's top. A report that does not come within the deadline rule 10.13
-gives leaves the run not kept, as one during which a file changed. Its line says that the system's reports of
-changes during the run came late, past 5 seconds, and names every test the run held that is left to run; it names
-no file, since none is known to have changed. Jin's mark is
+that mark would have closed is not kept, and its tests are left to run), and one whose reports the system will not
+give ends as `cannot-watch`, naming it, as for the repository's top. A report that does not come within the deadline
+rule 10.13 gives leaves the run not kept, as one during which a file changed. Its line says that the system's
+reports of changes during the run came late, past 5 seconds, and names every test the run held that is left to run;
+it names no file, since none is known to have changed. Jin's mark is
 no change to any run, even where the temp folder lies inside the repository.
 
 A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says of them holds only with one.
