@@ -18,6 +18,13 @@ mod watch_signal;
 pub use watch_signal::WatchSignal;
 mod watch_report;
 pub use watch_report::WatchReport;
+mod watch_judgment;
+pub use watch_judgment::WatchJudgment;
+mod watch_touches;
+pub use watch_touches::watch_touches;
+#[cfg(test)]
+#[path = "watch_touches_tests.rs"]
+mod watch_touches_tests;
 mod run_watch_reports;
 pub use run_watch_reports::RunWatchReports;
 #[cfg(test)]

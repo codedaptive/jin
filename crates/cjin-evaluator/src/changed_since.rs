@@ -51,9 +51,7 @@ fn folder_row(r: &Row) -> bool {
 
 fn made(path: &Path, evidence: Option<&RunEvidence>) -> bool {
     let (Some(run), Some(folder), Some(name)) = (evidence, path.parent(), path.file_name()) else { return false };
-    spellings(folder.to_path_buf()).iter().map(|folder| folder.join(name))
-        .filter(|spelled| !run.unresolved.contains(spelled))
-        .any(|spelled| run.created.contains(&spelled) || run.renamed.contains_key(&spelled))
+    spellings(folder.to_path_buf()).iter().any(|folder| super::made_path::made_path(&folder.join(name), run))
 }
 
 pub(super) fn spellings(folder: PathBuf) -> Vec<PathBuf> {

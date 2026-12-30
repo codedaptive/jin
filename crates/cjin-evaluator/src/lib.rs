@@ -22,6 +22,9 @@ mod is_noise;
 mod kept_since;
 mod list_state;
 mod lookup_key;
+mod made_path;
+#[cfg(test)]
+mod made_path_tests;
 mod missing;
 mod names_changed;
 mod names_now;
@@ -29,6 +32,9 @@ mod once_each;
 mod outside_names;
 mod outside_row;
 mod outside_walk;
+mod own_names;
+#[cfg(test)]
+mod own_names_tests;
 mod passes_over;
 mod path_passed_over;
 mod path_state;

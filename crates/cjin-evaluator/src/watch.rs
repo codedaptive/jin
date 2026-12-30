@@ -1,3 +1,15 @@
+#[path = "judge_watch_reports.rs"]
+mod judge_watch_reports;
+pub use judge_watch_reports::judge_watch_reports;
+#[path = "watch_names_changed.rs"]
+mod watch_names_changed;
+pub use watch_names_changed::watch_names_changed;
+#[cfg(test)]
+#[path = "judge_watch_reports_tests.rs"]
+mod judge_watch_reports_tests;
+#[cfg(test)]
+#[path = "watch_names_changed_tests.rs"]
+mod watch_names_changed_tests;
 #[path = "cannot_watch_fault.rs"]
 mod cannot_watch_fault;
 pub use cannot_watch_fault::cannot_watch_fault;
