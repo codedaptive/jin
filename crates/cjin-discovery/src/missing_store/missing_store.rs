@@ -15,6 +15,7 @@ pub struct MissingStore<'a> {
     pub(super) save_failed: AtomicBool,
     pub(super) refused: AtomicBool,
     pub(crate) settlement: Option<&'a (dyn RunSettlement + Sync)>,
+    pub(crate) listing_rows: Option<&'a (dyn cjin_rows::RowSource + Sync)>,
     pub(super) staged: Mutex<Vec<StagedListing>>,
     pub(super) drafts: Mutex<BTreeMap<String, ListingAttempt>>,
     pub(super) listing_end: Mutex<Option<Instant>>,
@@ -27,7 +28,7 @@ impl<'a> MissingStore<'a> {
             inner, clock: None, unusable: Mutex::new(None), saved: Mutex::new(Vec::new()),
             save_failed: AtomicBool::new(false), refused: AtomicBool::new(false), first_call: OnceLock::new(),
             settlement: None, staged: Mutex::new(Vec::new()), drafts: Mutex::new(BTreeMap::new()),
-            listing_end: Mutex::new(None),
+            listing_rows: None, listing_end: Mutex::new(None),
         }
     }
 

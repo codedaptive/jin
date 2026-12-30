@@ -5,7 +5,7 @@ use crate::tool_listing::ToolListing;
 use crate::uncollected_look::UncollectedLook;
 use crate::{Refused, UncollectedFile};
 use cjin_cases::TestCase;
-use cjin_rows::{Row, UNREADABLE, WT};
+use cjin_rows::{read_name, written_name, Row, LIST, UNREADABLE, WT};
 use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
 use std::time::{Instant, SystemTime};
 
@@ -15,14 +15,20 @@ pub(crate) fn list_fresh(
 ) -> Result<Option<(Vec<String>, Vec<String>)>, String> {
     let UncollectedLook { root, runner, source, db, .. } = *look;
     let mut made = ToolListing::default();
-    let list = || match failed {
-        Some(text) => Err(Box::new(ListingError::Fatal(text.to_owned()))),
-        None => made.list(tool, runner, root).map_err(Box::new),
+    let mut folders = Vec::new();
+    let list = || {
+        if let Some(rows) = db.listing_rows {
+            folders = listing_folders(root, rows);
+        }
+        match failed {
+            Some(text) => Err(Box::new(ListingError::Fatal(text.to_owned()))),
+            None => made.list(tool, runner, root).map_err(Box::new),
+        }
     };
     let Some((started, listed)) = fresh_listing(refused, source, list) else { return Ok(None) };
     let ended = (Instant::now(), SystemTime::now());
     db.note_listing_end(ended.0);
-    db.open_listing_draft(source, started, ended, made.reads(&listed), || tool.take_listing_build_records(root));
+    db.open_listing_draft(source, started, ended, folders, made.reads(&listed), || tool.take_listing_build_records(root));
     let mut found = match listed {
         Ok(found) => found,
         Err(error) => {
@@ -37,6 +43,15 @@ pub(crate) fn list_fresh(
         relisted.push(source.to_owned());
     }
     Ok(Some((found.tests, found.ignored)))
+}
+
+fn listing_folders(root: &str, rows: &dyn cjin_rows::RowSource) -> Vec<Row> {
+    let mut folders = rows.list_rows(root);
+    folders.retain(|row| row.kind == LIST && read_name(&row.name).is_some_and(|path| cjin_cases::path_within(root, path)));
+    if !folders.iter().any(|row| row.name == written_name(root)) {
+        folders.push(rows.now(LIST, written_name(root)));
+    }
+    folders
 }
 
 fn carry_uncollected(

@@ -27,18 +27,18 @@ impl WatchJudge for ListingJudge {
 }
 
 #[test]
-fn listing_uses_attempt_start_and_adds_only_missing_folders_under_the_root() {
+fn listing_uses_attempt_start_and_staged_folder_trace_and_build_reads() {
     let start = Instant::now();
-    let mut listings = [StagedListing {
+    let listings = [StagedListing {
         id: "same".into(), source: "py:a".into(), started: (UNIX_EPOCH, start),
-        reads: vec![Row::new(LIST, "a", "before"), Row::new(WT, "a/test.py", "trace"), Row::new(WT, "shared/build", "build")],
+        reads: vec![
+            Row::new(LIST, "a", "before"), Row::new(WT, "a/test.py", "trace"),
+            Row::new(WT, "shared/build", "build"), Row::new(LIST, "a/sub", "walk"),
+        ],
     }];
     let mut decision = WatchDecision::default();
     let reports = [WatchReport::Written { received: start, path: "a/sub".into() }];
-    decision.judge_listings(&ListingJudge(start), &mut listings, &reports, |root| {
-        assert_eq!(root, "a");
-        vec![Row::new(LIST, "a", "after"), Row::new(LIST, "a/sub", "walk"), Row::new(LIST, "also", "other")]
-    });
+    decision.judge_listings(&ListingJudge(start), &listings, &reports);
     assert_eq!(decision.listings["same"], "a/sub");
     assert!(decision.withdraw_listing("same"));
     assert!(!decision.withdraw("same"));

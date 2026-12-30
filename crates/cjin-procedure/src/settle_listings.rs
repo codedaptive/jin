@@ -43,7 +43,7 @@ impl WatchWork {
             } else {
                 self.receipts.clear();
             }
-            let path = (!decision.lost).then(|| decision.listings[&listing.id].as_str());
+            let path = (!decision.unjudged()).then(|| decision.listings[&listing.id].as_str());
             self.spoiled_listing(world, missing, report, &source, path);
         }
         if saved {

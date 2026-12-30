@@ -198,6 +198,9 @@ macro_rules! spoiled_listing_cases {
             assert_eq!(report.exit, 5, "{}", report.text());
             assert!(report.faults.is_empty(), "{:?}", report.faults);
             assert!(repo.store.inventories_of("py:a").unwrap().is_empty());
+            assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
+            let line = report.unkept_line.as_deref().unwrap();
+            assert!(line.starts_with(concat!("py:a: ", $path, " ")), "{line}");
         }
     )+};
 }

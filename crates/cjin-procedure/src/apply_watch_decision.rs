@@ -23,7 +23,7 @@ pub(crate) fn apply_watch_decision(
         names.push(run.case.id.clone());
         names.extend(run.tests_left.iter().cloned());
     }
-    if decision.lost || !withdrawn.is_empty() {
+    if decision.unjudged() || !withdrawn.is_empty() {
         name_changes(report, decision, &withdrawn, affected);
     }
     withdrawn
@@ -40,11 +40,15 @@ fn name_changes(
         }
     }
     report.remaining = report.pending.len();
-    if decision.lost {
+    if decision.unjudged() {
         report.receipt_written = Some(false);
         pending.extend(affected.into_values().flat_map(|(_, names)| names));
         let tests: Vec<_> = pending.into_iter().collect();
-        let line = Unkept::Lost.message(cjin_rows::Ran::Test { id: "", tests_left: &tests });
+        let line = if decision.overflow {
+            format!("the watch deadline is out of range; nothing was settled; {}.", cjin_rows::tests_left(&tests))
+        } else {
+            Unkept::Lost.message(cjin_rows::Ran::Test { id: "", tests_left: &tests })
+        };
         report.keep_first_unkept_line(&line);
         report.add_finding(line);
         return;

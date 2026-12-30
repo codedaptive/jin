@@ -25,7 +25,8 @@ pub fn prove_within(
             report.add_fault(fault.clone());
             return (Proved::default(), Err(RunFault::Failed(fault.error("the requested watch is not running"))));
         };
-        (missing.with_settlement(settlement), Some((judge, std::time::Duration::from_millis(resolved.settle_ms))))
+        let missing = missing.with_settlement(settlement).with_listing_rows(world.rows);
+        (missing, Some((judge, std::time::Duration::from_millis(resolved.settle_ms))))
     } else {
         (missing, None)
     };

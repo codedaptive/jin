@@ -186,10 +186,10 @@ fn refused_watch_withdraws_the_whole_call_without_releasing_receipts() {
             },
             kept: vec![], previous: None, runs: 0..report.ran.len(), left_out: 0, left_files: 0,
         });
-        let mut staged: Vec<_> = staged.iter().map(|&(id, source)| StagedListing {
+        let staged: Vec<_> = staged.iter().map(|&(id, source)| StagedListing {
             id: id.into(), source: source.into(), started: (UNIX_EPOCH, start), reads: vec![],
         }).collect();
-        let Err(RunFault::Failed(error)) = work.settle_window((&Refusal, Duration::ZERO), &missing, &mut report, end, &mut staged, |_| unreachable!())
+        let Err(RunFault::Failed(error)) = work.settle_window((&Refusal, Duration::ZERO), &missing, &mut report, end, &staged)
             else { panic!("{name}: expected cannot-watch") };
         assert_eq!(ToolFault::from_text(&error).unwrap().reason, "cannot-watch", "{name}");
         let cause = ToolFault::cause(&error).unwrap();
@@ -209,9 +209,29 @@ fn refused_watch_withdraws_the_whole_call_without_releasing_receipts() {
 }
 
 #[test]
+fn deferred_placement_is_consumed_once_and_counts_only_saved_work_unless_told() {
+    for (told, saved, no_progress) in [(false, 0, true), (false, 1, false), (true, 0, false)] {
+        let mut work = WatchWork {
+            placement: Some(RunFault::Stopped(cjin_runner::StopKind::Bound, "ting:cut".into())),
+            told, ..Default::default()
+        };
+        let proved = crate::Proved { listings_saved: saved, ..Default::default() };
+        let mut report = Report { refusal: Some("py:a".into()), ..Default::default() };
+        work.finish_placement(&proved, &mut report).unwrap();
+        assert!(work.placement.is_none());
+        assert_eq!(report.faults.iter().any(|fault| fault.reason == "no-progress"), no_progress);
+        assert_eq!(report.shown_findings().any(|line| line.contains("cut")), !told);
+        let mut retry = Report { refusal: Some("py:b".into()), ..Default::default() };
+        work.finish_placement(&crate::Proved::default(), &mut retry).unwrap();
+        assert!(retry.faults.is_empty() && retry.shown_findings().next().is_none());
+    }
+}
+
+#[test]
 fn no_runs_or_listings_skip_the_watch_window() {
     let work = WatchWork { cut: Some(Instant::now()), ..Default::default() };
-    assert!(decide(&work, (&LossJudge, Duration::MAX), &Report::default(), None, &mut [], |_| unreachable!()).is_ok());
+    let decision = decide(&work, (&LossJudge, Duration::MAX), &Report::default(), None, &[]).unwrap();
+    assert_eq!(decision, WatchDecision::default());
 }
 
 #[test]
@@ -221,13 +241,15 @@ fn deadline_overflow_withdraws_every_stage_without_settling() {
     let withdrawals = Withdrawals::default();
     let missing = MissingStore::new(&store).with_settlement(&withdrawals);
     let mut report = Report { ran: vec![run(start, "a", "r1"), run(start, "b", "r1")], ..Default::default() };
-    let mut listings = [StagedListing { id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![] }];
-    let outcome = WatchWork::default().settle_window(
-        (&LossJudge, Duration::MAX), &missing, &mut report, Some(start), &mut listings, |_| unreachable!(),
-    );
-    assert!(outcome.is_ok());
+    let listings = [StagedListing { id: "l1".into(), source: "py:a".into(), started: (UNIX_EPOCH, start), reads: vec![] }];
+    let (decision, _, _) = WatchWork::default().settle_window(
+        (&LossJudge, Duration::MAX), &missing, &mut report, Some(start), &listings,
+    ).unwrap();
+    assert!(decision.overflow && !decision.lost);
     assert!(report.faults.is_empty());
-    assert!(report.unkept_line.as_deref().unwrap().contains("lost reports"));
+    let line = report.unkept_line.as_deref().unwrap();
+    assert!(line.contains("deadline is out of range"));
+    assert!(!line.contains("lost reports"));
     assert_eq!(cjin_report::finish::exit_code(&report), 5);
     assert_eq!(*withdrawals.0.lock().unwrap(), ["run:r1", "listing:l1"]);
     assert!(report.ran.iter().all(|r| r.staged_run.is_none() && r.result_id.is_empty()));

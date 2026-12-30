@@ -50,6 +50,7 @@ mod unless_refused;
 #[cfg(test)]
 mod unless_refused_tests;
 mod unusable_at;
+mod with_listing_rows;
 mod with_settlement;
 #[cfg(test)]
 mod with_settlement_tests;
