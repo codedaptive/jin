@@ -78,8 +78,8 @@ impl Run<'_> {
             };
             cjin_discovery::discover_picked(
                 &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, self.missing, &picked,
-            ).inspect_err(|_| {
-                let _ = self.note_listing_drafts(&configs, None);
+            ).inspect_err(|reason| {
+                let _ = self.note_listing_drafts(&configs, Err(reason));
             })?
         };
         crate::report_listing_faults::report_listing_faults(report, &refused);

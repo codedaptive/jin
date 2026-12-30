@@ -71,13 +71,29 @@ fn start_call(memory: &Memory) {
 }
 
 #[test]
-fn saves_nothing_in_table_mode_without_a_draft() {
+fn saves_the_note_directly_in_table_mode_without_a_draft() {
     let memory = Memory::default();
     start_call(&memory);
     let store = MissingStore::new(&memory).with_settlement(&memory);
     save_listing_note::<String>(&store, |_| Some("hash".into()), "py:a", None, None, |_| Ok(supplied())).unwrap();
+    let note = (LISTING_NOTE_KIND.to_owned(), "py:a\thash\t\troles\tfree".to_owned());
+    assert_eq!(memory.findings().unwrap(), vec![note.clone()]);
     memory.settle_call().unwrap();
+    assert_eq!(memory.findings().unwrap(), vec![note]);
+}
+
+#[test]
+fn a_draft_without_an_inventory_keeps_the_note_roles() {
+    let memory = Memory::default();
+    start_call(&memory);
+    let store = MissingStore::new(&memory).with_settlement(&memory);
+    store.open_listing_draft("py:a", || BuildRecords { reads: vec![], writes: vec![] });
+    save_listing_note::<String>(&store, |_| Some("hash".into()), "py:a", None, None, |_| Ok(supplied())).unwrap();
     assert!(memory.findings().unwrap().is_empty());
+    memory.settle_call().unwrap();
+    assert!(memory.inventories_of("py:a").unwrap().is_empty());
+    let note = (LISTING_NOTE_KIND.to_owned(), "py:a\thash\t\troles\tfree".to_owned());
+    assert_eq!(memory.findings().unwrap(), vec![note]);
 }
 
 #[test]

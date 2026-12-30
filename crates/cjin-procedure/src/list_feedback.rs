@@ -13,13 +13,13 @@ impl Run<'_> {
             &|row| world.rows.current(row), self.missing, &|_| false,
         ) {
             Ok((tests, _, _, refused)) => {
-                if let Err(error) = self.note_listing_drafts(configs, Some(&refused)) {
+                if let Err(error) = self.note_listing_drafts(configs, Ok(&refused)) {
                     report.add_finding(error.message().to_owned());
                 }
                 (tests, refused)
             }
             Err(reason) => {
-                let _ = self.note_listing_drafts(configs, None);
+                let _ = self.note_listing_drafts(configs, Err(&reason));
                 (Vec::new(), cjin_discovery::Refused { fatal: Some(reason), ..Default::default() })
             }
         };

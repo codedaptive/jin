@@ -11,15 +11,13 @@ pub fn save_listing_note<E: From<String>>(
 ) -> Result<(), E> {
     let Some(root) = path_of(source) else { return Ok(()) };
     let draft = missing.take_listing_draft(source);
-    if draft.is_none() && missing.settlement.is_some() {
-        return missing.said().map_or(Ok(()), |error| Err(error.into()));
-    }
     let hash = code_hash(root);
     let code = hash.as_deref().filter(|hash| !never_equal(hash)).unwrap_or(NO_READS);
     let why = why.unwrap_or_default().replace(['\t', '\n'], " ");
-    let draft = draft.map(|draft| ListingAttempt { inventory: draft.inventory.filter(|_| code != NO_READS), ..draft });
+    let unread = draft.is_some() && code == NO_READS;
+    let draft = draft.map(|draft| ListingAttempt { inventory: draft.inventory.filter(|_| !unread), ..draft });
     let kept = draft.as_ref().is_none_or(|draft| draft.inventory.is_some());
-    let roles = if why.is_empty() && kept { fields((code != NO_READS).then_some(root)) } else { Ok(None) };
+    let roles = if why.is_empty() && !unread { fields((code != NO_READS).then_some(root)) } else { Ok(None) };
     let roles = match roles {
         Ok(roles) => roles,
         Err(error) => {

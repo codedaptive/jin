@@ -54,28 +54,21 @@ pub fn discover_picked<'a>(
                     let look = UncollectedLook { root: &root.path, runner, source: &source, db, current, picked };
                     let mut named = Vec::new();
                     let mut test_files = Vec::new();
-                    let mut attempted = false;
-                    let list = || {
-                        attempted = true;
-                        match &root.failed {
-                            Some(text) => Err(Box::new(ListingError::Fatal(text.clone()))),
-                            None => {
-                                let tool = select(&runner.kind);
-                                tool.list(runner, &root.path)
-                                    .and_then(|mut found| {
-                                        named = std::mem::take(&mut found.uncollected);
-                                        test_files = files_of(&found.tests, runner, tool)?;
-                                        Ok(found)
-                                    })
-                                    .map_err(Box::new)
-                            }
+                    let list = || match &root.failed {
+                        Some(text) => Err(Box::new(ListingError::Fatal(text.clone()))),
+                        None => {
+                            let tool = select(&runner.kind);
+                            tool.list(runner, &root.path)
+                                .and_then(|mut found| {
+                                    named = std::mem::take(&mut found.uncollected);
+                                    test_files = files_of(&found.tests, runner, tool)?;
+                                    Ok(found)
+                                })
+                                .map_err(Box::new)
                         }
                     };
-                    let listed = fresh_listing::fresh_listing(&mut refused, &source, list);
-                    if attempted {
-                        db.open_listing_draft(&source, || select(&runner.kind).take_listing_build_records(&root.path));
-                    }
-                    let Some(listed) = listed else { break 'walk };
+                    let Some(listed) = fresh_listing::fresh_listing(&mut refused, &source, list) else { break 'walk };
+                    db.open_listing_draft(&source, || select(&runner.kind).take_listing_build_records(&root.path));
                     let mut found = match listed {
                         Ok(found) => found,
                         Err(error) => {

@@ -9,18 +9,15 @@ impl Run<'_> {
         &mut self, configs: &[RunnerConfig], refused: &Refused, relisted: &[String],
     ) -> Result<(), RunFault> {
         let mut result = Ok(());
-        for runner in configs {
-            for target in &runner.roots {
-                let source = source_key(&runner.name, &target.path);
-                let draft = self.missing.has_listing_draft(&source);
-                if !draft && (result.is_err() || !refused.visited.contains(&source)) {
-                    continue;
-                }
-                match self.record_listing(&source, &runner.kind, refused, relisted, draft) {
-                    Err(error) => result = result.and(Err(error)),
-                    Ok(Some(why)) if result.is_ok() => self.skip_listing(source, why, refused),
-                    _ => {}
-                }
+        for (source, kind) in listing_sources(configs) {
+            let draft = self.missing.has_listing_draft(&source);
+            if !draft && (result.is_err() || !refused.visited.contains(&source)) {
+                continue;
+            }
+            match self.record_listing(&source, kind, Ok(refused), relisted, draft) {
+                Err(error) => result = result.and(Err(error)),
+                Ok(Some(why)) if result.is_ok() => self.skip_listing(source, why, refused),
+                _ => {}
             }
         }
         result?;
@@ -40,32 +37,29 @@ impl Run<'_> {
         self.skipped_listings.insert(source);
     }
 
-    pub(crate) fn note_listing_drafts(&self, configs: &[RunnerConfig], refused: Option<&Refused>) -> Result<(), RunFault> {
+    pub(crate) fn note_listing_drafts(
+        &self, configs: &[RunnerConfig], discovery: Result<&Refused, &str>,
+    ) -> Result<(), RunFault> {
         let mut result = Ok(());
-        for runner in configs {
-            for target in &runner.roots {
-                let source = source_key(&runner.name, &target.path);
-                if !self.missing.has_listing_draft(&source) {
-                    continue;
-                }
-                result = result.and(match refused {
-                    Some(found) => self.record_listing(&source, &runner.kind, found, &[], true).map(|_| ()),
-                    None => save_listing_note(self.missing, |_| None, &source, None, None, |_| Ok(None)),
-                });
+        for (source, kind) in listing_sources(configs) {
+            if self.missing.has_listing_draft(&source) {
+                result = result.and(self.record_listing(&source, kind, discovery, &[], true).map(|_| ()));
             }
         }
         result
     }
 
     fn record_listing(
-        &self, source: &str, kind: &str, refused: &Refused, relisted: &[String], draft: bool,
+        &self, source: &str, kind: &str, discovery: Result<&Refused, &str>, relisted: &[String], draft: bool,
     ) -> Result<Option<String>, RunFault> {
-        if let Some(why) = terminal_reason(refused, source) {
-            if draft {
-                self.note_listing(source, Some(why), (None, None), true)?;
+        let refused = match listing_action(discovery, source, draft) {
+            ListingAction::Skip => return Ok(None),
+            ListingAction::Note(why) => {
+                self.note_listing(source, Some(why), (None, None), false)?;
+                return Ok(None);
             }
-            return Ok(None);
-        }
+            ListingAction::Record(found) => found,
+        };
         let failed = refused.failed.iter().any(|root| root == source);
         let key = refused.inventory_keys.get(source).or_else(|| {
             refused.failed_inventories.iter().rev().find(|inv| inv.source == source).map(|inv| &inv.key)
@@ -97,6 +91,30 @@ impl Run<'_> {
             ),
             None => keyed_listing_note(self.missing, world.repo, world.top, states, source, why, (roles, key)),
         }
+    }
+}
+
+fn listing_sources(configs: &[RunnerConfig]) -> impl Iterator<Item = (String, &str)> {
+    configs.iter().flat_map(|runner| runner.roots.iter().map(move |root| {
+        (source_key(&runner.name, &root.path), runner.kind.as_str())
+    }))
+}
+
+enum ListingAction<'a> {
+    Skip,
+    Note(&'a str),
+    Record(&'a Refused),
+}
+
+fn listing_action<'a>(discovery: Result<&'a Refused, &'a str>, source: &str, draft: bool) -> ListingAction<'a> {
+    let refused = match discovery {
+        Ok(found) => found,
+        Err(reason) => return ListingAction::Note(reason),
+    };
+    match terminal_reason(refused, source) {
+        None => ListingAction::Record(refused),
+        Some(_) if !draft || refused.stopped.as_ref().is_some_and(|(root, ..)| root == source) => ListingAction::Skip,
+        Some(why) => ListingAction::Note(why),
     }
 }
 

@@ -14,7 +14,7 @@ pub fn prove_within(world: &World, settlement: &(dyn cjin_store::RunSettlement +
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let now = || bound.now();
     let missing = MissingStore::on_clock(world.store, &now);
-    let missing = if listing_settlement(world.config.watch.resolve(WatchCall::Prove).mode) {
+    let missing = if listing_settlement(world.config.watch.resolve(WatchCall::Prove).mode, ask.plan) {
         missing.with_settlement(settlement)
     } else {
         missing
