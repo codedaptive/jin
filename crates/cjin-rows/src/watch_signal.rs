@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -5,6 +6,9 @@ use std::time::Instant;
 pub enum WatchSignal {
     Written(PathBuf),
     Named(PathBuf),
-    Folder(PathBuf),
+    Folder {
+        folder: PathBuf,
+        names: Result<BTreeSet<String>, String>,
+    },
     Lost { since: Instant },
 }

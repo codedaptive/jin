@@ -1,31 +1,47 @@
+use super::watch_record::WatchPaths;
 use notify::{event::ModifyKind, Event, EventHandler, EventKind};
-use read_regular::PathShape;
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
+
+pub(super) enum NativeEvent {
+    Ignored,
+    Lost,
+    Paths { paths: Vec<PathBuf>, named: bool },
+}
+
+impl WatchPaths<'_> {
+    pub(super) fn handle_event(&self, event: notify::Result<Event>) -> NativeEvent {
+        let Ok(event) = event else { return NativeEvent::Lost };
+        if event.need_rescan() {
+            return if event.paths.is_empty() || event.paths.iter().any(|path| {
+                self.roots.contains(path) || self.relative(path, false).is_some()
+            }) {
+                NativeEvent::Lost
+            } else {
+                NativeEvent::Ignored
+            };
+        }
+        if event.kind.is_access() {
+            return NativeEvent::Ignored;
+        }
+        let named = matches!(event.kind,
+            EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)));
+        NativeEvent::Paths { paths: event.paths, named }
+    }
+}
 
 impl EventHandler for super::Changes {
     fn handle_event(&mut self, event: notify::Result<Event>) {
-        match event {
-            Ok(event) if event.need_rescan() => {
-                if event.paths.is_empty() || event.paths.iter().any(|path| super::relevant(&self.root, path, self.tracked.as_deref(), false).is_some() || path == &self.root) {
-                    self.lost.store(true, Ordering::SeqCst)
-                }
+        let watch = WatchPaths { roots: std::slice::from_ref(&self.root), tracked: self.tracked.as_deref() };
+        match watch.handle_event(event) {
+            NativeEvent::Lost => self.lost.store(true, Ordering::SeqCst),
+            NativeEvent::Ignored => {}
+            NativeEvent::Paths { paths, named } => {
+                let timed = watch.record(&paths, named, |path| self.marks.is_mark(path),
+                    |path, rel| (rel, (self.change_time)(path)));
+                self.record(timed, named);
+                self.marks.arrive(&paths);
             }
-            Ok(event) if !event.kind.is_access() => {
-                let name_event = matches!(event.kind,
-                    EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)));
-                let timed = event.paths.iter()
-                    .filter(|path| !self.marks.is_mark(path))
-                    .filter(|path| name_event|| read_regular::shape(path) != PathShape::Directory)
-                    .filter_map(|path| {
-                        let rel = super::relevant(&self.root, path, self.tracked.as_deref(), true)?;
-                        Some((rel, (self.change_time)(path)))
-                    })
-                    .collect();
-                self.record(timed, name_event);
-                self.marks.arrive(&event.paths);
-            }
-            Ok(_) => {}
-            Err(_) => self.lost.store(true, Ordering::SeqCst),
         }
     }
 }

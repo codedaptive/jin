@@ -1,3 +1,19 @@
+#[path = "cannot_watch_fault.rs"]
+mod cannot_watch_fault;
+pub use cannot_watch_fault::cannot_watch_fault;
+#[path = "files_watch_queue.rs"]
+mod files_watch_queue;
+#[path = "files_watch_signals.rs"]
+mod files_watch_signals;
+#[path = "files_watch_source.rs"]
+mod files_watch_source;
+pub use files_watch_source::FilesWatchSource;
+#[path = "system_watch_clock.rs"]
+mod system_watch_clock;
+pub use system_watch_clock::SystemWatchClock;
+#[path = "table_watcher.rs"]
+mod table_watcher;
+pub use table_watcher::TableWatcher;
 #[path = "watch_handle_event.rs"]
 mod watch_handle_event;
 #[path = "watch_mark.rs"]
