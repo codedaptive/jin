@@ -45,7 +45,7 @@ jobs:
     with:
       platform: macos
       arch: ${{ matrix.arch }}
-      runner: macos-latest
+      runner: blacksmith-12vcpu-macos-27
       target: ${{ matrix.target }}
 
   build-linux:
@@ -56,10 +56,10 @@ jobs:
       matrix:
         include:
           - arch: x86_64
-            runner: ubuntu-22.04
+            runner: blacksmith-16vcpu-ubuntu-2204
             target: x86_64-unknown-linux-gnu
           - arch: arm64
-            runner: ubuntu-22.04-arm
+            runner: blacksmith-16vcpu-ubuntu-2204-arm
             target: aarch64-unknown-linux-gnu
     uses: ./.github/workflows/release-build.yml
     with:
@@ -76,7 +76,7 @@ jobs:
       matrix:
         include:
           - arch: x64
-            runner: windows-latest
+            runner: blacksmith-16vcpu-windows-2025
             target: x86_64-pc-windows-msvc
           - arch: arm64
             runner: windows-11-arm

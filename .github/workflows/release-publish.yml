@@ -64,8 +64,8 @@ jobs:
           MINISIGN_SECRET_KEY_PASSWORD: ${{ secrets.MINISIGN_SECRET_KEY_PASSWORD }}
         run: |
           if [ -z "${MINISIGN_SECRET_KEY}" ]; then
-            echo "::error::MINISIGN_SECRET_KEY not set: publishing without checksums.txt.minisig; install.sh refuses an unsigned release until it is added and the release re-run." >&2
-            exit 0
+            echo "::error::Minisign signing configuration is incomplete"
+            exit 1
           fi
           sudo apt-get update
           sudo apt-get install -y minisign
