@@ -86,6 +86,11 @@ what to do:
 
 ## Install
 
+**Signed releases.** Codedaptive signs Jin's macOS binaries with Apple Developer ID and its Windows binaries
+with Microsoft Authenticode. Apple also notarizes the macOS binaries. On macOS, Windows and Linux, you can
+verify the Minisign signature on `checksums.txt` with [Codedaptive's public key](distribution/minisign.pub),
+then compare your download's SHA-256 hash with the signed list.
+
 Jin runs on macOS on Apple Silicon (arm64), on Linux (arm64 and x86_64) and on Windows.
 
 On macOS or Linux:
