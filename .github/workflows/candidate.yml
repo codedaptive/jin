@@ -14,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-latest, platform: macos-arm64, arch: ARM64}
-          - {runner: ubuntu-22.04, platform: linux-x86_64, arch: X64}
-          - {runner: ubuntu-22.04-arm, platform: linux-arm64, arch: ARM64}
-          - {runner: windows-latest, platform: windows-x64, arch: X64}
+          - {runner: blacksmith-12vcpu-macos-27, platform: macos-arm64, arch: ARM64}
+          - {runner: blacksmith-16vcpu-ubuntu-2204, platform: linux-x86_64, arch: X64}
+          - {runner: blacksmith-16vcpu-ubuntu-2204-arm, platform: linux-arm64, arch: ARM64}
+          - {runner: blacksmith-16vcpu-windows-2025, platform: windows-x64, arch: X64}
           - {runner: windows-11-arm, platform: windows-arm64, arch: ARM64}
     runs-on: ${{ matrix.runner }}
     steps:
@@ -63,7 +63,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: package
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     permissions:
       contents: write
     steps:
