@@ -14,7 +14,7 @@ pub(crate) fn measure(
     tests: &BTreeSet<String>,
     questions: &[(String, Vec<String>)],
     progress: &Progress,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, cjin_runner::RunFault> {
     progress.limit(super::init_ceiling::ceiling(questions));
     let loose: BTreeSet<String> = tests.iter().filter(|f| !zoned(&survey.zones, f)).cloned().collect();
     let mut kinds = BTreeSet::new();

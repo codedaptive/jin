@@ -85,9 +85,21 @@ fn a_receipt_the_store_refuses_ends_by_its_reason() {
             assert_eq!(ran(&report), [id("a/test_one.py")], "{row}");
             assert_eq!(report.exit, exit, "{row}: {}", report.text());
             assert_eq!(!report.faults.is_empty(), fault, "{row}: {}", report.text());
-            assert_eq!(report.text().lines().last().unwrap().starts_with("tool fault: "), fault, "{row}: {}", report.text());
-            assert!(report.findings.iter().any(|f| f.starts_with("zone:a zut: the store refused its receipt") && f.contains(text)),
-                "{row}: {:?}", report.findings);
+            let refused = format!("zone:a zut: the store refused its receipt: {text}");
+            let last = report.text().lines().last().unwrap().to_owned();
+            assert_eq!(last.starts_with("tool fault: "), fault, "{row}: {}", report.text());
+            if exit == 1 {
+                assert_eq!(last, refused, "{row}: {}", report.text());
+            } else if exit == 5 {
+                assert_eq!(last, format!("{refused} Repeat the same command."), "{row}: {}", report.text());
+                let json = report.json();
+                assert!(json.contains(&format!("\"work_stopped\":\"{last}\"")), "{row}: {json}");
+                assert!(json.contains("\"stop_line\":null"), "{row}: {json}");
+            } else {
+                assert_ne!(last, refused, "{row}: {}", report.text());
+            }
+            assert_eq!(report.stop_line.as_ref() == Some(&refused), exit == 1, "{row}: {:?}", report.stop_line);
+            assert_eq!(report.findings.contains(&refused), exit != 1, "{row}: {:?}", report.findings);
         });
         if result.is_err() {
             failures.push(row);

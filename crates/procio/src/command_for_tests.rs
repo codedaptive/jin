@@ -11,6 +11,12 @@ fn program_and_args_are_passed_as_given() {
     assert_eq!(command.get_program(), OsStr::new("procio-no-such-program"));
     let args: Vec<&OsStr> = command.get_args().collect();
     assert_eq!(args, [OsStr::new("-c"), OsStr::new("echo a b")]);
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let raw = OsStr::from_bytes(b"/opt/\xffbin/cargo");
+        assert_eq!(command_for(&Cmd::new(raw), None, &[], false).get_program().as_bytes(), b"/opt/\xffbin/cargo");
+    }
 }
 
 #[test]

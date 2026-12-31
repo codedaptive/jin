@@ -1,7 +1,9 @@
-use cjin_cases::{RunnerConfig, TestCase, TestKind};
-use cjin_procedure::Runners;
+use cjin_cases::{own_root, source_key, FileRole, RunnerConfig, TestCase};
+use cjin_procedure::{newest_kept_roles, Runners};
+use cjin_store::Store;
 
 pub(crate) fn stored_place(
+    db: &dyn Store,
     configs: &[RunnerConfig],
     runners: &dyn Runners,
     test: &str,
@@ -9,15 +11,12 @@ pub(crate) fn stored_place(
     let Some((runner, case)) = configs.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else {
         return Ok(None);
     };
-    let kind = runners.runner(&runner.kind);
-    let file = match kind.stored_file_of(&case)? {
+    let file = match runners.runner(&runner.kind).stored_file_of(&case)? {
         Some(path) if !path.ends_with('/') => path,
         _ => return Ok(None),
     };
-    let product = match &case.kind {
-        TestKind::Cargo { kind: k, .. } if k == "doc" => true,
-        TestKind::Cargo { kind: k, .. } if k == "unit" || k == "bin" => !kind.stored_is_test_module(&file),
-        _ => false,
-    };
-    Ok(Some((file, product)))
+    let source = own_root(configs, &source_key(&runner.name, &file));
+    Ok(newest_kept_roles(db, &source)?
+        .and_then(|roles| roles.role_of(&file))
+        .map(|role| (file, role == FileRole::ProductWithTests)))
 }

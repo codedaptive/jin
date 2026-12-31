@@ -1,22 +1,26 @@
 use super::Reports;
-use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{RunError, TestRun};
+use cjin_cases::TestCase;
+use cjin_runner::{Ending, RunError, TestRun};
 
-pub(crate) fn unscanned(cases: &[&TestCase], early: &Reports, run: &TestRun, error: &str, stop: Option<&str>) -> Option<RunError> {
-    let RunError::Partial(kept) = super::early(cases, early)? else { return None };
+pub(crate) fn unscanned(cases: &[&TestCase], early: &Reports, run: &TestRun, error: &str) -> Option<RunError> {
+    let Some(RunError { ending: Ending::Partial, kept, .. }) = super::early(cases, early) else {
+        return run.fault.clone().map(|fault| RunError::unfinished(fault, vec![None; cases.len()]));
+    };
     let note = format!("\n\nJin: {error}, so this result keeps only the inputs the tracer saw, without pytest's own records of them.");
-    Some(RunError::Partial(kept.into_iter().zip(cases).map(|(slot, case)| {
-        let TestKind::Pytest { node } = &case.kind else { return None };
-        let mut test = super::slow_row(slot?, node, stop);
-        test.output.push_str(&note);
-        Some(TestRun {
-            duration_ms: if cases.len() == 1 { run.duration_ms } else { test.duration_ms },
-            rows: run.rows.clone(),
-            group: run.group.clone(),
-            leftovers: run.leftovers.clone(),
-            ..test
-        })
-    }).collect()))
+    let file_duration_ms = cjin_runner::unowned_ms(run.duration_ms, kept.iter().flatten().map(|test| test.duration_ms));
+    let kept = kept.into_iter().map(|kept| kept.map(|test| TestRun {
+        why: if test.why.is_empty() { test.why } else { format!("{}{note}", test.why) },
+        output: format!("{}{note}", test.output),
+        file_duration_ms,
+        rows: run.rows.clone(),
+        group: run.group.clone(),
+        leftovers: run.leftovers.clone(),
+        ..test
+    })).collect();
+    Some(match run.fault.clone() {
+        Some(fault) => RunError::unfinished(fault, kept),
+        None => RunError::from(Ending::Partial).with_kept(kept),
+    })
 }
 
 #[cfg(test)]

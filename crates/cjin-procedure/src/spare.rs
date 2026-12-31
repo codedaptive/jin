@@ -1,14 +1,15 @@
 use crate::cases::id_path;
 use crate::scope::{within, Scope};
-use crate::select::Selection;
-use crate::stored::Stored;
-use crate::write::owner_file;
+use crate::selection::Selection;
+use crate::judged::Judged;
+use crate::owner_file::owner_file;
+use crate::write::file_of;
 use crate::World;
 use cjin_cases::TestCase;
 use cjin_report::Answer;
 use std::collections::BTreeSet;
 
-pub(crate) fn spare(world: &World, stored: &mut Stored, doubtful: &BTreeSet<String>, changed: &[String]) -> Result<(), String> {
+pub(crate) fn spare(world: &World, stored: &mut Judged, doubtful: &BTreeSet<String>, changed: &[String]) -> Result<(), cjin_runner::RunFault> {
     let ids: Vec<String> = stored.to_run.iter().map(|(case, _)| case.id.clone()).filter(|id| doubtful.contains(id)).collect();
     let mut spared = world.spareable(&ids, changed)?;
     let runs: Vec<_> = stored.to_run.drain(..).zip(stored.estimates.drain(..)).collect();
@@ -25,13 +26,12 @@ pub(crate) fn spare(world: &World, stored: &mut Stored, doubtful: &BTreeSet<Stri
 }
 
 pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mut Selection, unsettled: &BTreeSet<String>, ignored: bool,
-    changed: &[String], findings: &mut Vec<String>) -> Result<Vec<(TestCase, Answer)>, String> {
+    changed: &[String], findings: &mut Vec<String>) -> Result<Vec<(TestCase, Answer)>, cjin_runner::RunFault> {
     let mut left = Vec::new();
     let files: Vec<String> = picked.uncertain.keys().cloned().collect();
     let asked = picked.clone();
     for file in files {
-        let mut known = listed_tests(world, scope, id, &file, &asked, ignored)?.unwrap_or_default();
-        known.retain(|test| !picked.held.contains_key(test));
+        let known = listed_tests(world, scope, id, &file, &asked, ignored)?.unwrap_or_default();
         if known.is_empty() || known.iter().any(|test| unsettled.contains(test)) {
             continue;
         }
@@ -54,7 +54,7 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
     Ok(left)
 }
 
-pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, picked: &Selection, ignored: bool) -> Result<Option<BTreeSet<String>>, String> {
+pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, picked: &Selection, ignored: bool) -> Result<Option<BTreeSet<String>>, cjin_runner::RunFault> {
     let mut known = BTreeSet::new();
     let mut runners = 0;
     for runner in &world.config.runners {
@@ -65,7 +65,7 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, p
         runners += 1;
         let mut sources = BTreeSet::new();
         for root in roots {
-            let (present, left_out) = crate::targets::targets(scope, id, runner, root, picked);
+            let (present, left_out) = crate::cases::targets(scope, id, runner, root, picked);
             let holding: Vec<String> = present.into_iter().chain(left_out)
                 .filter(|source| within(std::slice::from_ref(source), file)).collect();
             if holding.is_empty() {
@@ -75,13 +75,14 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, p
         }
         for source in sources {
             let now = |row: &cjin_rows::Row| world.rows.current(row);
-            let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &now)? else {
+            let Some(inventory) = cjin_discovery::matching_listing(world.store, &cjin_cases::source_key(&runner.name, &source), &now)? else {
                 return Ok(None);
             };
             for test in inventory.tests.into_iter().chain(inventory.ignored.into_iter().filter(|_| ignored)) {
                 let Some(case) = TestCase::parse(&test, runner) else { continue };
                 let path = id_path(&case);
-                if within(&[path.trim_end_matches('/').to_string()], file) && owner_file(world, &test)?.as_deref() == Some(file) {
+                if within(&[path.trim_end_matches('/').to_string()], file)
+                    && (owner_file(world, &test)?.as_deref() == Some(file) || file_of(world, &test)?.as_deref() == Some(file)) {
                     known.insert(test);
                 }
             }

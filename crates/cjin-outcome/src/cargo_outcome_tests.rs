@@ -5,6 +5,7 @@ use super::cargo_outcome;
 fn own_output_before_the_status_keeps_libtests_word() {
     let summary = "\n\ntest result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out\n";
     let failed = "\n\nfailures:\n\n---- t stdout ----\nok\n\nfailures:\n    t\n\ntest result: FAILED. 0 passed; 1 failed\n";
+    let mut failures = Vec::new();
     for (row, code, output, want) in [
         ("helper killed before it printed, then ok", Some(0), "running 1 test\ntest t ... \nrunning 1 test\nok\n\n\
             test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.07s\n".into(), "pass"),
@@ -29,6 +30,11 @@ fn own_output_before_the_status_keeps_libtests_word() {
         ("finished helper with its own line, then ok", Some(0),
             format!("running 1 test\ntest t ... \nrunning 1 test\ntest c ... \nFAILED\n\n\
                 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\nok{summary}"), "pass"),
+        ("status glued mid-entry ok", Some(0), format!("\nrunning 1 test\ntest t ... line1\nprintok{summary}"), "pass"),
+        ("status glued mid-entry FAILED", Some(101), format!("\nrunning 1 test\ntest t ... line1\nprintFAILED{failed}"), "fail"),
+        ("judge suffix status", Some(0), format!("\nrunning 1 test\ntest t ... ok\nxFAILED{summary}"), "pass"),
+        ("bare ignored status", Some(0), "\nrunning 1 test\ntest t ... \nignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out\n".into(), "skipped"),
+        ("indented ok status", Some(0), format!("\nrunning 1 test\ntest t ... a\n   ok{summary}"), "pass"),
         ("own line then ok", Some(0), format!("\nrunning 1 test\ntest t ... skipped: needs git\nok{summary}"), "pass"),
         ("own text then ok, same line", Some(0), format!("\nrunning 1 test\ntest t ... skipped: needs gitok{summary}"), "pass"),
         ("own lines then ok", Some(0), format!("\nrunning 1 test\ntest t ... a\n\nskipped: b\nok{summary}"), "pass"),
@@ -48,7 +54,9 @@ fn own_output_before_the_status_keeps_libtests_word() {
         ("own line then ok, exit 101", Some(101), format!("\nrunning 1 test\ntest t ... skipped: x\nok{summary}"), "error"),
     ] {
         let (outcome, why) = cargo_outcome(code, &output, "t");
-        assert_eq!(outcome, want, "{row}: {why}");
-        assert_eq!(why.is_empty(), want != "error", "{row}: {why}");
+        if outcome != want || why.is_empty() != (want != "error") {
+            failures.push(format!("{row}: got outcome {outcome:?}, why {why:?}; expected outcome {want:?}, why {}", if want == "error" { "nonempty" } else { "empty" }));
+        }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

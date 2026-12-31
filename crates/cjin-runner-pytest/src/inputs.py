@@ -7,8 +7,16 @@ limits = sys.argv.pop(1)
 selected_path = sys.argv.pop(1)
 with open(selected_path, encoding="utf-8", newline="\n") as selection:
     selected_nodes = {line.rstrip("\n") for line in selection}
-if os.getppid() != scan_parent:
-    scan_owner = None
+owner_path = destination + ".owner"
+try:
+    owner_fd = os.open(owner_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+except FileExistsError:
+    with open(owner_path, encoding="ascii") as owner:
+        if owner.read() != str(scan_owner):
+            scan_owner = None
+else:
+    with os.fdopen(owner_fd, "w", encoding="ascii") as owner:
+        owner.write(str(scan_owner))
 probes = set()
 startup = set()
 framework = set()
@@ -57,6 +65,7 @@ def find_spec(self, fullname, target=None):
 
 sys.addaudithook(observe)
 finder.find_spec = find_spec
+import platform
 import pytest
 
 warm_environment()
@@ -101,4 +110,7 @@ try:
     sys.exit(pytest.main(sys.argv[1:], plugins=[SelectedNode()]))
 finally:
     finishing = True
-    write_scans(destination, probes, startup, framework - explicit, results(), session_reads)
+    write_scans(
+        destination, probes, startup, framework - explicit, results(), session_reads,
+        versions={"python": platform.python_version(), "pytest": pytest.__version__},
+    )

@@ -1,7 +1,6 @@
 //! What a row the procedure adds to a result stands for now (rulings 8 and 32).
-use cjin_cases::ZoneConfig;
 use cjin_repo::FileStates;
-use cjin_rows::{Row, RowSource, ABSENT, CLAIM, NODE, STAT, WT};
+use cjin_rows::{never_equal, Row, RowSource, ABSENT, CLAIM, NODE, STAT, WT};
 
 pub fn file_now(states: &FileStates, rows: &dyn RowSource, file: &str) -> String {
     file_state(states, file, rows.now(WT, file).hash)
@@ -25,7 +24,7 @@ fn file_state(states: &FileStates, file: &str, disk: String) -> String {
 /// row is `RowSource::current`.
 pub fn row_now(states: &FileStates, rows: &dyn RowSource, row: &Row) -> String {
     let now = || rows.current(row);
-    if cjin_rows::settled(row) && now() == row.hash {
+    if cjin_rows::settled(row) && !never_equal(&row.hash) && now() == row.hash {
         return row.hash.clone();
     }
     match row.kind.as_str() {
@@ -53,23 +52,10 @@ pub fn row_now(states: &FileStates, rows: &dyn RowSource, row: &Row) -> String {
     }
 }
 
-/// The hash now of `row` when the procedure adds such rows to a result: a `CLAIM` row's file as `file_now` has it, a
-/// `NODE` row's zone code (None for a zone `zones` does not declare). None for any other row.
-pub fn claimed_now(states: &FileStates, rows: &dyn RowSource, zones: &[ZoneConfig], row: &Row) -> Option<String> {
-    match row.kind.as_str() {
-        CLAIM => Some(file_now(states, rows, &row.name)),
-        NODE => {
-            let zone = zones.iter().find(|zone| format!("zone:{}", zone.name) == row.name)?;
-            let paths: Vec<String> = zone.paths.iter().map(|p| p.trim_end_matches('/').to_string()).collect();
-            Some(states.code_hash(&paths))
-        }
-        _ => None,
-    }
-}
-
-/// Whether `rows`, a stored registration, recorded `claim`: a zone's code as the claim has it, or the claimed file at
-/// the claim's content, as Ting's claim or as a read the tracer saw. A file it never recorded does not answer.
 pub fn recorded(rows: &[Row], claim: &Row) -> bool {
+    if never_equal(&claim.hash) {
+        return false;
+    }
     if claim.kind == NODE {
         return rows.contains(claim);
     }

@@ -1,4 +1,4 @@
-use super::rows_from_dep_info::rows_from_dep_info;
+use super::{dep_gap_note::dep_gap_note, dep_rows, DepRows};
 use cjin_rows::RowSource;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -20,11 +20,11 @@ pub(super) fn library_rows(
         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
             let info = path.with_file_name(format!("{stem}.d"));
             build.library_target = message["target"]["name"].as_str().map(String::from);
-            match rows_from_dep_info(&info, &build.workspace, &build.target_dir, evaluator, tracked)? {
-                Some(rows) => build.library = rows,
-                None => {
+            match dep_rows(std::slice::from_ref(&info), &build.workspace, &build.target_dir, evaluator, tracked) {
+                DepRows::Read(rows) => build.library = rows,
+                DepRows::Unknown(gap) => {
                     let name = build.library_target.as_deref().unwrap_or(stem);
-                    build.unknown = Some(format!("{}: the dep-info Cargo wrote for {name} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.", info.display(), build.target_dir.display()));
+                    build.unknown = Some(dep_gap_note(&gap, &info, name, &build.target_dir));
                 }
             }
             break;
@@ -73,8 +73,6 @@ pub(super) fn archives(output: &str, trace: Option<&cjin_tracer::Traced>) -> Res
     Ok(text)
 }
 
-/// An rmeta names the matching archive. A host macro has no rmeta, so use
-/// Cargo's own accesses to its hashed dylib, never a directory scan.
 fn originals<'a>(message: &'a serde_json::Value, trace: Option<&cjin_tracer::Traced>)
     -> Result<Option<(&'a Path, std::path::PathBuf)>, String> {
     let Some(files) = message["filenames"].as_array() else { return Ok(None) };
@@ -89,11 +87,12 @@ fn originals<'a>(message: &'a serde_json::Value, trace: Option<&cjin_tracer::Tra
     let Some(published) = find(std::env::consts::DLL_SUFFIX) else { return Ok(None) };
     let Some(dir) = published.parent().filter(|p| p.ends_with("debug")) else { return Ok(None) };
     let stem = published.file_stem().and_then(|s| s.to_str()).ok_or("invalid macro name")?;
-    let dir = super::snapshot::resolved(dir);
+    let dir = crate::cargo_path(dir, plain_path::canonical)?;
     let mut candidates = std::collections::BTreeSet::new();
     for process in trace.processes.values().filter(|p| p.image.file_stem().is_some_and(|s| s == "cargo")) {
         for path in process.paths.keys().filter(|p| p.extension() == published.extension()) {
-            let path = super::snapshot::resolved(path);
+            if process.unresolved.contains(path) { continue; }
+            let (path, false) = plain_path::key_or_named(path, crate::path_missing) else { continue };
             let Some(hash) = path.file_stem().and_then(|s| s.to_str())
                 .and_then(|s| super::compilation::suffix(s, stem)) else { continue };
             let Ok(relative) = path.strip_prefix(&dir) else { continue };

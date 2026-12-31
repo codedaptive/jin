@@ -1,37 +1,26 @@
-use crate::World;
-use cjin_cases::{TestCase, TestKind};
+use crate::Runners;
+use cjin_cases::{JinConfig, TestCase};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
+type Answers = BTreeMap<(String, String, String), Option<bool>>;
+
 pub(crate) struct BuildsFromOnce<'a> {
-    world: &'a World<'a>,
-    asked: RefCell<BTreeMap<(String, String, String), Option<bool>>>,
+    config: &'a JinConfig,
+    runners: &'a dyn Runners,
+    asked: RefCell<Answers>,
 }
 
 impl<'a> BuildsFromOnce<'a> {
-    pub(crate) fn new(world: &'a World<'a>) -> Self {
-        Self { world, asked: RefCell::new(BTreeMap::new()) }
+    pub(crate) fn new(config: &'a JinConfig, runners: &'a dyn Runners) -> Self {
+        Self { config, runners, asked: RefCell::default() }
     }
 
     pub(crate) fn ask(&self, case: &TestCase, file: &str) -> Option<bool> {
-        let key = (case.runner.clone(), target(case), file.to_owned());
-        if let Some(answer) = self.asked.borrow().get(&key) {
-            return *answer;
-        }
-        let kind = self.world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
-        let answer = self.world.runners.runner(kind).builds_from(case, file);
-        self.asked.borrow_mut().insert(key, answer);
-        answer
+        let key = (case.runner.clone(), case.target_key(), file.to_owned());
+        *self.asked.borrow_mut().entry(key).or_insert_with(|| {
+            let runner = self.config.runner(&case.runner)?;
+            self.runners.runner(&runner.kind).builds_from(case, file)
+        })
     }
 }
-
-fn target(case: &TestCase) -> String {
-    match &case.kind {
-        TestKind::Cargo { root, kind, target, .. } => format!("{root}/{kind}/{target}"),
-        _ => case.file(),
-    }
-}
-
-#[cfg(test)]
-#[path = "builds_from_once_tests.rs"]
-mod tests;

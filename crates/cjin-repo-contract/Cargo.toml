@@ -9,5 +9,6 @@ cjin-repo = { path = "../cjin-repo" }
 cjin-runner = { path = "../cjin-runner" }
 cjin-repo-git = { path = "../cjin-repo-git" }
 cjin-rows = { path = "../cjin-rows" }
+plain-path = { path = "../plain-path" }
 repo-fake = { path = "../repo-fake" }
 tempfile = "3"

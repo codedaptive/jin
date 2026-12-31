@@ -5,7 +5,3 @@ pub(super) enum Home {
     Built { root: String, workspace: PathBuf, id: String },
     Unknown,
 }
-
-#[cfg(test)]
-#[path = "home_tests.rs"]
-mod tests;

@@ -38,19 +38,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ahash"
-version = "0.8.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3019c0b8d883a8a17df3129e417ef463c087807d245e8881a31d583dee1c0519"
-dependencies = [
- "cfg-if",
- "getrandom 0.4.3",
- "once_cell",
- "version_check",
- "zerocopy",
-]
-
-[[package]]
 name = "android_system_properties"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -142,21 +129,77 @@ dependencies = [
 
 [[package]]
 name = "ccsrv-db"
-version = "1.1.0"
-source = "git+https://github.com/codedaptive/ccsrvlib?tag=v1.1.0#fd41b6b1aa95bc929c47c11c32b01e069c992eda"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b46d92c16446f23d3fca593818d18db87d544e625652e23360ac582c766b6a92"
 dependencies = [
+ "ccstorlib",
  "libc",
- "persistence-kit",
  "windows-sys 0.61.2",
 ]
 
 [[package]]
-name = "ccvcslib"
-version = "1.0.5"
-source = "git+https://github.com/codedaptive/ccvcslib?tag=v1.0.5#11839747fc668b014f9f2e8274320ca82aed3873"
+name = "ccstorlib"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3fa28922e0506bfa21f580f0e06678d1cd24ed2c616cd1361bbf6de576955578"
 dependencies = [
- "libc",
+ "ccstorlib-estate-encryption",
+ "ccstorlib-persistence-kit",
 ]
+
+[[package]]
+name = "ccstorlib-estate-encryption"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "980747fd5c106943e8d662634ffbf342d197bba95c40294e161d92d057fec058"
+dependencies = [
+ "ccstorlib-sqlcipher",
+ "rusqlite",
+]
+
+[[package]]
+name = "ccstorlib-intellectus-lib"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1961a282b78329fde56720c1fa739d2fad9f21e063ab95232b72cab5175f94f"
+
+[[package]]
+name = "ccstorlib-persistence-kit"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4523505145a9bcddcda27704ae75f2e099a44eeec334eba65dd05aa03e3d2ce5"
+dependencies = [
+ "aes-gcm",
+ "ccstorlib-estate-encryption",
+ "ccstorlib-intellectus-lib",
+ "ccstorlib-sqlcipher",
+ "ccstorlib-substrate-types",
+ "chrono",
+ "libc",
+ "native-tls",
+ "postgres",
+ "postgres-native-tls",
+ "rusqlite",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "ccstorlib-sqlcipher"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1273eabd1d3b870f822a5e6a3cb9951b59c5a795d5c33da7254d073e5b8a39b"
+dependencies = [
+ "cc",
+ "openssl-sys",
+]
+
+[[package]]
+name = "ccstorlib-substrate-types"
+version = "1.0.0-skeleton"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "655347d53b48cab977f939a3de18159d4c4b446ab92b89a6c79e5ecf4cac5999"
 
 [[package]]
 name = "cfg-if"
@@ -200,7 +243,7 @@ dependencies = [
 
 [[package]]
 name = "cjin"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "ccsrv-db",
  "cjin-cases",
@@ -222,6 +265,7 @@ dependencies = [
  "cjin-runner-pytest",
  "cjin-runner-swift",
  "cjin-store",
+ "cjin-store-contract",
  "cjin-store-db",
  "cjin-ting",
  "cjin-ting-cli",
@@ -230,7 +274,11 @@ dependencies = [
  "cjin-zonemap",
  "libc",
  "notify",
+ "plain-path",
+ "procio",
+ "read-regular",
  "rusqlite",
+ "scratch-procs",
  "serde_json",
  "store-memory",
  "tempfile",
@@ -239,61 +287,71 @@ dependencies = [
 
 [[package]]
 name = "cjin-acceptance"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
+ "plain-path",
+ "procio",
+ "scratch-procs",
  "serde_json",
  "tempfile",
 ]
 
 [[package]]
 name = "cjin-cases"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
+ "cjin-rows",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "cjin-config"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
+ "libc",
+ "read-regular",
  "toml",
 ]
 
 [[package]]
 name = "cjin-diff"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-rows",
 ]
 
 [[package]]
 name = "cjin-discovery"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
  "cjin-diff",
  "cjin-rows",
  "cjin-runner",
  "cjin-store",
+ "cjin-store-contract",
  "runner-fake",
  "store-memory",
 ]
 
 [[package]]
 name = "cjin-evaluator"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
+ "cjin-cases",
  "cjin-rows",
  "cjin-tree",
  "notify",
+ "plain-path",
+ "read-regular",
  "tempfile",
 ]
 
 [[package]]
 name = "cjin-execution"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
  "cjin-evaluator",
@@ -302,13 +360,16 @@ dependencies = [
  "cjin-runner",
  "cjin-tracer",
  "cjin-tree",
+ "plain-path",
+ "read-regular",
  "tempfile",
  "tracer-fake",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "cjin-feedback"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
  "cjin-report",
@@ -317,30 +378,33 @@ dependencies = [
 
 [[package]]
 name = "cjin-launch"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
+ "cjin-config",
  "cjin-report",
  "cjin-rows",
  "cjin-runner",
  "cjin-store",
+ "cjin-store-contract",
+ "procio",
  "store-memory",
 ]
 
 [[package]]
 name = "cjin-nodes"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
 ]
 
 [[package]]
 name = "cjin-outcome"
-version = "2.0.17"
+version = "2.0.18"
 
 [[package]]
 name = "cjin-procedure"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
  "cjin-diff",
@@ -352,55 +416,63 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-store",
+ "cjin-store-contract",
  "cjin-ting",
+ "plain-path",
+ "read-regular",
  "repo-fake",
  "store-memory",
+ "tempfile",
  "ting-fake",
 ]
 
 [[package]]
 name = "cjin-receipt"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
+ "cjin-rows",
  "serde",
  "sha2 0.10.9",
 ]
 
 [[package]]
 name = "cjin-repo"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
+ "cjin-rows",
+ "procio",
  "sha2 0.10.9",
 ]
 
 [[package]]
 name = "cjin-repo-contract"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-repo",
  "cjin-repo-git",
  "cjin-rows",
  "cjin-runner",
+ "plain-path",
  "repo-fake",
  "tempfile",
 ]
 
 [[package]]
 name = "cjin-repo-git"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
- "ccvcslib",
  "cjin-repo",
  "cjin-rows",
  "cjin-runner",
  "cjin-tree",
- "procio",
+ "plain-path",
+ "read-regular",
  "tempfile",
 ]
 
 [[package]]
 name = "cjin-report"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
  "cjin-rows",
@@ -409,7 +481,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-rows"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "sha1",
  "sha2 0.10.9",
@@ -417,19 +489,21 @@ dependencies = [
 
 [[package]]
 name = "cjin-runner"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
  "cjin-rows",
  "cjin-ting",
  "libc",
+ "plain-path",
  "procio",
+ "read-regular",
  "tempfile",
 ]
 
 [[package]]
 name = "cjin-runner-cargo"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
  "cjin-evaluator",
@@ -438,18 +512,23 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-store",
+ "cjin-store-contract",
  "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",
+ "plain-path",
+ "procio",
+ "read-regular",
  "serde_json",
  "store-memory",
  "tempfile",
+ "ting-fake",
  "tracer-fake",
 ]
 
 [[package]]
 name = "cjin-runner-contract"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
  "cjin-evaluator",
@@ -459,9 +538,14 @@ dependencies = [
  "cjin-runner-cargo",
  "cjin-runner-pytest",
  "cjin-runner-swift",
+ "cjin-store",
+ "cjin-store-contract",
  "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",
+ "plain-path",
+ "procio",
+ "read-regular",
  "runner-fake",
  "store-memory",
  "tempfile",
@@ -471,35 +555,39 @@ dependencies = [
 
 [[package]]
 name = "cjin-runner-pytest"
-version = "2.0.17"
+version = "2.0.18"
+dependencies = [
+ "cjin-cases",
+ "cjin-execution",
+ "cjin-rows",
+ "cjin-runner",
+ "read-regular",
+ "serde_json",
+]
+
+[[package]]
+name = "cjin-runner-swift"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
  "cjin-evaluator",
  "cjin-execution",
  "cjin-rows",
  "cjin-runner",
- "cjin-tracer",
+ "cjin-ting",
+ "cjin-tracer-procio",
+ "plain-path",
+ "procio",
+ "read-regular",
  "serde_json",
  "tempfile",
+ "ting-fake",
  "tracer-fake",
 ]
 
 [[package]]
-name = "cjin-runner-swift"
-version = "2.0.17"
-dependencies = [
- "cjin-cases",
- "cjin-execution",
- "cjin-rows",
- "cjin-runner",
- "cjin-ting",
- "serde_json",
- "ting-fake",
-]
-
-[[package]]
 name = "cjin-store"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-receipt",
  "cjin-rows",
@@ -507,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-store-contract"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "ccsrv-db",
  "cjin-receipt",
@@ -515,6 +603,7 @@ dependencies = [
  "cjin-rows",
  "cjin-store",
  "cjin-store-db",
+ "procio",
  "rusqlite",
  "serde_json",
  "store-memory",
@@ -523,7 +612,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-store-db"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "ccsrv-db",
  "cjin-rows",
@@ -535,16 +624,18 @@ dependencies = [
 
 [[package]]
 name = "cjin-ting"
-version = "2.0.17"
+version = "2.0.18"
 
 [[package]]
 name = "cjin-ting-cli"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-runner",
  "cjin-ting",
  "libc",
+ "plain-path",
  "procio",
+ "read-regular",
  "serde",
  "serde_json",
  "tempfile",
@@ -552,8 +643,9 @@ dependencies = [
 
 [[package]]
 name = "cjin-ting-contract"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
+ "cjin-runner",
  "cjin-ting",
  "cjin-ting-cli",
  "tempfile",
@@ -562,31 +654,36 @@ dependencies = [
 
 [[package]]
 name = "cjin-tracer"
-version = "2.0.17"
+version = "2.0.18"
 
 [[package]]
 name = "cjin-tracer-contract"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-rows",
  "cjin-tracer",
  "cjin-tracer-procio",
+ "plain-path",
+ "read-regular",
  "tempfile",
  "tracer-fake",
 ]
 
 [[package]]
 name = "cjin-tracer-procio"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-rows",
  "cjin-tracer",
+ "plain-path",
  "procio",
+ "read-regular",
+ "tempfile",
 ]
 
 [[package]]
 name = "cjin-tree"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-rows",
  "sha2 0.10.9",
@@ -594,7 +691,7 @@ dependencies = [
 
 [[package]]
 name = "cjin-zonemap"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
 ]
@@ -684,6 +781,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "deny-access"
+version = "2.0.18"
+dependencies = [
+ "plain-path",
+ "read-regular",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -719,15 +824,6 @@ checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "estate-encryption"
-version = "0.1.0"
-source = "git+https://github.com/codedaptive/moot-system?tag=v1.1.9#b130a2b44d4d492eeb189b7f1415c9bedfbeba55"
-dependencies = [
- "rusqlite",
- "sqlcipher",
 ]
 
 [[package]]
@@ -769,6 +865,12 @@ name = "find-msvc-tools"
 version = "0.1.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3e44f110d1777dc6559a51e7d45083945ded4f1bf3305494350f693b6d20b9c8"
+
+[[package]]
+name = "foldhash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "foreign-types"
@@ -863,11 +965,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099"
 dependencies = [
  "cfg-if",
- "js-sys",
  "libc",
  "r-efi",
  "rand_core 0.10.1",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -882,26 +982,20 @@ dependencies = [
 
 [[package]]
 name = "hashbrown"
-version = "0.14.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5274423e17b7c9fc20b6e7e208532f9b19825d82dfd615708b70edd83df41f1"
-dependencies = [
- "ahash",
-]
-
-[[package]]
-name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed5909b6e89a2db4456e54cd5f673791d7eca6732202bbf2a9cc504fe2f9b84a"
+dependencies = [
+ "foldhash",
+]
 
 [[package]]
 name = "hashlink"
-version = "0.9.1"
+version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6ba4ff7128dee98c7dc9794b6a411377e1404dba1c97deb8d1a55297bd25d8af"
+checksum = "8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae"
 dependencies = [
- "hashbrown 0.14.5",
+ "hashbrown",
 ]
 
 [[package]]
@@ -953,7 +1047,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cc4e190f5d26ca7051642629da2c52fc03bde85a03197c99408dcd291734c855"
 dependencies = [
  "equivalent",
- "hashbrown 0.17.1",
+ "hashbrown",
 ]
 
 [[package]]
@@ -984,11 +1078,6 @@ checksum = "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
 dependencies = [
  "generic-array",
 ]
-
-[[package]]
-name = "intellectus-lib"
-version = "0.1.0"
-source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.9#2fbefc04fe270c41b33640dea40355afe4a20ed1"
 
 [[package]]
 name = "itoa"
@@ -1044,11 +1133,12 @@ dependencies = [
 
 [[package]]
 name = "libsqlite3-sys"
-version = "0.28.0"
+version = "0.41.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c10584274047cb335c23d3e61bcef8e323adae7c5c8c760540f73610177fc3f"
+checksum = "7afda52a0fe64b054cb7027592478e1121f85e3a81cb767e9920eeb4578572aa"
 dependencies = [
  "pkg-config",
+ "sqlite-wasm-rs",
  "vcpkg",
 ]
 
@@ -1269,25 +1359,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
-name = "persistence-kit"
-version = "0.1.0"
-source = "git+https://github.com/codedaptive/moot-system?tag=v1.1.9#b130a2b44d4d492eeb189b7f1415c9bedfbeba55"
-dependencies = [
- "aes-gcm",
- "chrono",
- "estate-encryption",
- "intellectus-lib",
- "libc",
- "native-tls",
- "postgres",
- "postgres-native-tls",
- "rusqlite",
- "sqlcipher",
- "substrate-types",
- "uuid",
-]
-
-[[package]]
 name = "phf"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1317,6 +1388,10 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "plain-path"
+version = "2.0.18"
 
 [[package]]
 name = "polyval"
@@ -1398,9 +1473,11 @@ dependencies = [
 
 [[package]]
 name = "procio"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "libc",
+ "plain-path",
+ "read-regular",
  "windows-sys 0.61.2",
 ]
 
@@ -1446,6 +1523,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
+name = "read-regular"
+version = "2.0.18"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1456,15 +1540,24 @@ dependencies = [
 
 [[package]]
 name = "repo-fake"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-repo",
  "cjin-runner",
 ]
 
 [[package]]
+name = "rsqlite-vfs"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "353b74f9810d5b085b6c42c9d86a5f0fdb795553235cdd48753b32e3809d18a7"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "runner-fake"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-cases",
  "cjin-rows",
@@ -1473,9 +1566,9 @@ dependencies = [
 
 [[package]]
 name = "rusqlite"
-version = "0.31.0"
+version = "0.44.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b838eba278d213a8beaf485bd313fd580ca4505a00d5871caeb1457c55322cae"
+checksum = "18c59678a9392184cbb205d0b162dd5a96950101ed44679c7afbe676dd6e2cb9"
 dependencies = [
  "bitflags 2.13.2",
  "fallible-iterator 0.3.0",
@@ -1527,6 +1620,16 @@ name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
+
+[[package]]
+name = "scratch-procs"
+version = "2.0.18"
+dependencies = [
+ "libc",
+ "plain-path",
+ "procio",
+ "tempfile",
+]
 
 [[package]]
 name = "security-framework"
@@ -1671,17 +1774,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "sqlcipher"
-version = "0.1.0"
-source = "git+https://github.com/codedaptive/moot-system?tag=v1.1.9#b130a2b44d4d492eeb189b7f1415c9bedfbeba55"
+name = "sqlite-wasm-rs"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96a699020b511fe064f00451f05c8730f19da4d06a1c979e601737569e8ab468"
 dependencies = [
  "cc",
- "openssl-sys",
+ "rsqlite-vfs",
 ]
 
 [[package]]
 name = "store-memory"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-rows",
  "cjin-store",
@@ -1697,11 +1801,6 @@ dependencies = [
  "unicode-normalization",
  "unicode-properties",
 ]
-
-[[package]]
-name = "substrate-types"
-version = "1.0.0-skeleton"
-source = "git+https://github.com/codedaptive/moot-core?tag=v1.1.9#2fbefc04fe270c41b33640dea40355afe4a20ed1"
 
 [[package]]
 name = "subtle"
@@ -1745,8 +1844,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "thiserror"
+version = "2.0.27"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea02127266918ef4da7ab8c4599b7fbd21e7bc6627fc2454b9834b3a17cfb7c6"
+dependencies = [
+ "thiserror-impl",
+]
+
+[[package]]
+name = "thiserror-impl"
+version = "2.0.27"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8affb847cf9e2042115052c2c7103652ebffd3a83225849e2434b0266e7a0e1f"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+ "unicode-ident",
+]
+
+[[package]]
 name = "ting-fake"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-ting",
 ]
@@ -1862,7 +1982,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tracer-fake"
-version = "2.0.17"
+version = "2.0.18"
 dependencies = [
  "cjin-tracer",
 ]
@@ -2197,26 +2317,6 @@ name = "wit-bindgen"
 version = "0.57.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
-
-[[package]]
-name = "zerocopy"
-version = "0.8.66"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cba8a86aee14fc8cc6c208af60854b3d4ab7185a9a369a12c648faa2716ff42a"
-dependencies = [
- "zerocopy-derive",
-]
-
-[[package]]
-name = "zerocopy-derive"
-version = "0.8.66"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f89bca3b96ceb3cfcb4572790402f977442270d252b9a8504ebc258760c55f94"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
 
 [[package]]
 name = "zmij"

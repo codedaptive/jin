@@ -6,7 +6,6 @@ impl Pytest<'_> {
         let case = cases[0];
         let started = begin(ctx);
         let python = runner.program.clone().unwrap_or_else(|| "python3".into());
-        let launcher = python.clone();
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare pytest trace: {e}"))?;
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -15,20 +14,19 @@ impl Pytest<'_> {
         if scans.exists() {
             std::fs::remove_file(&scans).map_err(|e| format!("4:cannot clear old pytest trace: {e}"))?;
         }
-        let parent = format!("scan_parent = {pid}");
         let script = [
             &bootstrap(ctx), SCAN_WRITER, include_str!("stop.py"),
-            include_str!("reports.py"), &parent, include_str!("inputs.py"),
+            include_str!("reports.py"), include_str!("inputs.py"),
         ].join("\n");
         let (file, text) = node_selection::node_selection(&nodes);
         let selected = scans.with_extension("nodes");
-        std::fs::write(&selected, text).map_err(|e| {
+        let script_path = std::path::PathBuf::from(format!("{}.script", scans.display()));
+        std::fs::write(&selected, text).and_then(|_| script_file::script_file(&script_path, &script)).map_err(|e| {
             let _ = std::fs::remove_file(&selected);
             format!("4:cannot prepare pytest trace: {e}")
         })?;
         let args = vec![
-            "-c".into(),
-            script,
+            script_path.to_string_lossy().into_owned(),
             scans.to_string_lossy().into_owned(),
             limits(cases.len()),
             selected.to_string_lossy().into_owned(),
@@ -36,90 +34,85 @@ impl Pytest<'_> {
             "no:cacheprovider".into(),
             "--rootdir=.".into(),
             "-q".into(),
-            file.clone(),
+            file,
         ];
         let failed = std::path::PathBuf::from(format!("{}.failed", scans.display()));
         let stop = std::path::PathBuf::from(format!("{}.stop", scans.display()));
+        let told = std::path::PathBuf::from(format!("{}.told", scans.display()));
+        let owner = scans.with_extension("owner");
         let _ = std::fs::remove_file(&failed);
         let _ = std::fs::remove_file(&stop);
+        let _ = std::fs::remove_file(&told);
+        let _ = std::fs::remove_file(&owner);
         let mut reports = results::Reports::new();
+        let mut versions = None;
         let mut code = None;
-        let mut sent = false;
+        let (mut cut, mut ended) = (None, None);
         let mut unscanned = None;
         let record_note = |note: &str| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
         };
-        let ids = cases.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
-        let result = execute(
+        let file = self.file_of(case)?;
+        if let Err(error) = ctx.permit.start(cases) {
+            let _ = std::fs::remove_file(&selected);
+            let _ = std::fs::remove_file(script_path);
+            return Err(error);
+        }
+        let result = told_on_stop::told_on_stop(&told, || execute(
             ctx,
             case,
             started,
             Command {
-                tests: ids.clone(),
-                program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
-                graph: None, quiet: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },
-                untracked: Vec::new(),
+                program: python.into(), tool_run: true, cases: cases.len(), ids: cases.iter().map(|c| c.id.clone()).collect(), file,
+                args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
+                graph: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },
+                untracked: Vec::new(), rewrites: None,
             },
-            |mut trace| {
+            |trace| {
                 code = trace.code;
-                sent = trace.stop == Some(cjin_execution::Stop::Bound);
-                if let Err(error) = scans::read(&scans, &mut trace, &mut reports, ctx) {
+                ended = trace.ended;
+                if let Some(cjin_execution::Stop::Cut(kind)) = trace.stop {
+                    cut = Some(kind);
+                }
+                scans::read(&scans, trace, &mut reports, ctx, &mut versions).or_else(|error| {
                     if results::early(cases, &results::read_failed(&failed)).is_none() {
                         return Err(error);
                     }
                     reports.clear();
                     unscanned = Some(error);
-                    return Ok(());
-                }
-                let top = ctx.evaluator.top();
-                let top = std::fs::canonicalize(top).unwrap_or_else(|_| top.to_owned());
-                let parents = trace.processes.values().map(|process| process.parent);
-                if let Some(line) = test_file_unread::test_file_unread(&top, &file, &ids, pid, parents, trace.reads) {
-                    let images = trace.processes.values().filter(|process| process.parent == pid).map(|process| process.image.as_path());
-                    if root_lost(trace.unseen, images, &launcher, &top) {
-                        trace.built.extend(cjin_execution::widest_cover(ctx));
-                    } else {
-                        trace.inputs_not_known.push(line);
-                    }
-                }
-                Ok(())
+                    Ok(())
+                })
             },
             &|program| {
                 self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
             },
             &record_note,
             &record_note,
-        );
+        ));
         let _ = std::fs::remove_file(&selected);
+        let _ = std::fs::remove_file(script_path);
+        self.learn_versions(runner, self.runner_root(runner, &case.file()), versions);
         let early = results::read_failed(&failed);
         let _ = std::fs::remove_file(&failed);
-        let stopped = std::fs::read_to_string(&stop).ok();
+        let ended_by = std::fs::read_to_string(&stop).ok();
         let _ = std::fs::remove_file(&stop);
+        let _ = std::fs::remove_file(&told);
+        let _ = std::fs::remove_file(&owner);
         match (result, unscanned) {
-            (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error, stopped.as_deref()).unwrap_or_else(|| RunError::unknown(&case.id))),
+            (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error).unwrap_or_else(|| RunError::unknown(&case.id))),
             (Ok(run), None) => {
                 for (node, report) in early {
                     reports.entry(node).or_insert(report);
                 }
-                results::split(cases, reports, code, run, stopped.as_deref().or(sent.then_some("sent")))
+                let kind = run_kind::run_kind(cut, ended, ended_by.as_deref());
+                results::split(cases, reports, code, run, kind, ended_by.is_some())
             }
-            (Err(refused), _) => Err(results::refused(cases, &early, *refused, stopped.as_deref())),
+            (Err(refused), _) => Err(results::refused(cases, &early, *refused)),
         }
     }
 }
 
 const SELF_STOP_ALLOWANCE: std::time::Duration = std::time::Duration::from_secs(5);
-
-fn root_lost<'a>(
-    unseen: &[String], images: impl Iterator<Item = &'a std::path::Path>, program: &str, top: &std::path::Path,
-) -> bool {
-    let images: Vec<_> = images.collect();
-    let launcher = std::path::Path::new(program);
-    let bare = launcher.components().count() == 1;
-    unseen.iter().filter_map(|entry| entry.strip_suffix(" (ReadLost)")).map(std::path::Path::new).any(|lost| {
-        images.contains(&lost) || if bare { lost.file_name() == Some(launcher.as_os_str()) } else { top.join(launcher) == lost }
-    })
-}
 
 fn limits(cases: usize) -> String {
     if cases < 2 {

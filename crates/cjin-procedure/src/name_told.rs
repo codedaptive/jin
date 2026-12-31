@@ -1,0 +1,20 @@
+use crate::later_stop::later_stop;
+use crate::wide_reason::TING;
+use cjin_report::{told_stop_line, Report, StopKind};
+
+pub(crate) fn name_told(told: Option<String>, ended: usize, no_error: bool, report: &mut Report) {
+    let Some(told) = told else { return };
+    if report.stop_kind.contains(&StopKind::Told) {
+        return;
+    }
+    report.total_unknown = true;
+    let raw = told.strip_prefix(TING).unwrap_or(&told);
+    report.add_finding(raw.to_owned());
+    let line = told_stop_line(ended);
+    if !no_error || report.faults_outrank() {
+        report.hold_ending(line);
+    } else if later_stop(report, StopKind::Told, line) {
+        report.exit = cjin_report::finish::exit_code(report);
+    }
+    report.stop_kind.insert(StopKind::Told);
+}

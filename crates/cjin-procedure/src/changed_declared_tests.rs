@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::cases::FileKind;
 use super::changed_declared::changed_declared;
-use super::select::Selection;
+use super::selection::Selection;
 
 #[test]
 fn changed_declared_gives_a_changed_declared_file_its_reason_once() {

@@ -1,7 +1,7 @@
 // codechi:test zit
 use super::{artifacts::run_fixture, *};
 use cjin_cases::{TestKind, ToolFault};
-use cjin_runner::RunError;
+use cjin_runner::{Ending, RunError};
 use cjin_tracer::Traced;
 
 fn build_output_missing(recorded: bool) {
@@ -12,9 +12,10 @@ fn build_output_missing(recorded: bool) {
         } else {
             fs::write(&harness, "built").unwrap();
         }
+        command_fixture::settled();
         let result = runner.run(case);
-        assert!(matches!(&result, Err(RunError::Pending { fault: Some(_), tracer_fault: false, retry_on_change: None, .. })), "{result:?}");
-        let Err(RunError::Pending { fault: Some(fault), .. }) = result else { unreachable!() };
+        assert!(matches!(&result, Err(RunError { ending: Ending::Pending { fault: Some(_), tracer_fault: false, retry_on_change: None, .. }, .. })), "{result:?}");
+        let Err(RunError { ending: Ending::Pending { fault: Some(fault), .. }, .. }) = result else { unreachable!() };
         assert_eq!(ToolFault::from_text(&fault), Some(ToolFault::new("build-output-missing", "the same command, which builds it again")));
         assert_eq!(fault.lines().last(), Some("tool fault: build-output-missing; slower path: the same command, which builds it again"));
         assert!(fault.contains(harness.to_str().unwrap()), "{fault}");

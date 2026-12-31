@@ -8,7 +8,7 @@ pub(super) struct RootReads<'a> {
     target: &'a Path,
     roots: &'a BTreeSet<PathBuf>,
     tracked: &'a BTreeSet<String>,
-    resolve: &'a dyn Fn(&Path) -> PathBuf,
+    resolve: &'a dyn Fn(&Path) -> Result<PathBuf, String>,
     seen: BTreeSet<PathBuf>,
     read: BTreeSet<PathBuf>,
 }
@@ -16,15 +16,16 @@ pub(super) struct RootReads<'a> {
 impl<'a> RootReads<'a> {
     pub(super) fn new(
         top: &'a Path,
+        real_top: PathBuf,
         target: &'a Path,
         roots: &'a BTreeSet<PathBuf>,
         tracked: &'a BTreeSet<String>,
-        resolve: &'a dyn Fn(&Path) -> PathBuf,
+        resolve: &'a dyn Fn(&Path) -> Result<PathBuf, String>,
     ) -> Self {
-        Self { top, real_top: resolve(top), target, roots, tracked, resolve, seen: BTreeSet::new(), read: BTreeSet::new() }
+        Self { top, real_top, target, roots, tracked, resolve, seen: BTreeSet::new(), read: BTreeSet::new() }
     }
 
-    pub(super) fn add(&mut self, rows: &[Row]) {
+    pub(super) fn add(&mut self, rows: &[Row]) -> Result<(), String> {
         for row in rows {
             let path = self.top.join(&row.name);
             if !self.seen.insert(path.clone()) {
@@ -43,9 +44,10 @@ impl<'a> RootReads<'a> {
                 }
             }
             if !super::build_output::build_output(&path, self.top, self.target, self.tracked) {
-                self.read.insert((self.resolve)(&path));
+                self.read.insert((self.resolve)(&path)?);
             }
         }
+        Ok(())
     }
 
     pub(super) fn contains(&self, path: &Path) -> bool {

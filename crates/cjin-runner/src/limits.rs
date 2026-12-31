@@ -12,7 +12,7 @@ pub fn past_limit(run: &mut crate::TestRun, own_ms: i64) {
 
 static INVOCATION_END: OnceLock<Instant> = OnceLock::new();
 
-pub use procio::{note_run_end, request_stop, runs_ended, stop_due, stop_requested, STOP_GRACE};
+pub use procio::{note_run_end, request_stop, runs_ended, stop_due, stop_requested, stop_requested_at, STOP_GRACE};
 
 pub fn bound_invocation(end: Instant) {
     let _ = INVOCATION_END.set(end);
@@ -22,13 +22,11 @@ pub fn deadline() -> Option<Instant> {
     INVOCATION_END.get().copied()
 }
 
-pub fn build_limit(end: Option<Instant>) -> (Duration, bool) {
+pub fn build_limit() -> (Duration, bool) {
     let build = in_force().1;
-    let now = Instant::now();
-    let limit = end.map_or(build, |end| build.min(end.saturating_duration_since(now)));
-    match deadline().map(|end| end.saturating_duration_since(now)) {
-        Some(remaining) if remaining < limit => (remaining, true),
-        _ => (limit, false),
+    match INVOCATION_END.get() {
+        Some(end) if end.saturating_duration_since(Instant::now()) < build => (end.saturating_duration_since(Instant::now()), true),
+        _ => (build, false),
     }
 }
 
@@ -41,6 +39,6 @@ pub fn test_limit(cases: usize) -> (Duration, bool) {
 }
 
 pub fn stopped_at_bound(id: &str, ran: Duration) -> String {
-    format!("{id} was stopped by the bound --within gave this invocation after {:.1} s, before it ended; it runs again on the \
-        next call. A test may take up to {} s: give a --within that leaves that much after building.", ran.as_secs_f64(), test_deadline().as_secs())
+    format!("{id} {} after {:.1} s, before it ended; it runs again on the \
+        next call. A test may take up to {} s: give a --within that leaves that much after building.", crate::BOUND_STOP, ran.as_secs_f64(), test_deadline().as_secs())
 }

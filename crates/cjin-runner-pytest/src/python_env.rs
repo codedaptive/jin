@@ -1,4 +1,4 @@
-use cjin_execution::Execution;
+use super::Execution;
 
 pub(crate) fn python_env(ctx: &Execution<'_>) -> Vec<(String, String)> {
     vec![

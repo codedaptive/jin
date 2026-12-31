@@ -65,21 +65,21 @@ fn r78_a_plan_reaching_an_undeclared_test_file_is_not_yet_known() {
 #[test]
 fn r78_a_plan_names_a_root_whose_last_listing_failed() {
     let mut repo = Repo::new();
-    repo.failing = vec!["py:a".into()];
+    repo.seen_failing = vec!["py:a".into()];
     repo.edit("a/src.py", "2");
-    let (proved, _) = repo.prove("zut", Some("a"), false, false);
-    assert!(proved.findings.iter().any(|f| f.contains("a cannot be listed")), "{}", proved.text());
+    let (proved, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(stand_ins::failed(result).contains("a does not compile"), "{}", proved.text());
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     assert!(plan.refusal.is_none(), "{}", plan.text());
     assert_eq!(plan.findings.iter().filter(|f| {
-        f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a cannot be listed")
+        f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a does not compile")
     }).count(), 1, "{}", plan.text());
     assert_eq!(plan.exit, 0, "{}", plan.text());
-    assert!(plan.total_unknown, "{}", plan.text());
     assert!(!plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{}", plan.text());
     let (proven, _) = repo.proven("zut", Some("a"));
     assert_eq!(proven.exit, 1, "{}", proven.text());
     assert!(proven.refusal.is_none(), "{}", proven.text());
-    assert_eq!(proven.findings.iter().filter(|f| f.contains("the last listing of py:a failed")).count(), 1, "{}", proven.text());
+    assert!(proven.stop_line.as_deref().is_some_and(|s| s.contains("the last listing of py:a failed")), "{}", proven.text());
+    assert!(!proven.findings.iter().any(|f| f.contains("the last listing of py:a failed")), "{}", proven.text());
 }
 

@@ -6,3 +6,5 @@ pub struct TestFile {
     /// The declared word, absent for path-only matches.
     pub level: Option<String>,
 }
+
+mod new;

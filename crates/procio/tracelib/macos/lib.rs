@@ -1,20 +1,25 @@
 mod accepted_unseen;
 mod await_start;
-mod caller_args;
 mod config;
 mod env_var;
 mod executable_path;
 mod hook_access;
+mod hook_addchdir;
+mod hook_addfchdir;
 mod hook_create;
+mod hook_destroy;
 mod hook_exec;
 mod hook_getattrlist;
+mod hook_init;
 mod hook_open;
 mod hook_posix_spawn;
-mod hook_spawn_folder;
+mod hook_remove;
+mod hook_rename;
 mod hook_stat;
+mod in_place;
 mod init;
+mod keeps_out;
 mod path_base;
-mod protected;
 #[path = "../../src/protected_folders.rs"]
 mod protected_folders;
 #[path = "../../src/under_protected_folder.rs"]
@@ -24,48 +29,64 @@ mod record_args;
 mod record_bytes;
 mod record_exec;
 mod record_read;
-mod replaced_root;
+mod remember;
 mod report_fd;
+mod runtime;
+mod signature;
+mod sign;
 mod spawn_folders;
 mod start_folder;
 mod started_by_test;
 mod system_folders;
+mod system_program;
+mod signed_copy;
+mod slot;
+mod original_hash;
+mod substitute;
 mod sys;
-#[path = "../../src/trace/macos/system_protects.rs"]
-mod system_protects;
+#[path = "../../src/trace/macos/tool_image.rs"]
+mod tool_image;
 #[path = "../../src/trace/macos/trace_env.rs"]
 mod trace_env;
 mod traced_envp;
-mod watch;
-mod watch_decision;
-mod watch_of;
-mod without_marker;
+mod write_read;
 mod write_record;
 
-/// One entry of dyld's interpose table: calls to `original` from other images go to `replacement`.
 #[repr(C)]
 struct Interpose {
     replacement: *const (),
     original: *const (),
 }
 
-// SAFETY: the table holds code addresses only; dyld reads it at load and nothing writes it, so sharing it between
-// threads is sound.
 unsafe impl Sync for Interpose {}
 
-/// dyld reads `__DATA,__interpose` of an inserted image and binds every other image's calls to each `original`
-/// to its `replacement`. The names bound on arm64 are the plain ones (`_stat`, not `_stat$INODE64`); the hook
-/// files pick the x86_64 names.
 #[used]
 #[link_section = "__DATA,__interpose"]
-static INTERPOSE: [Interpose; 18] = [
+static INTERPOSE: [Interpose; 26] = [
+    Interpose { replacement: hook_remove::hook_unlink as *const (), original: sys::unlink as *const () },
+    Interpose { replacement: hook_remove::hook_unlinkat as *const (), original: hook_remove::unlinkat as *const () },
+    Interpose { replacement: hook_remove::hook_rmdir as *const (), original: hook_remove::rmdir as *const () },
+    Interpose { replacement: hook_rename::hook_rename as *const (), original: hook_rename::rename as *const () },
+    Interpose { replacement: hook_rename::hook_renameat as *const (), original: hook_rename::renameat as *const () },
     Interpose {
-        replacement: hook_spawn_folder::hook_addchdir as *const (),
-        original: hook_spawn_folder::posix_spawn_file_actions_addchdir_np as *const (),
+        replacement: hook_rename::hook_renameatx_np as *const (),
+        original: hook_rename::renameatx_np as *const (),
     },
     Interpose {
-        replacement: hook_spawn_folder::hook_destroy as *const (),
-        original: hook_spawn_folder::posix_spawn_file_actions_destroy as *const (),
+        replacement: hook_addchdir::hook_addchdir as *const (),
+        original: hook_addchdir::posix_spawn_file_actions_addchdir_np as *const (),
+    },
+    Interpose {
+        replacement: hook_addfchdir::hook_addfchdir as *const (),
+        original: hook_addfchdir::posix_spawn_file_actions_addfchdir_np as *const (),
+    },
+    Interpose {
+        replacement: hook_destroy::hook_destroy as *const (),
+        original: hook_destroy::posix_spawn_file_actions_destroy as *const (),
+    },
+    Interpose {
+        replacement: hook_init::hook_init as *const (),
+        original: hook_init::posix_spawn_file_actions_init as *const (),
     },
     Interpose { replacement: hook_create::hook_mkdir as *const (), original: hook_create::mkdir as *const () },
     Interpose { replacement: hook_create::hook_mkdirat as *const (), original: hook_create::mkdirat as *const () },

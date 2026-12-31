@@ -3,12 +3,20 @@ mod build_fails;
 mod build_folders;
 mod cache_path;
 mod executable_beside_tests;
+mod failed_rebuild;
 mod fake;
 mod file_roots_list_once;
 mod holders_ask_ting_nothing;
 mod in_checkout;
 mod k12;
 mod k13;
+mod list_fails;
+mod listing_fails;
+mod planning;
+mod rebuild;
+mod stale_target_unremovable;
+mod untraced_run;
+mod versions;
 use super::*;
 use cjin_runner_swift::Swift;
 use cjin_runner::ListingError;
@@ -49,7 +57,26 @@ fn ting() -> ting_fake::Fake {
 }
 
 #[test]
-fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
+fn uncollected_builds_from() {
+    fixture("swift", &[], |ctx| {
+        let runner = Swift::new(ctx, None);
+        assert_eq!(Runner::uncollected_builds_from(&runner, "sample", "sample/Tests/A.swift", "sample/Sources/A.swift"), cjin_runner::UncollectedBuild::Alone);
+    });
+}
+
+struct Listed<'a> {
+    ctx: Execution<'a>,
+    runner: Swift<'a>,
+    found: cjin_runner::Discovery,
+    case: &'a dyn Fn(&str) -> TestCase,
+    config: &'a RunnerConfig,
+    tracer: &'a tracer_fake::Fake,
+    ting: &'a ting_fake::Fake,
+    top: &'a std::path::Path,
+    log: std::path::PathBuf,
+}
+
+fn listed(check: impl FnOnce(Listed<'_>)) {
     let tracked: Vec<&str> = FILES.iter().map(|(f, _)| *f).collect();
     fixture("swift", &tracked, |ctx| {
         let top = ctx.evaluator.top();
@@ -70,62 +97,12 @@ fn swift_lists_and_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         let ctx = Execution { config: &jin, tracer: &tracer, ..ctx };
         let ting = ting();
         fs::write(top.join("sample/Sources/Core/Extra.swift"), "public func extra() -> Int { 1 }\n").unwrap();
-        let runner = Swift::new(ctx, Some(&ting), 3);
+        tracer_fake::settle(top, Some(ctx.state));
+        let runner = Swift::new(ctx, Some(&ting));
         let case = |id: &str| TestCase::parse(id, &config).unwrap();
-        let found = runner.list(&crate::listing_call(&config, "sample")).unwrap();
-        runner.prepare(&[(case(ID), Vec::new())], 3).unwrap();
-        let mut tests = found.tests.clone();
-        tests.sort();
-        let mut want = [ID, BAD, MORE, TESTING, SCALES].map(String::from).to_vec();
-        want.sort();
-        assert_eq!(tests, want, "the extension's test is placed in the extension's file");
-        let platform = ctx.evaluator.now(cjin_rows::DECL, "platform");
-        assert!(found.rows.contains(&platform), "{:?}", found.rows);
-        let result = runner.run(&case(ID)).unwrap();
-        assert_passed(&result);
-        for name in ["FEATURE", "SSH_AUTH_SOCK"] {
-            assert!(result.rows.contains(&ctx.evaluator.now(cjin_rows::ENV, name)), "{name}: {:?}", result.rows);
-        }
-        assert!(result.rows.contains(&platform), "{:?}", result.rows);
-        let (_, _, members) = result.group.clone().expect("the files the test target is built from");
-        let source = ctx.evaluator.now(cjin_rows::WT, "sample/Sources/Core/Price.swift");
-        assert!(members.contains(&source), "{members:?}");
-        let new = ctx.evaluator.now(cjin_rows::WT, "sample/Sources/Core/Extra.swift");
-        assert!(!members.contains(&new), "untracked source in the target: {members:?}");
-        assert_eq!(result.untracked, ["sample/Sources/Core/Extra.swift"]);
-        assert!(found.rows.contains(&new), "{:?}", found.rows);
-        assert!(!ctx.state.join("swift/holders/sample.json").exists());
-        assert!(!ctx.state.join("swift/described/sample.json").exists());
-        assert!(!members.iter().any(|r| r.name.ends_with("Package.resolved") || r.name == "swift.log"), "{members:?}");
-        assert!(!result.rows.iter().any(|r| r.kind == cjin_rows::WT), "an untraced run claims reads: {:?}", result.rows);
-        match runner.run(&case(&format!("{ID}_missing"))) {
-            Err(RunError::Gone { message }) => assert!(message.contains("testCents_missing"), "{message}"),
-            other => panic!("expected a gone test: {other:?}"),
-        }
-        grouped::check_group(&runner, &config, ID, BAD);
-        assert_passed(&runner.run(&case(MORE)).unwrap());
-        assert_passed(&runner.run(&case(TESTING)).unwrap());
-        let scales = runner.run(&case(SCALES)).unwrap();
-        assert_passed(&scales);
-        let listing = runner.list(&crate::listing_call(&config, "sample/Tests/CoreTests/RoundTests.swift")).unwrap();
-        assert_eq!(listing.tests, [TESTING, SCALES], "a listing of one file names only its tests");
-        assert!(runner.notes().iter().any(|n| n == cjin_runner_swift::UNTRACED), "{:?}", runner.notes());
-        assert!(tracer.calls.lock().unwrap().is_empty(), "a Swift run was traced");
-        assert!(!top.join("sample/.build").exists(), "SwiftPM built into the checkout");
-        let calls = fs::read_to_string(&log).unwrap();
-        assert!(!calls.contains("--disable-sandbox"), "SwiftPM's sandbox was switched off: {calls}");
-        assert_eq!(calls.lines().filter(|l| l.starts_with("build ")).count(), 1, "{calls}");
-        fs::write(top.join(FILES[4].0), FILES[4].1.replace("n * 100)", "(n == 2 ? 0 : n * 100))")).unwrap();
-        let edited = runner.run(&case(SCALES)).unwrap_err();
-        assert!(matches!(&edited, RunError::Pending { message, tree_changed: true, .. } if message.contains("changed after the Swift build")), "{edited:?}");
-        let rebuilt = Swift::new(ctx, Some(&ting), 1);
-        let failing = rebuilt.run(&case(SCALES)).unwrap();
-        assert_eq!(failing.outcome, "fail", "one argument failed: {}", failing.output);
-        assert!(failing.output.contains("Expectation failed"), "{}", failing.output);
-        let calls = fs::read_to_string(&log).unwrap();
-        let folders: std::collections::BTreeSet<&str> = calls.lines().filter(|l| l.starts_with("build "))
-            .filter_map(|l| l.split_whitespace().nth(3)).collect();
-        assert_eq!(folders.len(), 2, "two invocations at once built into one folder: {calls}");
+        let found = runner.list(&config, "sample").unwrap();
+        runner.prepare(&[(case(ID), Vec::new())]).unwrap();
+        check(Listed { ctx, runner, found, case: &case, config: &config, tracer: &tracer, ting: &ting, top, log });
     });
 }
 
@@ -143,9 +120,10 @@ fn r81_a_test_ting_cannot_place_is_listed_as_its_targets_and_runs() {
         let resource = Declaration { path: "sample/Tests/CoreTests/input".into(), qualified: "PriceTests::testBad".into() };
         ting.declarations.insert("testBad".into(), vec![resource.clone()]);
         ting.declarations.get_mut("testCents").unwrap().push(Declaration { qualified: "PriceTests::testCents".into(), ..resource });
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        tracer_fake::settle(top, Some(ctx.state));
+        let runner = Swift::new(ctx, Some(&ting));
         let config = &ctx.config.runners[0];
-        let found = runner.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
+        let found = runner.list(config, "sample").unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
         let unplaced = |name: &str| format!("r:sample/Tests/CoreTests/::CoreTests.PriceTests/{name}");
         let mut want = [ID.to_string(), TESTING.into(), SCALES.into(), unplaced("testMore"), unplaced("testBad")];
         want.sort();
@@ -155,7 +133,7 @@ fn r81_a_test_ting_cannot_place_is_listed_as_its_targets_and_runs() {
         let case = TestCase::parse(&unplaced("testMore"), config).unwrap();
         assert_eq!(case.file(), "sample/Tests/CoreTests/");
         assert_passed(&runner.run(&case).unwrap_or_else(|e| panic!("{e:?}")));
-        let one = runner.list(&crate::listing_call(config, "sample/Tests/CoreTests/RoundTests.swift")).unwrap();
+        let one = runner.list(config, "sample/Tests/CoreTests/RoundTests.swift").unwrap();
         let mut named = one.tests.clone();
         named.sort();
         let mut want = vec![TESTING.to_string(), SCALES.into(), unplaced("testMore"), unplaced("testBad")];
@@ -181,8 +159,9 @@ fn a_listed_id_no_test_target_explains_refuses_the_listing() {
         let jin = JinConfig { runners: vec![config.clone()], ..Default::default() };
         let ctx = Execution { config: &jin, ..ctx };
         let ting = ting();
-        let runner = Swift::new(ctx, Some(&ting), 1);
-        let Err(ListingError::Pending { message, .. }) = runner.list(&crate::listing_call(&config, "sample")) else { panic!("an unexplained id was passed over") };
+        tracer_fake::settle(top, Some(ctx.state));
+        let runner = Swift::new(ctx, Some(&ting));
+        let Err(ListingError::Pending { message, .. }) = runner.list(&config, "sample") else { panic!("an unexplained id was passed over") };
         assert!(message.contains("Ghost.GhostTests/testNothing") && message.contains("no test target"), "{message}");
     });
 }
@@ -190,7 +169,7 @@ fn a_listed_id_no_test_target_explains_refuses_the_listing() {
 #[test]
 fn what_a_swift_target_is_built_from_follows_swiftpm() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let files: [(&str, &str); 9] = [
         ("app/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"app\",\n    \
             dependencies: [.package(path: \"../b\"), .package(path: \"../c\")],\n    targets: [\n        .target(name: \"A\", dependencies: \
@@ -224,13 +203,14 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
     }
     let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&[
         "app/Package.resolved".to_string(), declared[0].into(), declared[1].into(),
-    ]);
+    ], None).set_up().unwrap();
     let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: None };
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
-    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let at = vec![Declaration { path: "app/Tests/ATests/ATests.swift".into(), qualified: "ATests::testA".into() }];
     let ting = ting_fake::Fake { declarations: [("testA".to_string(), at)].into(), ..Default::default() };
-    let runner = Swift::new(ctx, Some(&ting), 2);
+    tracer_fake::settle(&top, Some(state.as_path()));
+    let runner = Swift::new(ctx, Some(&ting));
     let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
     let result = runner.run(&case).unwrap();
     assert_passed(&result);
@@ -260,7 +240,7 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
 #[test]
 fn swift_keeps_a_reported_failure_when_the_run_ends_early() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let files: [(&str, &str); 3] = [
         ("app/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"app\", targets: \
             [.target(name: \"A\"), .testTarget(name: \"ATests\", dependencies: [\"A\"])])\n"),
@@ -274,16 +254,17 @@ fn swift_keeps_a_reported_failure_when_the_run_ends_early() {
     }
     let tracked: std::collections::BTreeSet<String> = files.iter().map(|(f, _)| f.to_string()).collect();
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: None };
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
-    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let ting = ting_fake::Fake::default();
-    let runner = Swift::new(ctx, Some(&ting), 2);
+    tracer_fake::settle(&top, Some(state.as_path()));
+    let runner = Swift::new(ctx, Some(&ting));
     let case = |name: &str| TestCase::parse(&format!("r:app/Tests/ATests/ATests.swift::ATests.ATests/{name}"), &runner_config).unwrap();
     let (a, b) = (case("testA"), case("testB"));
     match runner.run_file(&[&a, &b]) {
-        Err(RunError::Partial(kept)) => {
+        Err(RunError { ending: Ending::Partial, kept, .. }) => {
             assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{kept:?}");
             assert!(kept[1].is_none(), "{kept:?}");
         }

@@ -1,5 +1,7 @@
+// codechi:test zut
 use super::{Context, MissingReads, Runners};
-use cjin_rows::{ReadRows, Row, RowSource};
+use ccsrv_db::OpenMode;
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence};
 use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -24,17 +26,17 @@ impl RowSource for Walk {
     }
     fn rows_from_reads(
         &self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
-        _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
+        _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
     ) -> ReadRows {
         ReadRows { rows: Vec::new(), untracked: Vec::new(), outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&RunEvidence>) -> Option<String> { None }
 }
 
-pub(super) struct NoTing;
+struct NoTing;
 
 impl Ting for NoTing {
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> { Err(TingError::Other("offline".into())) }
+    fn test_files(&self, _: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> { Err(TingError::Other("offline".into())) }
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { Err(TingError::Other("offline".into())) }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { Err(TingError::Other("offline".into())) }
 }
@@ -49,33 +51,27 @@ fn runner_listing_spends_the_stored_result_check_budget() {
         let tracked = BTreeSet::new();
         let visible = BTreeSet::new();
         let ctx = Context {
-            repo: cjin_repo::Repo { top: top.into(), id: "test".into() },
+            repo: cjin_repo::Repo { top: top.into(), id: Some("test".into()) },
             config: cjin_cases::JinConfig::default(),
-            evaluator: cjin_evaluator::Evaluator::with_visible(top, cjin_tree::CommitTree::from_paths(visible.iter()), &tracked),
+            failed: Default::default(),
+            evaluator: crate::context::RowsOnce::new(cjin_evaluator::Evaluator::with_visible(
+                top, cjin_tree::CommitTree::from_paths(visible.iter()), &tracked,
+            )),
             tracked,
+            left_out: BTreeSet::new(),
             state_folder: top.join("state"),
-            state: top.join("state/test"),
+            name: Some("test".into()),
+            state: Some(top.join("state/test")),
+            tools: None,
         };
         let store = store_memory::Memory::default();
-        let call = crate::store_call::StoreCall::new(crate::store_call::CallKind::RunsTests);
-        let reads = MissingReads::new(&store, &call);
-        let events = |_| (Default::default(), false);
-        let runners = Runners::new(&ctx, &bounded, &reads, &events, Some(&NoTing), 1, true);
+        let call = crate::store_call::StoreCall::new();
+        let reads = MissingReads::new(&store, &call, OpenMode::ReadOnly);
+        let events = |_| cjin_rows::WatchedChanges::default();
+        let runners = Runners::new(&ctx, &bounded, &reads, &events, Some(&NoTing), true, crate::look_permit::look_permit());
         assert!(std::ptr::addr_eq(runners.swift.ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));
         assert!(std::ptr::addr_eq(runners.python.ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));
         runners.swift.ctx.evaluator.list_rows("a");
         assert_eq!(bounded.checked_now("wt", "a/x.rs"), expected, "walk_secs={walk_secs}");
-    }
-}
-
-#[test]
-fn joined_keeps_each_note_at_its_first_runner() {
-    for (lists, expected) in [
-        ([vec![], vec!["py fault"], vec![]], vec!["py fault"]),
-        ([vec!["c"], vec!["p"], vec!["s"]], vec!["c", "p", "s"]),
-        ([vec!["x", "c"], vec!["x", "p"], vec!["s", "x"]], vec!["x", "c", "p", "s"]),
-    ] {
-        let notes = lists.map(|list| list.into_iter().map(String::from).collect());
-        assert_eq!(super::joined(notes), expected);
     }
 }

@@ -1,10 +1,10 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnseenWhy {
     Protected,
     TraceForbidden,
     NotInjected,
-    TracerCannotStart,
+    TracerCannotStart(Option<String>),
     Compat32,
     ReadLost,
-    OriginUnknown,
+    UnknownBase,
 }

@@ -11,6 +11,11 @@ fn linked() {
         message: message.clone(), package: "app".into(), image: "target/tool".into(),
         hash: "hash".into(), fresh: true,
     }];
-    assert_eq!(with_reads(|runner| runner.linked(&meta, &message, &units, false, &Default::default())),
-        Ok((vec![], None)));
+    for (case, reply) in [("error", Err("read failed".into())), ("absent", Ok(None))] {
+        assert_eq!(with_reads(reply, |runner| runner.linked(&meta, &message, &units, false)),
+            Ok((vec![], None)), "{case}");
+    }
+    let unreadable = Row::new(cjin_rows::WT, "blocked\0parent/input", cjin_rows::UNREADABLE);
+    assert_eq!(with_reads(Ok(Some(vec![unreadable])), |runner| runner.linked(&meta, &message, &units, false)),
+        Ok((vec![], Some(BTreeSet::new()))));
 }

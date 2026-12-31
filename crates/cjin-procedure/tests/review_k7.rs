@@ -1,22 +1,18 @@
 // codechi:test rit
 //! One test per fix of the k7 review that the procedure carries, against the stand-ins; each fails on the k7 code.
 mod stand_ins;
-use cjin_rows::{Row, WT};
-use cjin_store::{Observations, SavedRun};
 use stand_ins::{id, ran, Repo};
 
+/// Zone `a` proved once with `a/test_one.py` passing (a partial receipt), then fully with `a/test_three.py` failing:
+/// the failure blocks the full run, so the partial receipt for the code now is the newest.
 fn failed_after_a_partial_receipt() -> Repo {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     let (first, _) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(ran(&first), [id("a/test_one.py")], "{}", first.text());
-    let three = id("a/test_three.py");
-    repo.outcomes.insert(three.clone(), "fail".into());
-    repo.store.save_run(&SavedRun {
-        test: &three, key: "stored",
-        rows: &[Row::new(WT, "a/test_three.py", &repo.states["a/test_three.py"]), Row::new(WT, "a/src.py", "2")],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
-    }).unwrap();
+    repo.outcomes.insert(id("a/test_three.py"), "fail".into());
+    let (full, _) = repo.prove("zut", Some("a"), false, true);
+    assert_eq!(full.exit, 1, "{}", full.text());
     repo
 }
 
@@ -26,7 +22,10 @@ fn proven_does_not_trust_a_receipt_over_a_stored_failure_it_left_out() {
     let (report, result) = repo.proven("zut", Some("a"));
     result.unwrap();
     assert_eq!(report.exit, 1, "proven trusted the partial receipt: {}", report.text());
-    assert!(report.findings.iter().any(|f| f.contains(&id("a/test_three.py")) && f.contains("stored fail")), "{}", report.text());
+    let stop = report.stop_line.as_deref().unwrap_or_else(|| panic!("{}", report.text()));
+    assert!(stop.contains(&id("a/test_three.py")) && stop.contains("stored fail"), "{}", report.text());
+    assert!(stop.contains("is partial: it holds 1 tests; the rest are not proven"), "{}", report.text());
+    assert_eq!(report.text().lines().last(), Some(stop), "{}", report.text());
 }
 
 #[test]
@@ -64,7 +63,7 @@ fn the_tests_above_the_zones_are_collected_no_wider_than_the_selection() {
     proved.unwrap();
     assert!(ran(&report).contains(&id("top/test_all.py")), "{}", report.text());
     let listed = repo.listed.lock().unwrap().clone();
-    assert!(!listed.contains(&"py:".to_string()), "the root at the top was collected whole for the repository node: {listed:?}");
+    assert!(!listed.contains(&"py:.".to_string()), "the root at the top was collected whole for the repository node: {listed:?}");
     assert!(listed.contains(&"py:top/test_all.py".to_string()), "{listed:?}");
 }
 

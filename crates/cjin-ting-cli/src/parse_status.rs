@@ -1,16 +1,47 @@
-use crate::{not_read_in_time::not_read_in_time, parse_not_yet::parse_not_yet, preview::preview, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, too_old::too_old};
-use cjin_ting::{NotReady, NotYetWhy};
+use crate::{index_of_top::index_of_top, old_version::old_version, parse_not_yet::parse_not_yet, part::part, preview::preview, readiness::readiness, stale_count::stale_count, status_gap::StatusGap, without_stale::without_stale, worktree_mismatch::worktree_mismatch};
+use cjin_ting::NotReady;
 use serde_json::Value;
+use std::path::Path;
 
-pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> (Result<(), NotReady>, StatusGap) {
+pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str, top: &Path) -> (Result<(), NotReady>, StatusGap, u64, Vec<String>) {
     let mut gap = StatusGap::Read;
-    let answer = status_value(code, stdout, stderr).and_then(|status| readiness(&status, stdout, &mut gap));
-    (answer, gap)
+    let status = match status_value(code, stdout, stderr, top, &mut gap) {
+        Ok(status) => status,
+        Err(answer @ NotReady::NotYet(_)) => {
+            let parts = build_parts(stdout);
+            return (Err(answer), gap, u64::MAX, parts);
+        }
+        Err(answer) => return (Err(answer), gap, u64::MAX, vec![]),
+    };
+    let only_stale = readiness(&without_stale(&status), stdout, &mut StatusGap::Read).is_ok();
+    let count = if only_stale { stale_count(&status) } else { u64::MAX };
+    match readiness(&status, stdout, &mut gap) {
+        Ok(()) => (Ok(()), gap, count, vec![]),
+        Err((answer, parts)) => (Err(answer), gap, count, parts),
+    }
 }
 
-fn status_value(code: Option<i32>, stdout: &str, stderr: &str) -> Result<Value, NotReady> {
-    if let Some(why) = parse_not_yet(stdout).map_err(NotReady::Failed)? {
-        return Err(NotReady::NotYet(why));
+fn build_parts(stdout: &str) -> Vec<String> {
+    let Ok(note) = serde_json::from_str::<Value>(stdout) else { return vec![] };
+    vec![part("indexBuild", &note["indexBuild"])]
+}
+
+fn status_value(code: Option<i32>, stdout: &str, stderr: &str, top: &Path, gap: &mut StatusGap) -> Result<Value, NotReady> {
+    if let Some(version) = old_version(stdout) {
+        return Err(NotReady::TooOld(version));
+    }
+    match parse_not_yet(stdout, top, "status") {
+        Ok(None) => {}
+        Ok(Some((why, found))) => {
+            *gap = found;
+            return Err(NotReady::NotYet(why));
+        }
+        Err(answer) => {
+            if matches!(answer, NotReady::Incomplete(_)) {
+                *gap = StatusGap::Unread;
+            }
+            return Err(answer);
+        }
     }
     if stderr.contains("Ting not initialized in ") {
         return Err(NotReady::NoIndex);
@@ -26,97 +57,9 @@ fn status_value(code: Option<i32>, stdout: &str, stderr: &str) -> Result<Value, 
     if status["initialized"] == false {
         return Err(NotReady::NoIndex);
     }
-    if let Some(answer) = status_keys(&status) {
+    if let Some((answer, found)) = worktree_mismatch(&status, stdout).or_else(|| index_of_top(&status, top, stdout).err()) {
+        *gap = found;
         return Err(answer);
     }
     Ok(status)
-}
-
-fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), NotReady> {
-    let mut unknown = || {
-        *gap = StatusGap::Unread;
-        NotReady::Incomplete(format!("ccting status gave a state Jin does not know: {}", preview(stdout)))
-    };
-    match &status["version"] {
-        Value::String(v) if too_old(v) == Some(true) => return Err(NotReady::TooOld(v.clone())),
-        Value::String(_) | Value::Null => {}
-        _ => return Err(unknown()),
-    }
-    let counts = ["added", "modified", "removed"].map(|key| status["pendingChanges"][key].as_u64());
-    let fields = [
-        ("initialized", status["initialized"].is_null()),
-        ("version", status["version"].is_null()),
-        ("rebuildInProgress", status["rebuildInProgress"].is_null()),
-        ("state", status["index"]["state"].is_null()),
-        ("pendingChanges", counts.contains(&None)),
-        ("reindexRecommended", status["index"]["reindexRecommended"].is_null()),
-        ("filesNeedingReindex", status["index"]["filesNeedingReindex"].is_null()),
-        ("completeness", false),
-    ];
-    let late = not_read_in_time(status, &fields.map(|(name, _)| name)).ok_or_else(&mut unknown)?;
-    if !status.is_object() || !matches!(status["initialized"], Value::Null | Value::Bool(true)) {
-        return Err(unknown());
-    }
-    index_state(status, &mut unknown)?;
-    if let [Some(a), Some(m), Some(r)] = counts {
-        if [a, m, r] != [0, 0, 0] {
-            return Err(NotReady::Stale(format!("pending changes: {a} added, {m} modified, {r} removed")));
-        }
-    }
-    if let Err(error) = required_fields("status", &fields, &late) {
-        *gap = missing_gap(&fields, &late);
-        return Err(error);
-    }
-    reindex(status, unknown)
-}
-
-fn missing_gap(fields: &[(&str, bool)], late: &[&str]) -> StatusGap {
-    if fields.iter().any(|&(_, absent)| absent)
-        && fields.iter().all(|(name, absent)| !absent || late.contains(name))
-    {
-        StatusGap::Late
-    } else {
-        StatusGap::Unread
-    }
-}
-
-fn reindex(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(), NotReady> {
-    let index = &status["index"];
-    match (status["rebuildInProgress"].as_bool(), index["reindexRecommended"].as_bool(), index["filesNeedingReindex"].as_u64()) {
-        (Some(_), Some(_), Some(n)) if n > 0 => Err(NotReady::Stale(format!("files needing reindexing: {n}"))),
-        (Some(_), Some(true), Some(0)) => Err(NotReady::Stale("reindex recommended".into())),
-        (Some(_), Some(false), Some(0)) => Ok(()),
-        _ => Err(unknown()),
-    }
-}
-
-fn index_state(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(), NotReady> {
-    let state = &status["index"]["state"];
-    let result = match state.as_str() {
-        Some("indexing") => Err(NotReady::NotYet(NotYetWhy::Building)),
-        Some("partial") => Err(NotReady::Incomplete(reasons(status).unwrap_or_else(|| "index state partial".into()))),
-        Some("failed") => Err(NotReady::Failed(reasons(status).unwrap_or_else(|| "index state failed".into()))),
-        Some("complete") => Ok(()),
-        _ if state.is_null() => Ok(()),
-        _ => return Err(unknown()),
-    };
-    if status["rebuildInProgress"] == true {
-        return Err(NotReady::NotYet(NotYetWhy::Building));
-    }
-    result?;
-    if let Some(value) = status.get("completeness").filter(|value| value["complete"] != true) {
-        return Err(NotReady::Incomplete(reasons(status).unwrap_or_else(|| format!("completeness: {value}"))));
-    }
-    Ok(())
-}
-
-fn reasons(status: &Value) -> Option<String> {
-    let reasons: Vec<_> = status["completeness"]["reasons"].as_array()?.iter().filter_map(|reason| {
-        let kind = reason["kind"].as_str()?;
-        Some(match reason["detail"].as_str() {
-            None | Some("") => kind.to_string(),
-            Some(detail) => format!("{kind}: {detail}"),
-        })
-    }).collect();
-    (!reasons.is_empty()).then(|| reasons.join("; "))
 }

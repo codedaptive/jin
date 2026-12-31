@@ -1,148 +1,130 @@
 use cjin_discovery::MissingStore;
 use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use crate::cases::Listed;
-use crate::wide_reason::TING;
 use crate::spare::spare_unlisted;
 use crate::known::Known;
-use crate::level::Step;
-use crate::store_ready::store_ready;
-use crate::report_unzoned::report_unzoned;
+use crate::step::Step;
 use crate::scope::Scope;
-use crate::select::Selection;
+use crate::selection::Selection;
 use crate::{Ask, Proved, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
+use cjin_runner::{RunFault, StopKind};
+use cjin_store::Store;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 #[derive(Clone)]
 pub(crate) enum Decision {
-    Holds(Box<cjin_store::Receipt>),
+    Holds { receipt: String, tests: usize, complete: bool },
     Picked(Selection),
 }
 
 pub(crate) struct Run<'a> {
-    pub told: BTreeSet<String>,
-    pub bound: &'a BoundedRows<'a>,
+    pub(crate) bound: &'a BoundedRows<'a>,
     pub missing: &'a MissingStore<'a>,
     pub world: &'a World<'a>,
     pub ask: &'a Ask,
     pub scope: Scope,
-    pub left: BTreeMap<(String, String), BTreeSet<String>>,
+    pub left_out_names: &'a mut BTreeSet<String>,
+    pub no_receipt: BTreeSet<(String, String)>,
     pub decided: BTreeMap<(String, String), Decision>,
     pub order: Vec<(String, String)>,
     pub listed: BTreeMap<String, Vec<Listed>>,
     pub unlisted: Vec<cjin_cases::TestCase>,
-    pub prepared: BTreeMap<(String, String), crate::stored::Stored>,
+    pub prepared: BTreeMap<(String, String), crate::judged::Judged>,
     pub product: BTreeSet<String>,
     pub named: BTreeSet<String>,
     pub proved: Proved,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
+    pub unkept_roots: BTreeSet<String>,
+    pub skipped_listings: BTreeSet<String>,
+    pub unkept_listings: BTreeMap<String, String>,
+    pub unlistable_nodes: BTreeMap<String, Vec<(String, String)>>,
     pub blocked_nodes: BTreeMap<String, String>,
     pub holds_reported: bool,
-    pub unlistable_nodes: BTreeMap<String, (String, String)>,
-    pub uncovered: BTreeSet<String>,
+    pub uncovered: Option<BTreeSet<String>>,
+    pub known_uncovered: BTreeSet<String>,
+    pub deferred: BTreeMap<String, String>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
-    pub gone: BTreeSet<String>,
-    pub owed: Vec<(cjin_cases::TestCase, String)>,
+    pub listing_cut: crate::listing_cut::ListingCut,
+    pub temp_fault: Option<(String, Instant)>,
+    pub temp_sources: BTreeSet<String>,
+    pub wait_cut: Option<String>,
+    pub told: Option<(StopKind, String)>,
+    pub placement_causes: Vec<String>,
+    pub refused_roots: BTreeSet<String>,
+    pub unreadable_named: BTreeSet<String>,
+    pub unreadable_holders: Vec<(String, String)>,
+    pub unreadable_files: BTreeSet<String>,
+    pub uncollected_files: BTreeSet<String>,
+    pub picked_uncollected: BTreeSet<String>,
+    pub ended_runners: BTreeSet<String>,
 }
 
-pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
+pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), RunFault>) {
     let started = Instant::now();
     prove_on_clock(world, ask, report, &move || started.elapsed())
 }
 
 pub fn prove_on_clock(
     world: &World, ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
-) -> Result<Proved, String> {
+) -> (Proved, Result<(), RunFault>) {
     prove_within(world, ask, report, &BoundedRows::new(world.rows, clock, CHECK_BUDGET))
 }
 
-pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> Result<Proved, String> {
+pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> (Proved, Result<(), RunFault>) {
+    let runs_from = cjin_runner::runs_ended();
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
-    let missing = MissingStore::new(world.store);
+    let now = || bound.now();
+    let missing = MissingStore::on_clock(world.store, &now);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
     bound.at(&node, &ask.level);
-    let outer_ready = world.ready;
-    let ready = |need| {
-        bound.disarm();
-        (!missing.unusable() || ask.full && !ask.because.is_empty()) && outer_ready(need)
-    };
-    let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
-    let until = crate::ting_until::ting_until(Instant::now(), bound.elapsed(), cjin_runner::deadline());
-    let ting = world.ting.await_ready(until);
-    let result = crate::with_store::with_store(world, &missing, ask, bound, report, |report, launched| {
-        let first = match &ting {
-            Err(reason) => Err(format!("{TING}{reason}")),
-            Ok(()) => attempt(world, &missing, bound, ask, false, report, launched),
+    let world = &World { store: &missing, rows: bound, ..*world };
+    let mut unlistable = false;
+    let mut names = BTreeSet::new();
+    let (paths, read) = crate::sparse_paths::sparse_paths(world.repo, world.top, cjin_runner::deadline());
+    let asked = Instant::now();
+    let until = cjin_runner::ting_wait_end(Some(asked.checked_sub(bound.elapsed()).unwrap_or(asked)));
+    let waited = read.map(|()| world.ting.await_ready(until, &paths.left_out));
+    let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, runs_from, report, |report, proved, unlisted| {
+        let mut state = crate::attempt_state::AttemptState {
+            proved, runs_from, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
+            listed: BTreeSet::new(), refused: BTreeSet::new(), told: None, placement_causes: Vec::new(), unlisted, call_scope: crate::call_scope::call_scope(&world.config.zones, ask, None),
         };
-        crate::ting_result::ting_result(first, world, &missing, bound, ask, report, launched)
+        let first = crate::first_attempt::first_attempt(&waited, world, &missing, bound, ask, report, &mut state);
+        let ended = crate::ting_result::ting_result(first, world, &missing, bound, ask, report, &mut state);
+        crate::name_told::name_told(
+            state.told.take().map(|(_, told)| told), crate::runs_ended_since::runs_ended_since(state.runs_from), ended.is_ok(), report,
+        );
+        ended
     });
+    crate::finish_left_out::finish_left_out(report, names);
+    report.default_base = ask.default_base.line(&ask.base);
     report.check_deadline = bound.deadline();
+    report.set_aside = missing.set_aside().map(|s| (s.old, s.new));
     world.runners.finish();
     report.findings.extend(world.runners.notes());
-    if let Some(line) = missing.said() {
-        (world.say)(&line);
+    if let Some(met) = missing.unusable_at() {
+        report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
+    }
+    if let Some(met) = bound.fired_at() {
+        report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
     }
     report.remaining = report.pending.len();
-    result
-}
-
-pub(crate) fn attempt(
-    world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask,
-    no_ting: bool, report: &mut Report, launched: &mut usize,
-) -> Result<Proved, String> {
-    let scope = Scope::open(world, missing, ask, no_ting, &mut report.findings)?;
-    let ignored = crate::ignored::stored_ignored(world)?;
-    let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
-    if !ask.include_ignored {
-        unsettled.retain(|test| !ignored.contains(test));
-    }
-    let mut run = Run {
-        told: BTreeSet::new(),
-        bound,
-        ignored,
-        missing,
-        world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
-        proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
-        named: BTreeSet::new(), unlistable_nodes: BTreeMap::new(),
-        blocked_nodes: BTreeMap::new(), holds_reported: false,
-        spared: BTreeMap::new(), owed: Vec::new(), gone: BTreeSet::new(), left: BTreeMap::new(),
-    };
-    let walked = run.walk(report);
-    run.report_receipts(report);
-    *launched = run.proved.launched;
-    report.remaining = report.pending.len();
-    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
-    if let Err(error) = walked {
-        if !cjin_runner::ended_by_stop(&error) || cjin_cases::ToolFault::from_text(&error).is_some() {
-            report.total_unknown = true;
-            return Err(error);
-        }
-        report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
+    if unlistable && !matches!(result, Err(RunFault::Failed(_))) {
         report.total_unknown = true;
-        report.stopped = true;
-    }
-    let missing: BTreeSet<_> = run.left.values().flatten().chain(report.left_out.iter().map(|(_, path)| path))
-        .map(String::as_str).collect();
-    if !missing.is_empty() {
-        let names = missing.into_iter().collect::<Vec<_>>().join(", ");
-        report.add_fault(cjin_cases::ToolFault::new("left-out", format!("prove in a folder that holds it: {names}")));
-    }
-    report_unzoned(&run.scope, report);
-    run.unaccounted_fault(report);
-    report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = cjin_report::finish::exit_code(report);
-    if !run.unlistable_nodes.is_empty() {
         report.exit = 1;
     }
-    if report.refusal.is_some() && report.faults.is_empty() {
-        report.add_fault(cjin_cases::ToolFault::internal());
+    if crate::exit_one::exit_one(report) {
+        report.exit = 1;
     }
-    Ok(run.proved)
+    let result = crate::drain_faults_left::drain_faults_left(world, report, result, ask.plan);
+    report.told = cjin_runner::stop_requested();
+    (proved, result)
 }
 
 impl Run<'_> {
@@ -154,22 +136,11 @@ impl Run<'_> {
         nodes
     }
 
-    pub(crate) fn check_placement(&self) -> Result<(), String> {
-        if self.scope.no_ting {
-            return Ok(());
-        }
-        for runner in &self.world.config.runners {
-            if let Some(error) = self.world.runners.runner(&runner.kind).ting_not_ready() {
-                return Err(crate::ting_error::ting_error(error));
-            }
-        }
-        Ok(())
-    }
-
-    fn walk(&mut self, report: &mut Report) -> Result<(), String> {
+    pub(crate) fn walk(&mut self, report: &mut Report) -> Result<(), RunFault> {
         let nodes = self.nodes();
+        let mut reaches = BTreeMap::new();
         if !self.scope.no_ting && !self.scope.zones.is_empty() {
-            report.findings.push("Ting cannot yet tell whether the change reaches a zone's public interface.".into());
+            report.findings.push(ting_text!(reach).into());
         }
         for (id, levels) in &nodes {
             for level in levels {
@@ -177,21 +148,22 @@ impl Run<'_> {
                 let mut decision = self.decide(id, level, report)?;
                 if let Decision::Picked(picked) = &mut decision {
                     let omitted = crate::left_out_picks::left_out_picks(self.world, &self.scope, id, level, picked)?;
-                    self.left.entry((id.clone(), level.clone())).or_default().extend(omitted.iter().map(|(_, path)| path.clone()));
+                    if self.note_left_out_roots(id, level, picked, &mut report.findings) || !omitted.is_empty() {
+                        self.no_receipt.insert((id.clone(), level.clone()));
+                    }
                     report.left_out.extend(omitted);
-                    let left = self.left.entry((id.clone(), level.clone())).or_default();
-                    crate::left_out_roots::left_out_roots(&self.scope, &self.world.config.runners, id, level, picked, left, &mut report.findings);
                     let changed = self.scope.changed.get(&(id.clone(), level.clone())).map(|c| c.files.clone()).unwrap_or_default();
-                    let left = if self.scope.full { Vec::new() } else {
-                        spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?
-                    };
+                    reaches.insert((id.clone(), level.clone()), picked.uncertain.keys().cloned().collect());
+                    let left = spare_unlisted(self.world, &self.scope, id, picked, &self.unsettled, self.ask.include_ignored, &changed, &mut report.findings)?;
                     self.spared.insert((id.clone(), level.clone()), left);
                 }
                 self.decided.insert((id.clone(), level.clone()), decision);
                 self.order.push((id.clone(), level.clone()));
             }
         }
-        store_ready(self.missing, self.ask)?;
+        let answering: Vec<String> = self.decided.values().filter_map(|d| match d { Decision::Holds { receipt, .. } => Some(receipt.clone()), _ => None }).collect();
+        self.hold_results(&[], &answering)?;
+        crate::store_ready::store_ready(self.missing)?;
         if !self.scope.no_ting && self.decided.iter().any(|((id, _), decision)| {
             id == ROOT && matches!(decision, Decision::Picked(_))
         }) {
@@ -199,48 +171,55 @@ impl Run<'_> {
                 self.scope.zone_reach(self.world, &zone.id)?;
             }
         }
-        self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
+        self.settle_uncovered(report)?;
         if self.ask.plan {
-            self.report_receipts(report);
+            self.report_holds(report, false)?;
             report_ignored(self, report)?;
             self.report_plan(report)?;
-            return self.check_placement();
+            self.check_placement(report)?;
+            return Ok(());
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
-        self.list_or_ting(&borrowed, report)?;
-        let (present, _) = crate::split_roots::split_roots(&self.world.config.runners, &self.scope.left_out, &self.scope.left_out_folders);
-        self.unlistable_nodes = crate::unlistable_nodes::unlistable_nodes(
-            &present, &nodes, &|id, root| self.scope.overlaps(id, root), &|source| self.listing_failed(source),
-        )?;
-        for (id, (source, why)) in &self.unlistable_nodes {
-            self.blocked_nodes.insert(id.clone(), source.clone());
-            if !self.failed.contains(source) {
-                report.findings.push(format!(
-                    "{id}: its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). \
-                     Fix what stopped it, then prove."
-                ));
+        let mut gone = match self.list(&borrowed, report) {
+            Err(cut) if self.listing_cut.end.is_some() => return Err(self.cut_stop(&nodes, cut, report)),
+            listed => listed?,
+        };
+        let rest = (|| -> Result<(), RunFault> {
+            self.settle_uncovered(report)?;
+            self.report_unlistable(&nodes, report)?;
+            report_ignored(self, report)?;
+            if self.place_after_listing(&mut gone, &picks, report)? {
+                return Ok(());
             }
-        }
-        self.report_receipts(report);
-        report_ignored(self, report)?;
-        self.check_placement()?;
-        store_ready(self.missing, self.ask)?;
-        self.run_nodes(&nodes, report)
+            if !self.ask.include_ignored {
+                for (id, level, picked) in &picks {
+                    let key = (id.clone(), level.clone());
+                    let changed = self.scope.changed.get(&key).map(|c| c.files.as_slice()).unwrap_or_default();
+                    self.forget_reached(picked, &reaches[&key], changed, id, level)?;
+                }
+            }
+            crate::store_ready::store_ready(self.missing)?;
+            self.run_nodes(&nodes, report)?;
+            self.temp_fault.as_ref().map_or(Ok(()), |(text, _)| Err(RunFault::Failed(text.clone())))
+        })();
+        gone.map_or(rest, |failure| Err(RunFault::Failed(failure)))
     }
 
-    pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {
+    pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, RunFault> {
         let mut out = BTreeMap::new();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            let roots: BTreeSet<String> = self.needed(id, picked)?.into_iter().map(|(runner, _, target)| format!("{runner}:{target}")).collect();
+            let roots: BTreeSet<String> = self.needed(id, picked)?.into_iter()
+                .filter(|(runner, _, target)| self.world.config.runner(runner).is_none_or(|runner| crate::failed_root::failed_root(runner, target).is_none()))
+                .map(|(runner, _, target)| cjin_cases::source_key(&runner, &target)).collect();
             for source in roots {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(
-                        "its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). Fix \
-                         what stopped it."
+                        "its tests cannot be known: the last listing of {} failed for the files it holds now ({why}). Fix \
+                         what stopped it.", cjin_cases::own_root(&self.world.config.runners, &source)
                     ));
                 }
             }
@@ -248,13 +227,20 @@ impl Run<'_> {
         Ok(out)
     }
 
-    pub(crate) fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
+    pub(crate) fn plan(
+        &self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, failed: &crate::failed_roots::FailedRoots,
+        known: &BTreeMap<String, Known>,
+    ) -> Result<(), RunFault> {
+        let none = BTreeMap::new();
         let mut named = BTreeSet::new();
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
             .filter(|f| !known.contains_key(f) && !self.undeclared(f, known)).collect();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
+            let failed = failed.get(&(id.clone(), level.clone())).unwrap_or(&none);
+            let stood_in = |pick: &str| crate::stood_in::stood_in(&self.world.config.runners, failed, &self.scope.answering, pick);
+            report.planned.extend(failed.values().cloned());
             if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
                 report.planned.push(format!("{id} {level}: {why}"));
                 continue;
@@ -267,20 +253,21 @@ impl Run<'_> {
                 }
             }
             let declared = |file: &&String| self.scope.declared.contains_key(*file);
-            for (file, why) in picked.files.iter().filter(|(file, _)| declared(file)) {
-                report.planned.push(format!("{id} {level}: the tests in {file} ({})", cjin_report::cut_why(why).join(", ")));
+            for (file, why) in picked.files.iter().filter(|(file, _)| declared(file) && !stood_in(file)) {
+                report.planned.push(format!("{id} {level}: the tests in {file} ({})", cjin_cases::shown_reasons(why).join(", ")));
             }
             let mut unknown = Vec::new();
             for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !declared(file)) {
                 match known.get(file) {
+                    _ if stood_in(file) => {}
                     _ if self.undeclared(file, known) => {
-                        report.planned.push(format!("{id} {level}: the tests in {file}, which declares no level ({})", cjin_report::cut_why(why).join(", ")));
+                        report.planned.push(format!("{id} {level}: the tests in {file}, which declares no level ({})", cjin_cases::shown_reasons(why).join(", ")));
                         if named.insert(file) {
                             report.findings.push(self.scope.level_line(self.world.top, file, &self.world.config.levels));
                         }
                     }
                     Some(Known::Product) if self.scope.owns_product(id, level, file) => {
-                        report.planned.push(format!("{id} {level}: the tests inside product code in {file} ({})", cjin_report::cut_why(why).join(", ")));
+                        report.planned.push(format!("{id} {level}: the tests inside product code in {file} ({})", cjin_cases::shown_reasons(why).join(", ")));
                     }
                     Some(_) => {}
                     None => unknown.push(file.as_str()),
@@ -289,27 +276,28 @@ impl Run<'_> {
             if !unknown.is_empty() {
                 report.planned.push(not_yet_known(id, level, &unknown));
             }
-            for (file, why) in picked.uncertain.iter().filter(|(file, _)| declared(file)) {
-                report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", cjin_report::cut_why(why).join(", ")));
+            for (file, why) in picked.uncertain.iter().filter(|(file, _)| declared(file) && !stood_in(file)) {
+                report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", cjin_cases::shown_reasons(why).join(", ")));
             }
-            for (test, why) in &picked.ids {
-                report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", cjin_report::cut_why(why).join(", ")));
+            for (test, why) in picked.ids.iter().filter(|(test, _)| !stood_in(test)) {
+                report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", cjin_cases::shown_reasons(why).join(", ")));
             }
             if report.planned.len() == before {
                 let mine: Vec<&str> = touched.iter().filter(|file| match self.scope.zone_of(file) {
                     Some(zone) => zone == *id,
                     None => id == ROOT,
-                }).map(String::as_str).collect();
-                if mine.is_empty() {
-                    report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
-                } else {
+                }).filter(|file| !stood_in(file)).map(String::as_str).collect();
+                if !mine.is_empty() {
                     report.planned.push(not_yet_known(id, level, &mine));
+                } else if failed.is_empty() {
+                    report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
                 }
             }
         }
         if !self.decided.is_empty() {
             report.findings.push("--plan lists nothing and builds nothing: stored results are judged when the tests are listed.".into());
         }
+        Ok(())
     }
 
     pub(crate) fn undeclared_planned(&self) -> BTreeSet<String> {
@@ -330,7 +318,7 @@ impl Run<'_> {
     }
 
     pub(crate) fn climb(&mut self, id: &str, levels: &[String], children: Vec<String>, report: &mut Report)
-        -> Result<Result<Option<String>, String>, String> {
+        -> Result<Result<Option<String>, String>, RunFault> {
         let mut below = children;
         let mut top = None;
         for (at, level) in levels.iter().enumerate() {
@@ -351,7 +339,7 @@ impl Run<'_> {
     }
 }
 
-fn report_ignored(run: &Run, report: &mut Report) -> Result<(), String> {
+fn report_ignored(run: &Run, report: &mut Report) -> Result<(), RunFault> {
     if run.ask.include_ignored {
         return Ok(());
     }
@@ -370,7 +358,7 @@ fn report_ignored(run: &Run, report: &mut Report) -> Result<(), String> {
 
 fn not_yet_known(id: &str, level: &str, files: &[&str]) -> String {
     let names: Vec<&str> = files.iter().take(3).copied().collect();
-    let more = if files.len() > 3 { format!(" and {} more", files.len() - 3) } else { String::new() };
+    let more = cjin_cases::and_more(files, 3).map_or_else(String::new, |m| format!(" {m}"));
     format!(
         "{id} {level}: not yet known: the change reaches {}{more}, declaring no level; a proof lists {} first and \
          runs each one the runner lists tests in at every level its place allows, named with the line to add.",

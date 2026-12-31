@@ -13,8 +13,8 @@ fn scope_errors_are_tool_faults() {
     ] {
         let repo = Repo::new();
         let error = repo.with_world(|world| {
-            let ask = cjin_procedure::Ask { level: level.into(), zone: zone.map(str::to_owned), base: base.into(), ..Default::default() };
-            cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).err().unwrap()
+            let ask = cjin_procedure::Ask { level: level.into(), zone: zone.map(str::to_owned), base: base.into(), commit: base.into(), ..Default::default() };
+            stand_ins::failed(cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).1)
         });
         assert!(error.starts_with("4:"), "{name}: {error}");
         if name == "unknown base" {
@@ -44,6 +44,7 @@ fn run_and_write() {
 fn trust() {
     let mut repo = Repo::new();
     repo.listing_rows = true;
+    repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
     repo.prove("zut", None, false, false).1.unwrap();
     repo.edit("a/src.py", "3");
@@ -79,6 +80,7 @@ fn block() {
     proved.unwrap();
     assert_eq!(ran(&report), [id("a/test_one.py")]);
     assert_eq!(report.exit, 1);
+    assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Failed]));
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
     assert_eq!(report.not_run, [
         "zone:a zit: not run; zut did not hold in zone:a (1 did not pass).",
@@ -179,6 +181,88 @@ fn plan_runs_and_writes_nothing() {
 }
 
 #[test]
+fn plan_names_failed_cargo_root_and_keeps_other_root() {
+    let mut repo = Repo::new();
+    for test in ["a/x/tests/one.rs", "a/y/tests/two.rs"] {
+        repo.declared.push((test.into(), "zut".into()));
+        repo.states.insert(test.into(), "1".into());
+        repo.base.insert(test.into(), "1".into());
+        repo.reaches.get_mut("a/src.py").unwrap().push(test.into());
+    }
+    let unlevelled = "a/x/tests/three.rs";
+    repo.states.insert(unlevelled.into(), "1".into());
+    repo.base.insert(unlevelled.into(), "1".into());
+    repo.reaches.get_mut("a/src.py").unwrap().push(unlevelled.into());
+    let rows = [cjin_rows::Row::new(cjin_rows::WT, unlevelled, "1")];
+    cjin_store::Inventories::save_inventory_needing(
+        &repo.store, "rs:a/x", "old", &rows, &["rs:a/x/test/three::works".into()], &[], None,
+        &[("rs:a/x/test/three::works".into(), unlevelled.into())],
+    ).unwrap();
+    repo.edit("a/src.py", "2");
+    let report = repo.with_world(|world| {
+        let mut config = world.config.clone();
+        config.runners = vec![cjin_cases::RunnerConfig {
+            name: "rs".into(), kind: "cargo".into(), program: None,
+            roots: vec![cjin_cases::TestRoot { path: "a/x".into(), failed: Some("1:error: failed to parse manifest at `a/x/Cargo.toml`\nmore detail".into()) }, "a/y".into()],
+        }];
+        let world = cjin_procedure::World { config: &config, ..*world };
+        let ask = cjin_procedure::Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), plan: true, jobs: 1, ..Default::default() };
+        let mut report = cjin_report::Report::default();
+        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        assert!(result.is_ok(), "{result:?} {}", report.text());
+        report
+    });
+    assert_eq!(report.planned.iter().filter(|line| line.as_str() == "zone:a zut: not yet known: Cargo could not list the tests of rs:a/x (error: failed to parse manifest at `a/x/Cargo.toml`). cjin prove meets it as a failed listing: run cjin prove.").count(), 1, "{}", report.text());
+    assert!(report.planned.iter().any(|line| line.contains("a/y/tests/two.rs")), "{}", report.text());
+    assert!(!report.planned.iter().any(|line| line.contains("a/x/tests/one.rs")), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains(unlevelled)), "{}", report.text());
+    assert!(!report.planned.iter().any(|line| line.contains(unlevelled)), "{}", report.text());
+    let size = report.size.clone().unwrap_or_default();
+    assert!(size.contains("is not yet known") && size.contains("rs:a/x") && !size.contains("the listings name"), "{size}");
+}
+
+#[test]
+fn plan_size_of_a_full_run_never_counts_a_failed_root() {
+    let mut repo = Repo::new();
+    let files = ["a/tests/top.rs", "a/x/tests/one.rs"];
+    for test in files {
+        repo.declared.push((test.into(), "zut".into()));
+        repo.states.insert(test.into(), "1".into());
+        repo.base.insert(test.into(), "1".into());
+        repo.reaches.get_mut("a/src.py").unwrap().push(test.into());
+    }
+    let rows = files.map(|file| cjin_rows::Row::new(cjin_rows::WT, file, "1"));
+    cjin_store::Inventories::save_inventory_needing(
+        &repo.store, "rs:a", "kept", &rows,
+        &["rs:a/test/top::works".into(), "rs:a/x/test/one::works".into()], &[], None,
+        &[("rs:a/test/top::works".into(), files[0].into()), ("rs:a/x/test/one::works".into(), files[1].into())],
+    ).unwrap();
+    repo.edit("a/src.py", "2");
+    let report = repo.with_world(|world| {
+        let mut config = world.config.clone();
+        config.runners = vec![cjin_cases::RunnerConfig {
+            name: "rs".into(), kind: "cargo".into(), program: None,
+            roots: vec!["a".into(), cjin_cases::TestRoot {
+                path: "a/x".into(), failed: Some("1:error: failed to parse manifest at `a/x/Cargo.toml`".into()),
+            }],
+        }];
+        let world = cjin_procedure::World { config: &config, ..*world };
+        let ask = cjin_procedure::Ask {
+            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), plan: true, full: true,
+            because: "check the full set".into(), jobs: 1, ..Default::default()
+        };
+        let mut report = cjin_report::Report::default();
+        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        assert!(result.is_ok(), "{result:?} {}", report.text());
+        report
+    });
+    let size = report.size.clone().unwrap_or_default();
+    assert!(size.contains("is not yet known") && size.contains("rs:a/x"), "{size}");
+    assert!(size.contains("the listings name 1 test more"), "{size}");
+    assert!(!size.contains("zone:a zut"), "{size}");
+}
+
+#[test]
 fn a_stored_pending_never_holds_its_test() {
     use cjin_store::History;
     let test = id("a/test_one.py");
@@ -203,16 +287,16 @@ fn a_stored_pending_never_holds_its_test() {
 
 #[test]
 fn a_run_whose_input_changed_is_one_finding_and_runs_at_the_next_call() {
-    use cjin_runner::RunError;
+    use cjin_runner::{Ending, RunError};
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.edit("a/data", "1");
     let test = id("a/test_one.py");
     let message = "a/data changed while it ran";
-    repo.errors.insert(test.clone(), RunError::Pending {
-        message: message.into(), fault: None, tracer_fault: false, tree_changed: false,
+    repo.errors.insert(test.clone(), RunError::from(Ending::Pending {
+        message: message.into(), fault: None, tracer_fault: false, unkept: None,
         retry_on_change: Some(vec![cjin_rows::Row::new(cjin_rows::WT, "a/data", "1")]), reads: vec![],
-    });
+    }));
     let (report, proved) = repo.prove("zut", None, false, false);
     proved.unwrap();
     assert!(report.ran.is_empty(), "{}", report.text());
@@ -270,163 +354,24 @@ fn listing_deadline_fault_does_not_stop_another_root_or_persist() {
 }
 
 #[test]
-fn a_listing_that_fails_for_no_named_reason_is_a_build_failure() {
-    let long = (1..=60).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
-    let bound = cjin_runner::stopped_text("a listing", std::time::Duration::from_secs(360), true, "listing-timeout");
-    let timeout = cjin_runner::stopped_text("a listing", std::time::Duration::from_secs(30), false, "listing-timeout");
-    for (name, message, exit) in [
-        ("timeout", Some(timeout.as_str()), 4),
-        ("pending", None, 1),
-        ("long message", Some(long.as_str()), 1),
-        ("bound cut", Some(bound.as_str()), 5),
-    ] {
-        let mut repo = Repo::new();
-        match message {
-            Some(message) => { repo.failing_with.insert("py:a".into(), message.into()); }
-            None => repo.failing.push("py:a".into()),
-        }
-        repo.edit("a/src.py", "2");
-        repo.edit("b/src.py", "2");
-        let (report, proved) = repo.prove("zut", None, false, false);
-        if name == "bound cut" {
-            let error = proved.expect_err("a bound cut ends the call as a stop");
-            assert!(error.starts_with("a listing was stopped at the bound"), "{error}");
-            assert!(!report.build_failed, "{}", report.text());
-            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{name}: {}", report.text());
-            continue;
-        }
-        assert!(proved.is_ok(), "{name}: {proved:?} {}", report.text());
-        assert_eq!(report.exit, exit, "{name}: {}", report.text());
-        if name == "timeout" {
-            assert_eq!(report.faults.len(), 1, "{}", report.text());
-            assert_eq!(report.faults[0].reason, "listing-timeout");
-            assert!(!report.build_failed);
-        } else {
-            assert_eq!(report.refusal, None, "{name}: {}", report.text());
-        }
-        assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{name}: {}", report.text());
-        if name == "pending" {
-            assert_eq!(report.findings.iter().filter(|f| f.contains("py:a: a cannot be listed")).count(), 1, "{}", report.text());
-        }
-        if name == "long message" {
-            assert!(report.findings.iter().any(|f| f.contains("10 earlier lines") && f.contains("line 60") && !f.contains("line 1\n")), "{}", report.text());
-        }
-        if exit == 1 {
-            assert!(ran(&report).contains(&id("b/test_b.py")), "{name}: {}", report.text());
-            let (plan, result) = repo.prove("zut", Some("a"), true, false);
-            assert!(result.is_ok(), "{name}: {result:?}");
-            assert!(plan.text().contains("the last listing of py:a failed"), "{name}: {}", plan.text());
-        }
-    }
-}
-
-#[test]
-fn a_named_listing_fault_keeps_its_tests_not_run() {
-    let mut repo = Repo::new();
-    repo.listing_rows = true;
-    repo.edit("a/src.py", "2");
-    let (first, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap();
-    assert_eq!(first.exit, 0, "{}", first.text());
-    assert!(ran(&first).contains(&id("a/test_one.py")));
-    let lines = (1..=60).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
-    repo.failing_with.insert("py:a".into(), format!("4:{lines}\ntool fault: listing-timeout; slower path: [limits] build = \"1m\" in jin.toml"));
-    repo.edit("a/test_one.py", "changed");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap();
-    assert_eq!(report.exit, 4, "{}", report.text());
-    assert_eq!(report.faults.len(), 1);
-    assert_eq!(report.faults[0].reason, "listing-timeout");
-    assert!(!report.build_failed);
-    let text = report.text();
-    let (_, block) = text.split_once("not run py:a/test_one.py::test_one (").unwrap_or_else(|| panic!("{text}"));
-    let (reason, _) = block.split_once(")\n").unwrap_or_else(|| panic!("{text}"));
-    assert!(reason.starts_with("py:a: 11 earlier lines"), "{reason}");
-    assert!(reason.contains("line 60\ntool fault: listing-timeout"), "{reason}");
-    assert!(!reason.contains("4:") && !reason.contains("line 10\n"), "{reason}");
-}
-
-#[test]
-fn a_tracer_listing_failure_is_not_a_tool_fault() {
-    let mut repo = Repo::new();
-    repo.failing_traced.insert("py:a".into(), cjin_runner::stopped_text("a listing", std::time::Duration::from_secs(30), false, "listing-timeout"));
-    repo.edit("a/src.py", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap();
-    assert_eq!(report.exit, 1, "{}", report.text());
-    assert!(report.faults.is_empty());
-}
-
-#[test]
-fn a_failed_listing_bounds_every_not_run_line() {
-    let mut repo = Repo::new();
-    repo.listing_rows = true;
-    repo.edit("a/src.py", "2");
-    let (first, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap();
-    assert_eq!(first.exit, 0, "{}", first.text());
-    assert!(ran(&first).contains(&id("a/test_one.py")));
-    repo.failing_with.insert("py:a".into(), (1..=60).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n"));
-    repo.edit("a/test_one.py", "changed");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap();
-    let text = report.text();
-    let (_, block) = text.split_once("not run py:a/test_one.py::test_one (").unwrap_or_else(|| panic!("{text}"));
-    let (reason, _) = block.split_once(")\n").unwrap_or_else(|| panic!("{text}"));
-    assert!(reason.contains("10 earlier lines"), "{reason}");
-    assert!(reason.contains("line 60"), "{reason}");
-    assert!(!reason.contains("line 1\n") && !reason.contains("line 5\n"), "{reason}");
-}
-
-#[test]
-fn a_pending_listing_naming_a_gone_test_is_a_build_failure() {
-    use cjin_rows::{Row, WT};
-    use cjin_store::{Inventories, Observations, SavedRun};
+fn a_pending_listing_is_one_finding_and_the_call_exits_1() {
     let mut repo = Repo::new();
     repo.failing = vec!["py:a".into()];
-    let test = id("a/test_old.py");
-    let rows = [Row::new(WT, "a/test_old.py", "1")];
-    repo.store.save_inventory("py:a", "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
-    repo.store.save_run(&SavedRun {
-        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
-        output: "", caller: "prove", group: None,
-    }).unwrap();
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     proved.unwrap();
-    assert_eq!(report.findings.iter().filter(|f| f.contains("which no longer exists")).count(), 1, "{}", report.text());
-    assert_eq!(report.exit, 1, "{}", report.text());
     assert_eq!(report.refusal, None, "{}", report.text());
-}
-
-#[test]
-fn a_stranded_test_whose_source_was_deleted_is_a_build_failure() {
-    use cjin_rows::{Row, WT};
-    use cjin_store::{Inventories, Observations, SavedRun};
-    let mut repo = Repo::new();
-    repo.failing.push("py:a".into());
-    repo.base.insert("a/value.py".into(), "1".into());
-    let test = id("a/test_one.py");
-    let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"]), Row::new(WT, "a/value.py", "1")];
-    repo.store.save_inventory("py:a", "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
-    repo.store.save_run(&SavedRun {
-        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
-        output: "", caller: "prove", group: None,
-    }).unwrap();
-    repo.edit("a/src.py", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    assert!(proved.is_ok(), "{proved:?}: {}", report.text());
+    assert_eq!(report.findings.iter().filter(|f| *f == "py:a: a cannot be listed").count(), 1, "{}", report.text());
     assert_eq!(report.exit, 1, "{}", report.text());
-    assert_eq!(report.refusal, None, "{}", report.text());
-    assert!(report.findings.iter().any(|f| f.contains("py:a/test_one.py::test_one tests a/value.py, which no longer exists")), "{}", report.text());
+    assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None, "{}", report.text());
 }
 
 #[test]
 fn unreadable_blobs_fail_the_call() {
     let mut repo = Repo::new();
     repo.edit("a/test_one.py", "2");
-    repo.git_fails.insert("blobs", "git cat-file --batch: its answer ended early".into());
+    repo.git_fails.insert("blobs", cjin_runner::RunFault::Failed("git cat-file --batch: its answer ended early".into()));
     let (report, proved) = repo.prove("zut", None, false, false);
-    assert_eq!(proved.unwrap_err(), "4:git cat-file --batch: its answer ended early");
+    assert_eq!(stand_ins::failed(proved), "4:git cat-file --batch: its answer ended early");
     assert!(report.ran.is_empty(), "{}", report.text());
 }

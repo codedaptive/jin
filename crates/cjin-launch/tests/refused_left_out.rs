@@ -3,11 +3,15 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_launch::Launch;
 use cjin_report::Report;
 use cjin_rows::{Row, LIST, WT};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{Ending, RunError, TestRun};
 use cjin_store::{History, Observations};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use store_memory::Memory;
+
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
 
 #[test]
 fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
@@ -15,10 +19,10 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         id: format!("p:pair.py::{name}"), runner: "p".into(),
         kind: TestKind::Pytest { node: format!("pair.py::{name}") },
     });
-    let pending = |kind, path, retry_on_change| RunError::Pending {
-        message: "refused".into(), fault: None, tracer_fault: false, tree_changed: false,
+    let pending = |kind, path, retry_on_change| RunError::from(Ending::Pending {
+        message: "refused".into(), fault: None, tracer_fault: false, unkept: None,
         retry_on_change, reads: vec![Row::new(kind, path, "hash")],
-    };
+    });
     for (label, cases, folders, error, expected_left_out, expected_pending, expected_calls, expected_findings) in [
         ("pending file", vec![a.clone(), b.clone()], BTreeSet::new(),
             pending(WT, "left/out.rs", None),
@@ -27,11 +31,11 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
             pending(LIST, "left", None),
             vec![(a.clone(), "left".into()), (b.clone(), "left".into())], vec![], 1, vec![]),
         ("partial failure", vec![a.clone(), b.clone()], BTreeSet::new(),
-            RunError::Partial(vec![Some(TestRun {
+            RunError::from(Ending::Partial).with_kept(vec![Some(TestRun {
                 reason: None,
                 leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
-                output: "failed".into(), duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
-                untracked: Vec::new(),
+                output: "failed".into(), duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
+                untracked: Vec::new(), fault: None,
             }), None]),
             vec![(a.clone(), "left/out.rs".into()), (b.clone(), "left/out.rs".into())], vec![], 1, vec![]),
         ("kept read", vec![a.clone(), b.clone()], BTreeSet::new(),
@@ -48,7 +52,8 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         let calls = AtomicUsize::new(0);
         let ids: Vec<_> = cases.iter().map(|case| case.id.clone()).collect();
         let units: Vec<_> = cases.into_iter().map(|case| (case, vec![])).collect();
-        launch.run(&db, "host", &units, &mut report, 1, |_| true, |_| {
+        launch.files = files_of(&units);
+        launch.run(&db, "host", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| {
             calls.fetch_add(1, Ordering::SeqCst);
             Err(error.clone())
         }).unwrap();

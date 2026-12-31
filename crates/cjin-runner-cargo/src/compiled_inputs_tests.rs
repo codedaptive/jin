@@ -17,11 +17,26 @@ impl RowSource for Source {
     fn current(&self, row: &Row) -> String { row.hash.clone() }
     fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
     fn rows_from_reads(
-        &self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
+        &self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
     ) -> ReadRows {
         ReadRows { rows: vec![], untracked: vec![], outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { None }
+}
+
+#[test]
+fn unreadable_dep_info_leaves_library_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let artifact = dir.path().join("libx.rlib");
+    std::fs::create_dir(artifact.with_extension("d")).unwrap();
+    let message = json!({
+        "reason": "compiler-artifact", "package_id": "x", "profile": {"test": false},
+        "target": {"kind": ["lib"]}, "filenames": [artifact]
+    }).to_string();
+    let result = compiled_inputs(&message, dir.path(), dir.path(), &json!({"packages": []}), &Source, &BTreeSet::new());
+    assert!(result.is_ok(), "{result:?}");
+    let mut inputs = result.unwrap();
+    assert_eq!(inputs.remove("x").unwrap().library, None);
 }
 
 #[test]

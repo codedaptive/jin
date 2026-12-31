@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::Reason;
+use crate::Reason;
 
 #[test]
 fn display() {

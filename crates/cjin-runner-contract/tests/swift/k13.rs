@@ -24,39 +24,39 @@ fn package(top: &Path, listed: bool, list: &str, run: &str, check: impl FnOnce(&
     let (program, _) = driver(top, &[Answer { root: "app", described: Some(described.into()), dumped: Some(dumped) }], list, run);
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
-    let evaluator = Evaluator::new(top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
+    let evaluator = Evaluator::new(top).excluding(state.clone()).set_up().unwrap();
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let ting = ting_fake::Fake::default();
-    check(&Swift::new(ctx, Some(&ting), 1), &runner_config);
+    tracer_fake::settle(top, Some(state.as_path()));
+    check(&Swift::new(ctx, Some(&ting)), &runner_config);
 }
 
 #[test]
 fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
     let id = "r:app/Tests/ATests/Main/T.swift::ATests.ATests/testT";
     #[derive(Debug)]
-    enum Expected { Unknown, Gone, Fatal, Bounded }
+    enum Expected { Unknown, Gone, Fatal }
     let bound = "echo 'swift test list was stopped at the bound --within gave this invocation' >&2\nexit 1\n";
-    for (list, hook, expected) in [
-        ("ATests.ATests/testT\n", None, Expected::Unknown),
-        ("", None, Expected::Gone),
-        ("", Some("exit 1\n"), Expected::Fatal),
-        ("", Some(bound), Expected::Bounded),
+    for (list, hook, run, expected) in [
+        ("ATests.ATests/testT\n", None, "echo 'k13 last line marker'\nexit 3\n", Expected::Unknown),
+        ("", None, "exit 3\n", Expected::Gone),
+        ("", Some("exit 1\n"), "exit 3\n", Expected::Fatal),
+        ("", Some(bound), "exit 3\n", Expected::Fatal),
     ] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
-        package(&top, false, list, "exit 3\n", |runner, config| {
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
+        package(&top, false, list, run, |runner, config| {
             if let Some(hook) = hook {
                 fs::write(top.join("fake-swift/list.sh"), hook).unwrap();
+                tracer_fake::settle(&top, Some(top.join("state").as_path()));
             }
             match (expected, runner.run(&case("ATests/testT", config))) {
-                (Expected::Unknown, Err(RunError::Unknown { message, reason: Reason::Exit(3) })) => {
-                    assert_eq!(message, format!("unknown test {id}"));
+                (Expected::Unknown, Err(RunError { ending: Ending::Unknown { message, reason: Reason::Exit(3) }, .. })) => {
+                    assert_eq!(message.lines().next(), Some(format!("unknown test {id}").as_str()));
+                    assert_eq!(message.lines().last(), Some("k13 last line marker"), "{message}");
                 }
-                (Expected::Gone, Err(RunError::Gone { message })) => assert!(message.contains(id), "{message}"),
-                (Expected::Fatal, Err(RunError::Fatal(message))) => assert!(message.starts_with("4:"), "{message}"),
-                (Expected::Bounded, Err(RunError::Bounded { message, kept })) => {
-                    assert!(cjin_runner::at_bound(&message) && !message.starts_with("4:") && kept.is_empty(), "{message}");
-                }
+                (Expected::Gone, Err(RunError { ending: Ending::Gone { message }, .. })) => assert!(message.contains(id), "{message}"),
+                (Expected::Fatal, Err(RunError { ending: Ending::Fatal(message), .. })) => assert!(message.starts_with("1:"), "{message}"),
                 other => panic!("listing {list:?}: {other:?}"),
             }
         });
@@ -68,17 +68,15 @@ fn case(id: &str, runner: &RunnerConfig) -> TestCase {
     TestCase::parse(&format!("r:app/Tests/ATests/Main/T.swift::ATests.{id}"), runner).unwrap()
 }
 
-/// What the run of `names` (one run of `run`, which never writes Swift Testing's xUnit file) kept, test by test: a
-/// result for each when each has one, else what the partial result keeps (None: that test runs again alone).
 fn kept(run: &str, names: &[&str]) -> Vec<Option<TestRun>> {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let mut out = None;
     package(&top, false, "", &format!("{run}kill -9 $$\n"), |runner, config| {
         let cases: Vec<TestCase> = names.iter().map(|name| case(name, config)).collect();
         out = Some(match runner.run_file(&cases.iter().collect::<Vec<_>>()) {
             Ok(runs) if runs.len() == names.len() => runs.into_iter().map(Some).collect(),
-            Err(RunError::Partial(kept)) => kept,
+            Err(RunError { ending: Ending::Partial, kept, .. }) => kept,
             other => panic!("the failure Swift Testing said was lost: {other:?}"),
         });
     });
@@ -90,13 +88,10 @@ fn said(line: &str) -> String {
     format!("printf '%s\\n' '\u{100884}  {}'\n", line.replace('\'', "'\\''"))
 }
 
-/// k13 review, list one (ruling 69): what a test target covers is what SwiftPM builds it from. A file added where its
-/// manifest's list of sources does not reach (a Swift file beside them, a note) leaves it as it was; a source added
-/// where the list reaches changes it.
 #[test]
 fn a_file_swiftpm_does_not_build_leaves_what_its_target_covers_as_it_was() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let run = "echo \"Test Case '-[ATests.ATests testT]' started.\"\necho \"Test Case '-[ATests.ATests testT]' passed (0.001 seconds).\"\n";
     let covered = || {
         let mut members = Vec::new();
@@ -161,7 +156,7 @@ fn a_parameterised_failure_said_without_its_full_name_is_kept() {
 fn swift_skip_does_not_explain_a_nonzero_exit() {
     for ending in ["", "exit 1\n"] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let run = format!(r#"echo "Test Case '-[ATests.ATests testA]' started."
 echo "Test Case '-[ATests.ATests testA]' passed (0.001 seconds)."
 echo "Test Case '-[ATests.ATests testS]' started."
@@ -181,7 +176,7 @@ echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
         });
     }
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let run = r#"echo "Test Case '-[ATests.ATests testS]' started."
 echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
 exit 1

@@ -10,7 +10,7 @@ pub(crate) struct TingFault<'a> {
 }
 
 impl TingFault<'_> {
-    pub(crate) fn usable(&self, reach: Reach) -> Result<Reach, String> {
+    pub(crate) fn usable(&self, reach: Reach) -> Result<Reach, cjin_runner::RunFault> {
         match reach.not_ready(self.left_out) {
             Some(why) => Err(ting_refusal(self.top, self.command, TingError::NotReady(why))),
             None => Ok(reach),

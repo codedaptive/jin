@@ -1,19 +1,31 @@
-use super::{built_from_unit::built_from_unit, Cargo, TestCase, TestKind};
+use super::{build_level_rows, built_from_unit::built_from_unit, Cargo, Row, WT};
+use cjin_rows::OUT;
 use std::path::Path;
-use std::sync::atomic::Ordering;
 
 impl Cargo<'_> {
-    pub(super) fn built_from(&self, case: &TestCase, file: &str) -> Option<bool> {
-        if file.starts_with('/') || Path::new(file).is_absolute() {
-            return None;
-        }
-        let TestKind::Cargo { root, kind, target, .. } = &case.kind else { return None };
+    pub(super) fn built_from_target(&self, root: &str, kind: &str, target: &str, file: &str) -> Option<bool> {
+        let outside = file.starts_with('/') || Path::new(file).is_absolute();
         let store = self.reads?;
         let unit = built_from_unit(root);
         let reads = |kind: &str| self.store.build_reads(store, &unit, &format!("{kind}/{target}"));
-        let rows = reads(kind).or_else(|| if kind == "unit" { reads("bin") } else { None })?;
-        let files = rows.built_files(self.epoch.load(Ordering::SeqCst), |rows| self.rows_current(rows))?;
-        Some(files.contains(file))
+        let mut rows = reads(kind).or_else(|| if kind == "unit" { reads("bin") } else { None })?;
+        if !rows.iter().all(|row| super::stored_current::stored_current(self.ctx.evaluator, self.ctx.tracked, row)) {
+            return None;
+        }
+        let chain = build_level_rows(&self.ctx, root);
+        let manifest = |r: &Row| r.kind == WT && Path::new(&r.name).file_name().is_some_and(|n| n == "Cargo.toml");
+        let missing_manifest = chain.iter().filter(|c| manifest(c)).any(|c| !rows.iter().any(|r| r.kind == WT && r.name == c.name));
+        let missing_outside = chain.iter().filter(|c| c.kind == OUT).any(|c| !rows.iter().any(|r| r.kind == OUT && r.name == c.name));
+        if missing_manifest {
+            rows.extend(chain.iter().cloned());
+        }
+        if missing_outside {
+            rows.extend(chain.iter().filter(|r| r.kind == OUT).cloned());
+        }
+        if outside {
+            return rows.iter().any(|r| r.kind == OUT && r.name == file).then_some(true);
+        }
+        Some(rows.iter().any(|r| r.kind == WT && r.name == file))
     }
 }
 

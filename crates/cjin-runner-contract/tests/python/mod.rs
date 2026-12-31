@@ -1,10 +1,13 @@
 // codechi:test rit
 mod imports;
+mod interpreters;
 mod listings;
 mod cache;
 mod scans;
+mod past_its_own_limit;
 mod results;
 mod k13;
+mod versions;
 use super::*;
 use cjin_runner_pytest::Pytest;
 use tracer_fake::Fake;
@@ -13,14 +16,25 @@ pub(super) const PYTHON: &str = crate::fixture::PYTHON;
 pub(super) const ID: &str = "r:sample/test_a.py::test_one";
 
 #[test]
+fn uncollected_builds_from() {
+    fixture("pytest", &[], |ctx| {
+        let runner = Pytest::new(ctx);
+        assert_eq!(Runner::uncollected_builds_from(&runner, "sample", "sample/test_a.py", "sample/code.py"), cjin_runner::UncollectedBuild::Alone);
+    });
+}
+
+#[test]
 fn pytest_lists_and_runs_one_node() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let top = ctx.evaluator.top();
         std::fs::write(top.join("sample/test_a.py"), "def test_one():\n    assert 1 + 1 == 2\n").unwrap();
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let platform = ctx.evaluator.now(cjin_rows::DECL, "platform");
-        let result = check(&Pytest::new(ctx), config, ID, &[], &[], &platform);
+        let runner = Pytest::new(ctx);
+        let result = check(&runner, config, ID, &[], &[], &platform);
         assert!(result.output.contains("1 passed"));
+        assert!(!runner.notes().iter().any(|note| note.contains("(inputs not known)")));
     });
 }
 
@@ -37,7 +51,7 @@ fn pytest_keeps_results_and_reports_tracer_faults() {
         };
         let tracer = Fake::new([listing, unseen(UNSEEN), unseen(LOST), unseen(START)]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-        assert_eq!(runner.list(&crate::listing_call(config, "sample")).unwrap().tests, [ID]);
+        assert_eq!(runner.list(config, "sample").unwrap().tests, [ID]);
         assert_eq!(runner.protected(), ["/usr/bin/ssh-keygen"]);
         for cause in [UNSEEN, LOST, START] {
             check_fault(&runner, config, ID, cause);
@@ -45,24 +59,26 @@ fn pytest_keeps_results_and_reports_tracer_faults() {
         }
         let calls = tracer.calls.lock().unwrap();
         assert_eq!(calls.len(), 4);
-        let expected = [
-            ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-            ("PYTHONPYCACHEPREFIX".into(), ctx.state.join("pycache").display().to_string()),
-        ];
-        assert_eq!(calls[0].env, expected);
-        for (index, call) in calls.iter().enumerate() {
+        for call in calls.iter() {
             assert_eq!(call.program, PYTHON);
             assert_eq!(&call.cwd, top);
-            if index > 0 {
-                cargo::assert_run_env(ctx, &call.env, &expected);
-            }
+            assert_eq!(
+                call.env,
+                [
+                    ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
+                    ("PYTHONPYCACHEPREFIX".into(), ctx.state.join("pycache").display().to_string()),
+                ]
+            );
+            let script = std::path::Path::new(&call.args[0]);
+            assert_eq!(script.parent(), Some(ctx.state));
+            assert_eq!(script.extension().unwrap(), "script");
+            assert!(!script.exists());
         }
-        assert_eq!(&calls[0].args[2..], ["--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", "sample"]);
-        assert_eq!(calls[1].args[0], "-c");
-        assert!(calls[1].args[1].contains("pytest.main("));
-        assert_eq!(calls[1].args[3], "none,none");
-        assert_eq!(calls[1].args[4], format!("{}.nodes", calls[1].args[2]));
-        assert_eq!(&calls[1].args[5..], ["-p", "no:cacheprovider", "--rootdir=.", "-q", "sample/test_a.py"]);
+        assert_eq!(&calls[0].args[1..], ["--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", "sample"]);
+        let args = &calls[1].args;
+        assert_eq!(args[2], "none,none");
+        assert_eq!(args[3], format!("{}.nodes", args[1]));
+        assert_eq!(&args[4..], ["-p", "no:cacheprovider", "--rootdir=.", "-q", "sample/test_a.py"]);
     });
 }
 
@@ -76,7 +92,8 @@ fn bare_test_modules_with_the_same_name_collect_separately() {
         for (path, name) in paths.iter().zip(["one", "two"]) {
             std::fs::write(top.join(path), format!("def test_{name}(): pass")).unwrap();
         }
-        let mut result = Pytest::new(ctx).list(&crate::listing_call(&ctx.config.runners[0], "sample")).unwrap();
+        tracer_fake::settle(top, Some(ctx.state));
+        let mut result = Pytest::new(ctx).list(&ctx.config.runners[0], "sample").unwrap();
         result.tests.sort();
         assert_eq!(result.tests, ["r:sample/nested/test_a.py::test_two", ID]);
     });
@@ -84,16 +101,31 @@ fn bare_test_modules_with_the_same_name_collect_separately() {
 
 #[test]
 fn incomplete_or_failed_listings_are_not_tracer_faults() {
+    use cjin_runner::ListingError;
+    #[derive(Debug)]
+    enum Expected {
+        Pending(&'static str),
+        Fatal(&'static str),
+    }
     fixture("pytest", &[], |ctx| {
-        for (code, output, prefix) in [
-            (0, "CJIN_NODE sample/test_a.py::test_one\n", "incomplete"),
-            (0, "CJIN_COUNT 10000\n", "incomplete"),
-            (1, "collection failed\n", "Listing"),
+        let mut failures = Vec::new();
+        for (name, code, output, expected) in [
+            ("missing count", 0, "CJIN_NODE sample/test_a.py::test_one\n", Expected::Pending("listing-incomplete")),
+            ("wrong count", 0, "CJIN_COUNT 10000\n", Expected::Pending("listing-incomplete")),
+            ("failed exit", 1, "collection failed\n", Expected::Fatal("1:Listing")),
         ] {
             let tracer = Fake::new([Traced { code: Some(code), output: output.into(), ..Default::default() }]);
             let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-            assert!(matches!(runner.list(&crate::listing_call(&ctx.config.runners[0], "sample")), Err(cjin_runner::ListingError::Pending { message, tracer_fault: false, .. }) if message.starts_with(prefix)));
+            let error = runner.list(&ctx.config.runners[0], "sample").err();
+            match (&expected, &error) {
+                (Expected::Pending(reason), Some(ListingError::Pending {
+                    faults, tracer_reason: None, stop: None, unkept: None, ..
+                })) if matches!(faults.as_slice(), [met] if met.fault.reason == *reason) => {}
+                (Expected::Fatal(prefix), Some(ListingError::Fatal(message))) if message.starts_with(*prefix) => {}
+                _ => failures.push(format!("{name}: expected {expected:?}, got {error:?}")),
+            }
         }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     });
 }
 
@@ -105,7 +137,7 @@ fn listing_keeps_inventory_and_reports_tracer_fault() {
             unseen: vec![LOST.into()], ..Default::default()
         }]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-        assert_eq!(runner.list(&crate::listing_call(&ctx.config.runners[0], "sample")).unwrap().tests, [ID]);
+        assert_eq!(runner.list(&ctx.config.runners[0], "sample").unwrap().tests, [ID]);
         let notes = runner.notes();
         assert_eq!(notes.len(), 1);
         assert_fault_note(&notes, "sample", LOST);
@@ -113,6 +145,8 @@ fn listing_keeps_inventory_and_reports_tracer_fault() {
 }
 
 fn passing(ctx: Execution, id: &str) -> TestRun {
+    std::fs::create_dir_all(ctx.state).unwrap();
+    tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
     let case = TestCase::parse(id, &ctx.config.runners[0]).unwrap();
     let result = Pytest::new(ctx).run(&case).unwrap();
     assert_passed(&result);

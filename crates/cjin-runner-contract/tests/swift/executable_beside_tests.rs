@@ -1,19 +1,13 @@
 // codechi:test zit
 use super::*;
+use super::build_folders::git;
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::process::Command;
-
-fn git(top: &Path, args: &[&str]) {
-    let output = Command::new("git").current_dir(top).args(args).output().unwrap();
-    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
-}
 
 #[test]
 fn swift_tests_find_the_executable_products_beside_the_test_bundle() {
     let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().canonicalize().unwrap();
+    let home = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let first = home.join("first");
     let state = home.join("state");
     fs::create_dir(&first).unwrap();
@@ -60,6 +54,8 @@ import Testing
     git(&first, &["init", "-q"]);
     git(&first, &["add", "app"]);
     git(&first, &["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "app"]);
+    let commit = git(&first, &["rev-parse", "HEAD"]);
+    tracer_fake::settle(&first, Some(state.as_path()));
     let tracked: BTreeSet<String> = files.iter().map(|(file, _)| (*file).to_owned()).collect();
     let ting = ting_fake::Fake::default();
     let log = home.join("swift.log");
@@ -84,9 +80,9 @@ exec swift "$@"
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
     let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: Some(wrapper.to_string_lossy().into_owned()) };
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
-    let evaluator = Evaluator::new(&first).excluding(state.clone());
-    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
-    let runner = Swift::new(ctx, Some(&ting), 2).with_base(Some("HEAD".into()));
+    let evaluator = Evaluator::new(&first).excluding(state.clone()).set_up().unwrap();
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
+    let runner = Swift::new(ctx, Some(&ting)).with_base(Some(commit));
     let case = TestCase::parse("r:app/Tests/ToolTests/ToolTests.swift::ToolTests.BinaryTests/runsTool()", &runner_config).unwrap();
     let result = runner.run(&case).unwrap_or_else(|e| panic!("checkout: {e:?}\n{}", fs::read_to_string(&log).unwrap_or_default()));
     let calls = fs::read_to_string(&log).unwrap_or_default();

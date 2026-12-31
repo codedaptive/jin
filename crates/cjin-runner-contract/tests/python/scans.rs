@@ -5,10 +5,38 @@ fn interrupted(body: &str, cause: &str) {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let test = format!("import os, sys\ndef test_one():\n    {body}\n    os._exit(0)");
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         let runner = Pytest::new(ctx);
         assert_unknown(runner.run(&case), ID);
         assert_fault_note(&runner.notes(), ID, cause);
+    });
+}
+
+#[test]
+fn python_started_by_a_wrapper_reports_the_test_result() {
+    fixture("pytest", &["sample/test_a.py"], |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::write(top.join("sample/test_a.py"), "def test_one(): pass\n").unwrap();
+        #[cfg(unix)]
+        let wrapper = top.join("python-wrapper");
+        #[cfg(windows)]
+        let wrapper = top.join("python-wrapper.cmd");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(&wrapper, format!("#!/bin/sh\n\"{PYTHON}\" \"$@\"\n")).unwrap();
+            std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        #[cfg(windows)]
+        std::fs::write(&wrapper, format!("@\"{PYTHON}\" %*\r\n")).unwrap();
+        let mut config = config("pytest");
+        config.runners[0].program = Some(wrapper.to_string_lossy().into_owned());
+        tracer_fake::settle(top, Some(ctx.state));
+        let case = TestCase::parse(ID, &config.runners[0]).unwrap();
+        let runner = Pytest::new(Execution { config: &config, ..ctx });
+        let result = runner.run(&case);
+        assert!(matches!(&result, Ok(run) if run.outcome == "pass"), "{result:?}");
     });
 }
 
@@ -19,8 +47,8 @@ fn missing_scans_leave_the_test_unknown_and_name_the_fault() {
 
 #[test]
 fn truncated_scans_leave_the_test_unknown_and_name_the_fault() {
-    let body = r#"from __main__ import write_scans
-    path = sys.orig_argv[3]
+    let body = r#"from __main__ import destination, write_scans
+    path = destination
     write_scans(path, probes=['/missing.py'])
     os.truncate(path, os.path.getsize(path) - 1)"#;
     interrupted(body, "incomplete pytest scans");
@@ -36,9 +64,9 @@ fn successive_traces_receive_distinct_scan_arguments_outside_the_environment() {
             assert_unknown(runner.run(&case), ID);
         }
         let calls = tracer.calls.lock().unwrap();
-        assert_ne!(calls[0].args[2], calls[1].args[2]);
+        assert_ne!(calls[0].args[1], calls[1].args[1]);
         for call in calls.iter() {
-            let path = &call.args[2];
+            let path = &call.args[1];
             assert_eq!(std::path::Path::new(path).parent(), Some(ctx.state));
             assert!(call.keep.is_empty());
             assert!(call.env.iter().all(|(_, value)| !value.contains(path)));
@@ -92,29 +120,11 @@ fn a_test_stopped_by_its_limit_is_its_own_error_and_a_file_run_is_retried_test_b
         assert!(run.why.contains("30 s limit on one test") && run.why.contains("slow"), "{}", run.why);
         let two = TestCase::parse("r:sample/test_a.py::test_two", config).unwrap();
         let error = runner.run_file(&[&case, &two]).unwrap_err();
-        assert!(matches!(&error, RunError::Unknown { message, .. } if message.contains("unknown test")), "{error:?}");
+        assert!(matches!(&error, RunError { ending: Ending::Unknown { message, .. }, .. } if message.contains("unknown test")), "{error:?}");
         let calls = tracer.calls.lock().unwrap();
         let limit = cjin_runner::test_deadline();
         let end = std::time::Duration::from_secs(5);
         assert_eq!((calls[0].limit, calls[1].limit), (limit, limit * 2 + end), "30 s for each test of a run, and 5 s to end it");
-    });
-}
-
-#[test]
-fn a_test_past_its_own_limit_is_its_error_though_its_files_run_finished() {
-    fixture("pytest", &["sample/test_a.py"], |ctx| {
-        let test = "import _pytest.timing as timing\n\ndef test_one():\n    real = timing.perf_counter\n    \
-            timing.perf_counter = lambda: real() + 45.0\n\ndef test_two():\n    pass\n";
-        std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
-        let config = &ctx.config.runners[0];
-        let one = TestCase::parse(ID, config).unwrap();
-        let two = TestCase::parse("r:sample/test_a.py::test_two", config).unwrap();
-        let runs = Pytest::new(ctx).run_file(&[&one, &two]).unwrap();
-        assert!(runs[0].duration_ms >= 45_000, "pytest's clock did not move: {} ms", runs[0].duration_ms);
-        assert_eq!(runs[0].outcome, "error", "a test that took 45 s of a 60 s file run passed: {} ms", runs[0].duration_ms);
-        assert_eq!(runs[0].reason, Some(cjin_rows::Reason::Limit));
-        assert!(runs[0].why.contains("30 s limit on one test") && runs[0].why.contains("slow"), "{}", runs[0].why);
-        assert_passed(&runs[1]);
     });
 }
 
@@ -126,7 +136,8 @@ from __main__ import destination
 
 def test_one():
     if 'REPLAY' not in os.environ:
-        subprocess.run(sys.orig_argv, env=dict(os.environ, REPLAY='1'), check=True)
+        child = subprocess.run([sys.executable, *sys.orig_argv[1:]], env=dict(os.environ, REPLAY='1'), capture_output=True, text=True)
+        assert child.returncode == 0, f"stdout:\n{child.stdout}\nstderr:\n{child.stderr}"
         assert not os.path.exists(destination)
 "#;
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();

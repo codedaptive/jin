@@ -2,7 +2,7 @@ use super::ProveArgs;
 use cjin_report::Report;
 
 pub(super) fn repeat_line(args: &ProveArgs, report: &Report) -> Option<String> {
-    let count = if report.total_unknown {
+    let count = if report.total_unknown || report.bound_left_unknown || !report.bound_left.roots.is_empty() {
         "how many tests are left to run is not yet known".to_owned()
     } else if report.remaining == 0 {
         return None;

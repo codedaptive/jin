@@ -1,80 +1,104 @@
-use super::{unit_record::UnitRecord, unit_trace::Trace};
-use std::path::Path;
-use super::kept_reads::KeptReads;
 use cjin_rows::Row;
-use cjin_store::{BuildReads, Unusable};
+use cjin_store::BuildReads;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Mutex, OnceLock};
 
-type Recorded = (Arc<KeptReads>, BTreeMap<String, String>);
+#[path = "drop_build_reads.rs"]
+mod drop_build_reads;
+#[path = "ended.rs"]
+mod ended;
+#[path = "missing.rs"]
+mod missing;
+#[path = "unnamed_failure.rs"]
+mod unnamed_failure;
 
-#[derive(Default)]
-pub(super) struct CallStore {
-    reads: Mutex<HashMap<(String, String), Arc<KeptReads>>>,
-    records: Mutex<HashMap<(String, String), Recorded>>,
+pub(super) struct CallStore<'a> {
+    permit: &'a dyn cjin_runner::Permit,
+    reads: Mutex<HashMap<(String, String), Vec<Row>>>,
+    readers: Mutex<HashMap<(String, String), BTreeMap<String, String>>>,
+    writes: Mutex<HashMap<String, Vec<String>>>,
     programs: Mutex<HashMap<String, BTreeSet<String>>>,
-    unusable: AtomicBool,
+    refused: OnceLock<cjin_runner::MetFault>,
+    failed: OnceLock<cjin_runner::MetFault>,
+    named: AtomicBool,
+    pub(super) read_only: bool,
 }
 
-impl CallStore {
-    pub(super) fn missing<T>(&self, read: Result<T, String>) -> Option<T> {
-        match read {
-            Ok(value) => Some(value),
-            Err(err) => {
-                if Unusable::of(&err).is_some() {
-                    self.unusable.store(true, Ordering::Release);
-                }
-                None
-            }
+impl<'a> CallStore<'a> {
+    pub(super) fn new(permit: &'a dyn cjin_runner::Permit) -> Self {
+        Self {
+            permit,
+            reads: Mutex::default(),
+            readers: Mutex::default(),
+            writes: Mutex::default(),
+            programs: Mutex::default(),
+            refused: OnceLock::new(),
+            failed: OnceLock::new(),
+            named: AtomicBool::new(false),
+            read_only: false,
         }
     }
 
-    pub(super) fn build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str) -> Option<Arc<KeptReads>> {
+    pub(super) fn failed(&self) -> Option<cjin_runner::MetFault> {
+        self.failed.get().cloned()
+    }
+
+    fn saves(&self) -> bool {
+        !self.read_only && self.failed.get().is_none() && self.refused.get().is_none()
+    }
+
+    pub(super) fn build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str) -> Option<Vec<Row>> {
         let key = (unit.into(), artifact.into());
         let saved = self.reads.lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned();
-        if saved.is_some() || self.unusable.load(Ordering::Acquire) {
+        if saved.is_some() || self.failed.get().is_some() {
             return saved;
         }
         let rows = self.missing(store.build_reads(unit, artifact))??;
-        let mut reads = self.reads.lock().unwrap_or_else(|e| e.into_inner());
-        Some(reads.entry(key).or_insert_with(|| Arc::new(KeptReads::new(rows))).clone())
+        Some(self.reads.lock().unwrap_or_else(|e| e.into_inner()).entry(key).or_insert(rows).clone())
     }
 
-    pub(super) fn recorded(&self, image: &Path, unit: &str, artifact: &str) -> Option<Recorded> {
+    pub(super) fn held_readers(&self, unit: &str, artifact: &str) -> Option<BTreeMap<String, String>> {
+        self.readers.lock().unwrap_or_else(|e| e.into_inner()).get(&(unit.into(), artifact.into())).cloned()
+    }
+
+    pub(super) fn hold_build_reads(&self, unit: &str, artifact: &str, rows: &[Row], readers: BTreeMap<String, String>) {
         let key = (unit.into(), artifact.into());
-        let mut records = self.records.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(saved) = records.get(&key) {
-            return Some(saved.clone());
+        let mut reads = self.reads.lock().unwrap_or_else(|e| e.into_inner());
+        let mut held = self.readers.lock().unwrap_or_else(|e| e.into_inner());
+        if readers.is_empty() {
+            held.remove(&key);
+        } else {
+            held.insert(key.clone(), readers);
         }
-        let record = UnitRecord::read(image, unit, artifact)?;
-        if record.trace == Trace::Untraced { return None; }
-        let saved = (Arc::new(KeptReads::new(record.rows)), record.readers);
-        records.insert(key, saved.clone());
-        Some(saved)
-    }
-
-    pub(super) fn record(&self, image: &Path, record: UnitRecord) -> Result<(), String> {
-        let mut records = self.records.lock().unwrap_or_else(|e| e.into_inner());
-        record.write(image).map_err(|e| format!("{}: its build record could not be kept: {e}", image.display()))?;
-        let key = (record.unit, record.artifact);
-        match record.trace {
-            Trace::Traced => { records.insert(key, (Arc::new(KeptReads::new(record.rows)), record.readers)); }
-            Trace::Untraced => { records.remove(&key); }
-        }
-        Ok(())
+        reads.insert(key, rows.to_vec());
     }
 
     pub(super) fn save_build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {
-        self.reads.lock().unwrap_or_else(|e| e.into_inner())
-            .insert((unit.into(), artifact.into()), Arc::new(KeptReads::new(rows.to_vec())));
-        if !self.unusable.load(Ordering::Acquire) {
+        self.hold_build_reads(unit, artifact, rows, BTreeMap::new());
+        if self.saves() {
             self.missing(store.save_build_reads(unit, artifact, rows));
         }
     }
 
+    pub(super) fn build_writes(&self, store: &dyn BuildReads, unit: &str) -> Option<Vec<String>> {
+        let saved = self.writes.lock().unwrap_or_else(|e| e.into_inner()).get(unit).cloned();
+        if saved.is_some() || self.failed.get().is_some() {
+            return saved;
+        }
+        let files = self.missing(store.build_writes(unit))??;
+        Some(self.writes.lock().unwrap_or_else(|e| e.into_inner()).entry(unit.into()).or_insert(files).clone())
+    }
+
+    pub(super) fn save_build_writes(&self, store: &dyn BuildReads, unit: &str, files: &[String]) {
+        self.writes.lock().unwrap_or_else(|e| e.into_inner()).insert(unit.into(), files.to_vec());
+        if self.saves() {
+            self.missing(store.save_build_writes(unit, files));
+        }
+    }
+
     pub(super) fn programs(&self, store: &dyn BuildReads, test: &str) -> BTreeSet<String> {
-        let mut known = if self.unusable.load(Ordering::Acquire) {
+        let mut known = if self.failed.get().is_some() {
             BTreeSet::new()
         } else {
             self.missing(store.programs(test)).unwrap_or_default()
@@ -93,7 +117,7 @@ impl CallStore {
     pub(super) fn learn(&self, store: &dyn BuildReads, test: &str, programs: &BTreeSet<String>) {
         self.remember(test, programs);
         for program in programs {
-            if self.unusable.load(Ordering::Acquire) {
+            if !self.saves() {
                 break;
             }
             self.missing(store.learn_program(test, program));

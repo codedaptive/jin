@@ -8,12 +8,11 @@ fn origins() {
         products: BTreeMap::new(),
         targets: BTreeMap::from([("A-B".into(), Built { module: "A_B".into(), files: BTreeMap::from([("wt:a".into(), "1".into())]) })]),
     };
-    assert_eq!(Record::from_json(text).as_ref(), Some(&record));
     let product = Record {
         products: BTreeMap::from([("tool-cli".into(), vec!["A-B".into()])]),
         ..record.clone()
     };
-    for row in [record, product] {
-        assert_eq!(Record::from_json(&row.to_json()).as_ref(), Some(&row));
+    for (json, want) in [(text.to_string(), None), (record.to_json(), Some(record)), (product.to_json(), Some(product))] {
+        assert_eq!(Record::from_json(&json), want, "{json}");
     }
 }

@@ -1,37 +1,30 @@
-//! A row's hash now.
-
-use super::list_state::list_state;
 use super::{path_state::path_state, platform};
 use cjin_rows::{session, Row, DECL, ENV, LIST, OUT, STAT, WT};
-use std::collections::{BTreeSet, HashMap};
+use read_regular::PathShape;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// Evaluates rows against the current tree and machine, each (kind, name) once per invocation. With `commit`,
-/// worktree rows are evaluated against that commit's tree instead (`proven <commit>`); rows outside the worktree
-/// always against this machine.
 pub struct Evaluator {
     pub(super) separate: BTreeSet<String>,
     pub(super) top: PathBuf,
+    pub(super) real_top: Result<PathBuf, String>,
     pub(super) private: Option<PathBuf>,
-    // Each recording worker resets only its own view before and after a trace.
     pub(super) cache: Mutex<HashMap<std::thread::ThreadId, HashMap<(String, String), String>>>,
     pub(super) tracked: BTreeSet<String>,
     pub(super) commit: Option<cjin_tree::CommitTree>,
-    /// The worktree's folders' member names as git sees them (tracked and untracked, not ignored).
     pub(super) visible: Option<cjin_tree::CommitTree>,
+    pub(super) entries: Vec<PathBuf>,
     pub(super) outside: Vec<PathBuf>,
+    pub(super) walks: Mutex<BTreeMap<PathBuf, String>>,
+    pub(super) outside_files: Mutex<Vec<String>>,
+    pub(super) outside_faults: Vec<(cjin_cases::ToolFault, String)>,
     pub(super) left_out: BTreeSet<String>,
+    pub(super) ignored: BTreeSet<String>,
     pub(super) real: super::real_paths::RealPaths,
 }
 
 impl Evaluator {
-    pub fn new(top: &Path) -> Evaluator {
-        Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
-            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new(),
-            left_out: BTreeSet::new(), real: super::real_paths::RealPaths::on_disk() }
-    }
-
     /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
     pub fn with_visible(top: &Path, visible: cjin_tree::CommitTree, tracked: &BTreeSet<String>) -> Evaluator {
         Evaluator { tracked: tracked.clone(), visible: Some(visible), ..Self::new(top) }
@@ -48,10 +41,17 @@ impl Evaluator {
         self
     }
 
-    /// Files under one of `entries` (`jin.toml`'s `outside`) make a result stale when they change; no other file
-    /// outside the worktree does.
-    pub fn with_outside(mut self, entries: &[String]) -> Self {
-        self.outside = super::stored::resolve(&self.top, entries);
+    pub fn with_outside(mut self, entries: &[String], home: Option<&std::ffi::OsStr>) -> Self {
+        self.entries.clear();
+        self.outside_faults.clear();
+        for entry in entries {
+            match cjin_cases::outside_name(&self.top, home, entry) {
+                Ok(path) => self.entries.push(path),
+                Err(fault) => self.outside_faults.push(fault),
+            }
+        }
+        self.outside = super::stored::resolve(&self.entries);
+        self.walk_outside();
         self
     }
 
@@ -60,44 +60,39 @@ impl Evaluator {
         self
     }
 
-    /// Omits Jin's state directory from discovery and traced inputs.
+    pub fn with_ignored(mut self, ignored: &BTreeSet<String>) -> Self {
+        self.ignored = ignored.clone();
+        self
+    }
+
     pub fn excluding(mut self, state: PathBuf) -> Self {
-        self.private = Some(state);
+        self.private = Some(plain_path::plain(&state));
         self
     }
 
     pub(super) fn fresh(&self, row: &Row) -> String {
-        if row.kind == LIST {
-            if let Some((_, excluded)) = row.hash.split_once('/') {
-                return self.filtered_listing(&row.name, excluded);
-            }
+        if row.kind == LIST && row.hash.contains('/') {
+            return self.hashed_now(row);
         }
         let key = (row.kind.clone(), row.name.clone());
         let thread = std::thread::current().id();
         if let Some(hash) = self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(&thread).and_then(|rows| rows.get(&key)) {
             return hash.clone();
         }
-        let hash = match (row.kind.as_str(), &self.commit) {
-            (WT, Some(tree)) => tree.state(&row.name),
-            (STAT, Some(tree)) => match tree.state(&row.name).as_str() {
-                "-" => "-".into(),
-                "d" => "d".into(),
-                _ => "f".into(),
-            },
-            (LIST, Some(tree)) => tree.list(&row.name),
-            (LIST, None) if self.visible.is_some() => self.visible.as_ref().map_or_else(String::new, |v| v.list(&row.name)),
-            _ => self.machine(row),
-        };
+        let hash = self.hashed_now(row);
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).entry(thread).or_default().insert(key, hash.clone());
         hash
     }
 
-    /// The hash of `row` in the worktree and on this machine.
-    fn machine(&self, row: &Row) -> String {
+    pub(super) fn machine(&self, row: &Row) -> String {
         match row.kind.as_str() {
             WT => path_state(&self.top.join(&row.name)),
-            OUT => path_state(Path::new(&row.name)),
-            LIST => list_state(&self.top.join(&row.name)),
+            OUT => {
+                let path = Path::new(&row.name);
+                let hash = self.walks.lock().unwrap_or_else(|e| e.into_inner()).get(path).cloned();
+                hash.unwrap_or_else(|| path_state(path))
+            }
+            LIST => self.names_now(&row.name),
             STAT => exists_as(&self.top.join(&row.name)),
             session::READ => std::env::var_os(&row.name).map_or_else(|| cjin_rows::ABSENT.into(),
                 |value| cjin_rows::program_hash(value.as_encoded_bytes())),
@@ -109,11 +104,11 @@ impl Evaluator {
     }
 }
 
-/// `f` for a file, `d` for a folder, `-` when absent.
 fn exists_as(path: &Path) -> String {
-    match std::fs::metadata(path) {
-        Ok(m) if m.is_dir() => "d".into(),
-        Ok(_) => "f".into(),
-        Err(_) => "-".into(),
+    match read_regular::shape(path) {
+        PathShape::Regular => "f".into(),
+        PathShape::Directory => "d".into(),
+        PathShape::Absent => cjin_rows::ABSENT.into(),
+        PathShape::Special | PathShape::Unreadable => cjin_rows::UNREADABLE.into(),
     }
 }

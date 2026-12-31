@@ -7,7 +7,7 @@ use stand_ins::Repo;
 #[test]
 fn item_2_every_root_a_failed_build_stops_is_recorded_and_none_unvisited_is_cleared() {
     let mut repo = Repo::new();
-    repo.broken = vec!["py:a".into(), "py:b".into()];
+    repo.seen_failing = vec!["py:a".into(), "py:b".into()];
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (report, proved) = repo.prove("zut", None, false, false);
@@ -17,4 +17,5 @@ fn item_2_every_root_a_failed_build_stops_is_recorded_and_none_unvisited_is_clea
     assert_eq!(plan.findings.iter().filter(|f| {
         f.contains("zone:b zut: its tests cannot be known: the last listing of py:b failed") && f.contains("b does not compile")
     }).count(), 1, "{}", plan.text());
+    assert_eq!(plan.exit, 0, "{}", plan.text());
 }

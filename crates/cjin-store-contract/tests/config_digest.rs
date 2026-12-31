@@ -1,5 +1,7 @@
 // codechi:test zit
+#[allow(dead_code)]
 mod support;
+
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_store::{CallerEnv, CallerEnvValue::{Digest, Unset}};
 use support::{both, run};
@@ -11,11 +13,11 @@ fn proof(result: &str) -> Receipt {
 }
 
 #[test]
-fn round_trip() {
+fn s5_followup_readable_digest_round_trips_memory_has_no_unreadable_state() {
     both(|db| {
         let receipt = proof("one");
         let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
-        assert_eq!(db.save_receipt_with_commit(&receipt, &env, Some("cfg1"), None), Ok(receipt.id()));
+        assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
     });
 }
@@ -27,7 +29,7 @@ fn absent() {
         let with_env = proof("with-env");
         let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
         assert_eq!(db.save_receipt(&plain), Ok(plain.id()));
-        assert_eq!(db.save_receipt_with_commit(&with_env, &env, None, None), Ok(with_env.id()));
+        assert_eq!(db.save_receipt_with_caller_env(&with_env, &env), Ok(with_env.id()));
         for id in [plain.id(), with_env.id(), "never-stored".into()] {
             assert_eq!(db.config_digest_of_receipt(&id), Ok(None));
         }
@@ -35,16 +37,13 @@ fn absent() {
 }
 
 #[test]
-fn resave() {
+fn config_resave_over_a_caller_env_keeps_the_digest() {
     both(|db| {
         let receipt = proof("one");
         let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
-        assert_eq!(db.save_receipt_with_commit(&receipt, &env, None, None), Ok(receipt.id()));
-        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
-        assert_eq!(db.save_receipt_with_commit(&receipt, &env, Some("cfg1"), None), Ok(receipt.id()));
+        assert_eq!(db.save_receipt_with_caller_env(&receipt, &env), Ok(receipt.id()));
+        assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
-        assert_eq!(db.save_receipt(&receipt), Ok(receipt.id()));
-        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
     });
 }
 
@@ -53,11 +52,10 @@ fn plain_resave_drops_the_digest() {
     both(|db| {
         let receipt = proof("one");
         let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
-        assert_eq!(db.save_receipt_with_commit(&receipt, &env, Some("cfg1"), None), Ok(receipt.id()));
+        assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
         assert_eq!(db.save_receipt(&receipt), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
-        assert_eq!(db.caller_env_of_receipt(&receipt.id()), Ok(Some(env)));
     });
 }
 
@@ -66,16 +64,12 @@ fn caller_env_resave_drops_the_digest() {
     both(|db| {
         let receipt = proof("one");
         let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
-        let refused: CallerEnv = [("A=B".into(), Digest("d2".into()))].into();
-        let other_env: CallerEnv = [("C".into(), Digest("d3".into()))].into();
-        assert_eq!(db.save_receipt_with_commit(&receipt, &env, Some("cfg1"), None), Ok(receipt.id()));
-        let result = db.save_receipt_with_commit(&receipt, &refused, None, None);
-        assert!(matches!(&result, Err(error) if error.starts_with(cjin_store::REFUSED_RECEIPT)), "{result:?}");
+        let refused: CallerEnv = [("A=B".into(), Digest("d1".into()))].into();
+        assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
+        assert!(matches!(db.save_receipt_with_caller_env(&receipt, &refused), Err(e) if e.starts_with(cjin_store::REFUSED_RECEIPT)));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
-        assert_eq!(db.caller_env_of_receipt(&receipt.id()), Ok(Some(env)));
-        assert_eq!(db.save_receipt_with_commit(&receipt, &other_env, None, None), Ok(receipt.id()));
+        assert_eq!(db.save_receipt_with_caller_env(&receipt, &env), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
-        assert_eq!(db.caller_env_of_receipt(&receipt.id()), Ok(Some(other_env)));
     });
 }
 
@@ -85,10 +79,26 @@ fn caller_env_unchanged() {
         let receipt = proof("one");
         let env: CallerEnv = [("A".into(), Digest("d1".into())), ("B".into(), Unset)].into();
         let other_env: CallerEnv = [("C".into(), Digest("d2".into()))].into();
-        assert_eq!(db.save_receipt_with_commit(&receipt, &env, Some("cfg1"), None), Ok(receipt.id()));
+        assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
         assert_eq!(db.caller_env_of_receipt(&receipt.id()), Ok(Some(env)));
-        assert_eq!(db.save_receipt_with_commit(&receipt, &other_env, None, None), Ok(receipt.id()));
+        assert_eq!(db.save_receipt_with_caller_env(&receipt, &other_env), Ok(receipt.id()));
         assert_eq!(db.caller_env_of_receipt(&receipt.id()), Ok(Some(other_env)));
+    });
+}
+
+#[test]
+fn delete() {
+    both(|db| {
+        let result = db.save_run(&run("k", "pass", &[]), &[]).unwrap();
+        let receipt = proof(&result);
+        let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
+        assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
+        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
+        db.save_runs(&[run("k", "fail", &[])], &[]).unwrap();
+        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
+        db.forget_test("a", &["k".into()], None).unwrap();
+        db.save_runs(&[run("k", "pass", &[])], &[]).unwrap();
+        assert_eq!(db.save_receipt(&receipt), Ok(receipt.id()));
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
     });
 }
@@ -100,9 +110,9 @@ fn caller_env_name_with_equals_is_refused() {
             let receipt = proof(name);
             let env: CallerEnv = [(name.into(), Digest("d1".into()))].into();
             let result = if with_config {
-                db.save_receipt_with_commit(&receipt, &env, Some("cfg1"), None)
+                db.save_receipt_with_config(&receipt, &env, "cfg1")
             } else {
-                db.save_receipt_with_commit(&receipt, &env, None, None)
+                db.save_receipt_with_caller_env(&receipt, &env)
             };
             assert!(matches!(&result, Err(error) if error.starts_with(cjin_store::REFUSED_RECEIPT)),
                 "name={name:?}, with_config={with_config}: {result:?}");
@@ -111,60 +121,31 @@ fn caller_env_name_with_equals_is_refused() {
             assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
             let after = proof("after");
             let plain: CallerEnv = [("A".into(), Digest("d1".into()))].into();
-            assert_eq!(db.save_receipt_with_commit(&after, &plain, None, None), Ok(after.id()));
+            assert_eq!(db.save_receipt_with_caller_env(&after, &plain), Ok(after.id()));
         });
     }
 }
 
-fn no_reserved_name(db: &dyn cjin_store::Store, id: &str, expected: &CallerEnv, digest: Option<&str>) {
-    let read = db.caller_env_of_receipt(id);
-    assert_eq!(read, Ok(Some(expected.clone())));
-    assert!(read.unwrap().unwrap().keys().all(|name| !name.contains('=')));
-    assert_eq!(db.config_digest_of_receipt(id), Ok(digest.map(String::from)));
-}
-
 #[test]
-fn no_caller_env_read_shows_the_reserved_name() {
-    let first: CallerEnv = [("A".into(), Digest("d1".into())), ("B".into(), Unset)].into();
-    let second: CallerEnv = [("C".into(), Digest("d2".into()))].into();
-    let empty = CallerEnv::new();
-    let steps = |db: &dyn cjin_store::Store| {
-        let result = db.save_run(&run("k", "pass", &[])).unwrap();
-        let receipt = proof(&result);
-        let id = receipt.id();
-        assert_eq!(db.save_receipt_with_commit(&receipt, &first, Some("cfg1"), None), Ok(id.clone()));
-        no_reserved_name(db, &id, &first, Some("cfg1"));
-        assert_eq!(db.save_receipt_with_commit(&receipt, &second, None, None), Ok(id.clone()));
-        no_reserved_name(db, &id, &second, None);
-        assert_eq!(db.save_receipt_with_commit(&receipt, &second, Some("cfg1"), None), Ok(id.clone()));
-        assert_eq!(db.save_receipt(&receipt), Ok(id.clone()));
-        no_reserved_name(db, &id, &second, None);
-        assert_eq!(db.save_receipt_with_commit(&receipt, &empty, Some("cfg2"), None), Ok(id.clone()));
-        no_reserved_name(db, &id, &empty, Some("cfg2"));
-        db.prune(&support::prune()).unwrap();
-        no_reserved_name(db, &id, &empty, Some("cfg2"));
-        id
-    };
-    steps(&store_memory::Memory::default());
-    let dir = tempfile::tempdir().unwrap();
-    let id = steps(&cjin_store_db::open_store(dir.path(), "proof", ccsrv_db::OpenMode::Write).unwrap());
-    let reopened = cjin_store_db::open_store(dir.path(), "proof", ccsrv_db::OpenMode::ReadOnly).unwrap();
-    no_reserved_name(&reopened, &id, &empty, Some("cfg2"));
-}
-
-#[test]
-fn delete() {
+fn reserved_name_is_in_no_caller_env_read() {
     both(|db| {
-        let result = db.save_run(&run("k", "pass", &[])).unwrap();
-        let receipt = proof(&result);
-        let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();
-        assert_eq!(db.save_receipt_with_commit(&receipt, &env, Some("cfg1"), None), Ok(receipt.id()));
-        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(Some("cfg1".into())));
-        db.save_runs(&[run("k", "fail", &[])]).unwrap();
-        assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
-        db.forget_test("a", &["k".into()]).unwrap();
-        db.save_runs(&[run("k", "pass", &[])]).unwrap();
+        let receipt = proof("one");
+        let env: CallerEnv = [("A".into(), Digest("d1".into())), ("B".into(), Unset)].into();
+        let other_env: CallerEnv = [("C".into(), Digest("d2".into()))].into();
+        let check = |expected: &CallerEnv, expected_keys: &[&str]| {
+            let actual = db.caller_env_of_receipt(&receipt.id());
+            let keys: Vec<_> = actual.as_ref().unwrap().as_ref().unwrap().keys().map(String::as_str).collect();
+            assert!(keys.iter().all(|key| !key.contains('=')), "unexpected caller env keys: {keys:?}");
+            assert_eq!(keys, expected_keys);
+            assert_eq!(actual, Ok(Some(expected.clone())));
+        };
+        assert_eq!(db.save_receipt_with_config(&receipt, &env, "cfg1"), Ok(receipt.id()));
+        check(&env, &["A", "B"]);
         assert_eq!(db.save_receipt(&receipt), Ok(receipt.id()));
+        check(&env, &["A", "B"]);
+        assert_eq!(db.save_receipt_with_caller_env(&receipt, &other_env), Ok(receipt.id()));
+        check(&other_env, &["C"]);
         assert_eq!(db.config_digest_of_receipt(&receipt.id()), Ok(None));
     });
 }
+

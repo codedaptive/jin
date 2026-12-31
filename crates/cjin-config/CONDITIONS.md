@@ -10,3 +10,7 @@ Pure logic. Parsing only uses the supplied text and diagnostic path. `levels` li
 | `config_from_text` | `levels` holds distinct words of lowercase letters, digits and hyphens. | `levels_are_distinct_words` |
 | `config_from_text` | Zones have one-word distinct names and plain relative paths; no path is held by two zones, the same or nested. | `zones_are_named_and_hold_distinct_plain_paths` |
 | `config_from_text` | This repository's `jin.toml` files are valid and declare their levels and zones. | `this_repositorys_jin_toml_files_are_valid_with_levels_and_zones` |
+| `config_from_text` | A runner name that is empty or holds whitespace is refused as not one word. | `runner_name_empty`, `runner_name_whitespace`, `runner_name_embedded_whitespace` |
+| `config_from_text` | A runner name holding `:` is refused. | `runner_name_colon` |
+| `config_from_text` | A runner name declared twice is refused. | `runner_name_duplicate` |
+| `config_from_text` | A runner name may be the word of another kind. | `runner_name_other_kind_is_legal` |

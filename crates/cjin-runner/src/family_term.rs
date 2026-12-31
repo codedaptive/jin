@@ -1,10 +1,9 @@
-#[cfg(unix)]
-use crate::{Family, ProcessTable};
+use crate::Family;
 
-#[cfg(unix)]
-impl<P: ProcessTable> Family<P> {
+impl Family {
+    #[cfg(unix)]
     pub(crate) fn term(&mut self, root: u32) {
         self.look(root);
-        self.signal(libc::SIGTERM);
+        crate::family_end::signal(&self.seen, libc::SIGTERM);
     }
 }

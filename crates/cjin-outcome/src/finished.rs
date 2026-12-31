@@ -1,6 +1,6 @@
 pub fn cargo_finished(output: &str, names: &[&str]) -> (Vec<Option<(String, String)>>, Option<usize>) {
-    let failures = crate::cargo_failures(output, names);
     let own = crate::own_transcript::own_transcript(output);
+    let failures = crate::own_failures::own_failures(&own, names);
     let mut seen: std::collections::BTreeMap<&str, Vec<&str>> = std::collections::BTreeMap::new();
     let mut running = None;
     for line in own.lines() {

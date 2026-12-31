@@ -15,6 +15,7 @@ fn assert_failed(run: &TestRun) {
 fn an_assertion_that_fails_before_a_teardown_error_is_a_failure() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), TEARDOWN).unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
         let good = TestCase::parse("r:sample/test_a.py::test_good", config).unwrap();
@@ -30,11 +31,12 @@ fn an_assertion_that_fails_before_a_teardown_error_stays_a_failure_when_the_run_
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let text = TEARDOWN.replace("    pass\n", "    import os\n    os._exit(0)\n");
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), text).unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
         let good = TestCase::parse("r:sample/test_a.py::test_good", config).unwrap();
         match Pytest::new(ctx).run_file(&[&bad, &good]) {
-            Err(RunError::Partial(kept)) => {
+            Err(RunError { ending: Ending::Partial, kept, .. }) => {
                 assert_failed(kept[0].as_ref().expect("the reported failure was lost"));
                 assert!(kept[1].is_none(), "{kept:?}");
             }
@@ -52,12 +54,13 @@ fn a_failure_kept_from_incomplete_scans_keeps_what_the_tracer_saw_it_read() {
         let test = "import os\n\ndef test_bad():\n    assert open('sample/data.txt').read() == 'other', 'only_bad'\n\n\
             def test_exit():\n    os._exit(0)\n";
         std::fs::write(top.join(files[0]), test).unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
         let exit = TestCase::parse("r:sample/test_a.py::test_exit", config).unwrap();
         let data = ctx.evaluator.now(cjin_rows::WT, files[1]);
         match Pytest::new(ctx).run_file(&[&bad, &exit]) {
-            Err(RunError::Partial(kept)) => {
+            Err(RunError { ending: Ending::Partial, kept, .. }) => {
                 let failure = kept[0].as_ref().expect("the reported failure was lost");
                 assert_eq!(failure.outcome, "fail", "{failure:?}");
                 assert!(failure.rows.contains(&data), "the failure kept none of what it read: {:?}", failure.rows);

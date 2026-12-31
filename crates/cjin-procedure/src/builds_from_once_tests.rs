@@ -1,25 +1,47 @@
-use super::target;
-use cjin_cases::{RunnerConfig, TestCase};
+// codechi:test zut
+use crate::{builds_from_once::BuildsFromOnce, Runners};
+use cjin_cases::{JinConfig, RunnerConfig, TestCase};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+#[derive(Default)]
+pub(super) struct StandIn {
+    pub first: Option<bool>,
+    pub second: Option<bool>,
+    pub calls: AtomicUsize,
+}
+
+impl Runners for StandIn {
+    fn runner(&self, _: &str) -> &dyn Runner { self }
+}
+
+impl Runner for StandIn {
+    fn tool_versions(&self, _: &RunnerConfig, _: &std::path::Path) -> Option<Vec<(String, String)>> { None }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
+    fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> { unreachable!() }
+    fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
+    fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { unreachable!() }
+
+    fn builds_from(&self, _: &TestCase, file: &str) -> Option<bool> {
+        self.calls.fetch_add(1, Ordering::Relaxed);
+        if file == "a/data/y.rs" { self.first } else { self.second }
+    }
+}
 
 #[test]
-fn target_keys() {
-    for (kind, id, expected) in [
-        ("cargo", "rust:crates/app/unit/app::first", "crates/app/unit/app"),
-        ("cargo", "rust:crates/app/unit/app::second", "crates/app/unit/app"),
-        ("cargo", "rust:crates/app/bin/app::first", "crates/app/bin/app"),
-        ("cargo", "rust:crates/app/test/app::first", "crates/app/test/app"),
-        ("cargo", "rust:crates/app/doc/app::first", "crates/app/doc/app"),
-        ("swift", "mac:Tests/App.swift::App.first()", "Tests/App.swift"),
-        ("swift", "mac:Tests/App.swift::App.second()", "Tests/App.swift"),
-        ("pytest", "py:test_a.py::test_one", "test_a.py"),
-        ("pytest", "py:test_b.py::test_one", "test_b.py"),
+fn asks_once_per_target_and_file() {
+    let runner = RunnerConfig { name: "rs".into(), kind: "cargo".into(), roots: vec![], program: None };
+    let config = JinConfig { runners: vec![runner], ..Default::default() };
+    let case = |id| TestCase::parse(id, &config.runners[0]).unwrap();
+    for (id, file, expected) in [
+        ("rs:a/unit/a::two", "a/data/y.rs", 1),
+        ("rs:a/bin/a::one", "a/data/y.rs", 2),
+        ("rs:a/unit/a::one", "a/data/z.rs", 2),
     ] {
-        let runner = RunnerConfig {
-            name: id.split_once(':').unwrap().0.into(),
-            kind: kind.into(),
-            roots: Vec::new(),
-            program: None,
-        };
-        assert_eq!(target(&TestCase::parse(id, &runner).unwrap()), expected, "{id}");
+        let runners = StandIn::default();
+        let once = BuildsFromOnce::new(&config, &runners);
+        once.ask(&case("rs:a/unit/a::one"), "a/data/y.rs");
+        once.ask(&case(id), file);
+        assert_eq!(runners.calls.load(Ordering::Relaxed), expected, "{id} {file}");
     }
 }

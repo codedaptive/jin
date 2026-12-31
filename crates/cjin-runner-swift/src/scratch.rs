@@ -1,10 +1,12 @@
-use crate::Swift;
+use crate::{Swift, shown};
 use std::path::PathBuf;
 
 impl Swift<'_> {
-    pub(crate) fn scratch(&self, root: &str, end: Option<std::time::Instant>) -> Result<PathBuf, String> {
-        let path = self.builds.hold(root, end)?;
-        if let Some(line) = self.builds.unplaced() { self.note(line); }
+    pub(crate) fn scratch(&self, root: &str) -> Result<PathBuf, cjin_runner::StepFault> {
+        if self.planning {
+            return Err(format!("{}: Swift needs a working folder, and a call that writes nothing makes no folder. Next: cjin prove.", shown(root)).into());
+        }
+        let path = self.builds.hold(root)?;
         if let Some(line) = self.builds.started(root) {
             self.note(&line);
         }

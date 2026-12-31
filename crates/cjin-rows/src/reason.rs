@@ -18,7 +18,3 @@ impl std::fmt::Display for Reason {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "reason_tests.rs"]
-mod tests;

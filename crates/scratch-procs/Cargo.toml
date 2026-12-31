@@ -1,0 +1,13 @@
+[package]
+name = "scratch-procs"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+plain-path = { path = "../plain-path" }
+procio = { path = "../procio" }
+tempfile = "3"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

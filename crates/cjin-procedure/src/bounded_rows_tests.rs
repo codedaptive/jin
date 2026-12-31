@@ -1,15 +1,19 @@
 use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use cjin_rows::UNCHECKED;
-use cjin_rows::{ReadRows, Row, RowSource};
+use cjin_rows::{ReadRows, Row, RowSource, RunEvidence};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 #[derive(Default)]
-struct Rows {
+pub(super) struct Rows {
     calls: AtomicUsize,
     list_calls: AtomicUsize,
+    walks: AtomicUsize,
+    evidence: Mutex<Vec<Option<RunEvidence>>>,
+    outside_fault: Option<String>,
     ticks: AtomicU64,
 }
 
@@ -26,7 +30,23 @@ impl RowSource for Rows {
         false
     }
 
+    fn passed_over(&self, rel: &str) -> bool {
+        rel == "skip/me"
+    }
+
     fn forget(&self) {}
+
+    fn walk_outside_again(&self) {
+        self.walks.fetch_add(1, Ordering::SeqCst);
+    }
+
+    fn outside_files(&self) -> Vec<String> {
+        vec!["/outside/a".into(), "/outside/b".into()]
+    }
+
+    fn outside_fault(&self) -> Option<String> {
+        self.outside_fault.clone()
+    }
 
     fn now(&self, kind: &str, name: &str) -> Row {
         Row::new(kind, name, "hash")
@@ -47,15 +67,75 @@ impl RowSource for Rows {
         &self,
         _reads: &BTreeSet<PathBuf>,
         _kinds: &BTreeMap<PathBuf, &'static str>,
+        _failed_reads: &BTreeSet<PathBuf>,
         _tracked: &BTreeSet<String>,
         _created: &BTreeSet<PathBuf>,
     ) -> ReadRows {
         ReadRows { rows: Vec::new(), untracked: Vec::new(), outputs: BTreeSet::new() }
     }
 
-    fn changed_since(&self, _rows: &[Row], _started: SystemTime) -> Option<String> {
+    fn changed_since(&self, _: &[Row], _: SystemTime, evidence: Option<&RunEvidence>) -> Option<String> {
+        self.evidence.lock().unwrap().push(evidence.cloned());
         None
     }
+}
+
+#[test]
+fn changed_since_forwards_each_runs_evidence_unchanged() {
+    let rows = Rows::default();
+    let bounded = BoundedRows::new(&rows, &|| Duration::ZERO, CHECK_BUDGET);
+    let traced = RunEvidence {
+        created: BTreeSet::from(["/work/new".into()]),
+        removed: BTreeSet::from(["/work/gone".into()]),
+        renamed: BTreeMap::from([("/work/to".into(), "/work/from".into())]),
+        unresolved: BTreeSet::from(["/work/new".into()]),
+    };
+    let runs = [Some(traced), None, Some(RunEvidence::default())];
+    for evidence in &runs {
+        let _ = bounded.changed_since(&[], SystemTime::UNIX_EPOCH, evidence.as_ref());
+    }
+    assert_eq!(rows.evidence.lock().unwrap().as_slice(), &runs);
+}
+
+#[test]
+fn passed_over_is_forwarded_to_the_source() {
+    let rows = Rows::default();
+    let clock = || Duration::ZERO;
+    let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+    let mut failures = Vec::new();
+    for (rel, expected) in [("skip/me", true), ("src/a.rs", false)] {
+        let actual = bounded.passed_over(rel);
+        if actual != expected {
+            failures.push((rel, expected, actual));
+        }
+    }
+    assert!(failures.is_empty(), "failed rows (path, expected, actual): {failures:?}");
+}
+
+#[test]
+fn walk_outside_again_is_forwarded_to_the_source() {
+    let rows = Rows::default();
+    let clock = || Duration::from_secs(rows.ticks.load(Ordering::SeqCst));
+    let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+    bounded.walk_outside_again();
+    assert_eq!(rows.walks.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn outside_files_is_forwarded_to_the_source() {
+    let rows = Rows::default();
+    let clock = || Duration::ZERO;
+    let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+    assert_eq!(bounded.outside_files(), vec!["/outside/a".to_string(), "/outside/b".to_string()]);
+}
+
+#[test]
+fn outside_fault_preserves_the_source_error_without_spending_the_budget() {
+    let text = "4:~/x\ntool fault: no-home";
+    let rows = Rows { outside_fault: Some(text.into()), ..Rows::default() };
+    let bounded = BoundedRows::new(&rows, &|| Duration::ZERO, Duration::ZERO);
+    assert_eq!(bounded.outside_fault().as_deref(), Some(text));
+    assert_eq!(bounded.deadline(), None);
 }
 
 #[test]
@@ -152,4 +232,61 @@ fn current_stops_checking_once_the_budget_is_spent() {
             assert_eq!(bounded.deadline(), None, "{name}: deadline");
         }
     }
+}
+
+#[test]
+fn check_reads_unbudgeted_inside_the_gone_file_look() {
+    let mut failures = Vec::new();
+    for (case, spent, disarmed) in [("fresh", false, false), ("armed", true, false), ("disarmed", true, true)] {
+        let rows = Rows::default();
+        let ticks = AtomicU64::new(0);
+        let clock = || Duration::from_secs(ticks.fetch_add(61, Ordering::SeqCst));
+        let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+        let look = |row: &Row| cjin_discovery::during_look(|| bounded.current(row));
+        let mut check = |property: &str, passes: bool| {
+            if !passes {
+                failures.push(format!("{case}: {property}"));
+            }
+        };
+        if !spent {
+            let late = Row::new("wt", "late", "late-hash");
+            let other = Row::new("wt", "other", "other-hash");
+            check("late read", look(&late) == "late-hash");
+            check("no deadline", bounded.deadline().is_none());
+            check("no memo", bounded.checked() == 0);
+            check("no misses", bounded.unchecked() == 0);
+            check("budget intact", bounded.current(&other) == "other-hash");
+            continue;
+        }
+        let first = Row::new("wt", "first", "first-hash");
+        let gone = Row::new("wt", "gone", "gone-hash");
+        let never = Row::new("wt", "never", "never-hash");
+        check("first read", bounded.current(&first) == "first-hash");
+        check("first memoized", bounded.checked() == 1);
+        check("look before the deadline", look(&gone) == "gone-hash");
+        check("look fires no deadline", bounded.deadline().is_none());
+        check("look marks nothing missed", bounded.unchecked() == 0);
+        check("look memoizes nothing", bounded.checked() == 1);
+        check("gone skipped", bounded.current(&gone) == UNCHECKED);
+        if disarmed {
+            bounded.disarm();
+        }
+        let deadline = bounded.deadline();
+        check("deadline fired", deadline.is_some());
+        check("gone missed", bounded.unchecked() == 1);
+        for row in [&first, &never, &gone] {
+            let calls = rows.calls.load(Ordering::SeqCst);
+            for (property, passes) in [
+                ("answer", look(row) == row.hash),
+                ("source read", rows.calls.load(Ordering::SeqCst) == calls + 1),
+                ("deadline", bounded.deadline() == deadline),
+                ("checked", bounded.checked() == 1),
+                ("unchecked", bounded.unchecked() == 1),
+            ] {
+                check(&format!("{} {property}", row.hash), passes);
+            }
+        }
+        check("gone still skipped", bounded.current(&gone) == UNCHECKED);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

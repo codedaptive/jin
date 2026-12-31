@@ -8,7 +8,7 @@ pub(crate) fn split_roots(
     let mut named = Vec::new();
     let present = runners.iter().map(|runner| {
         let (kept, gone): (Vec<_>, Vec<_>) = runner.roots.iter().cloned().partition(|root| !left_out_root(&root.path, left_out, folders));
-        named.extend(gone.iter().map(|root| format!("{}:{}", runner.name, root.path)));
+        named.extend(gone.iter().map(|root| cjin_cases::source_key(&runner.name, &root.path)));
         RunnerConfig { roots: kept, ..runner.clone() }
     }).collect();
     (present, named)

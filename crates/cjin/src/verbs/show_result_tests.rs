@@ -2,20 +2,16 @@
 use super::show_result::show_result;
 
 #[test]
-fn show_result_takes_one_result_id_and_refuses_a_flag_or_a_second_word() {
-    let refused = |word: &str| Err(format!("4:show does not take {word}.\ntool fault: usage; slower path: cjin show --help"));
-    for (args, expected) in [
-        (&[][..], Ok((None, false))),
-        (&["18f2c3a0b1c2d3e4-f04a-0"], Ok((Some("18f2c3a0b1c2d3e4-f04a-0"), false))),
-        (&["--gaps"], refused("--gaps")),
-        (&["x", "y"], refused("y")),
-        (&["-x", "y"], refused("-x")),
-        (&["id", "--json"], Ok((Some("id"), true))),
-        (&["--json", "id"], Ok((Some("id"), true))),
-        (&["--json"], refused("--json")),
-        (&["id", "--json", "--json"], refused("--json")),
+fn show_result_accepts_only_one_optional_id() {
+    assert_eq!(show_result(&[]), Ok(None));
+    assert_eq!(show_result(&["r1".into()]), Ok(Some("r1")));
+    for (args, cause) in [
+        (vec!["--gaps".into()], "show does not take --gaps."),
+        (vec!["r1".into(), "r2".into()], "show does not take r2."),
+        (vec!["-x".into(), "r1".into()], "show does not take -x."),
     ] {
-        let args: Vec<String> = args.iter().map(|arg| arg.to_string()).collect();
-        assert_eq!(show_result(&args), expected, "{args:?}");
+        let error = show_result(&args).unwrap_err();
+        assert!(error.contains(cause), "{args:?}: {error}");
+        assert!(error.ends_with("tool fault: usage; slower path: cjin show --help"), "{error}");
     }
 }

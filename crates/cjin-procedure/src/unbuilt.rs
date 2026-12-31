@@ -1,15 +1,11 @@
 use crate::builds_from_once::BuildsFromOnce;
 use crate::scope::{within, Changed, Scope};
-use crate::World;
 use cjin_cases::TestCase;
-use cjin_rows::{Row, LIST};
+use cjin_rows::{never_equal, Row, LIST};
 use std::collections::BTreeSet;
 
-pub(crate) fn unbuilt(world: &World, once: &BuildsFromOnce, scope: &Scope, changed: &Changed, case: &TestCase, row: &Row, observed: &[Row]) -> bool {
-    if row.kind != LIST || observed.contains(row) {
-        return false;
-    }
-    if world.config.runner(&case.runner).is_none() {
+pub(crate) fn unbuilt(once: &BuildsFromOnce, scope: &Scope, changed: &Changed, case: &TestCase, row: &Row, observed: &[Row]) -> bool {
+    if row.kind != LIST || never_equal(&row.hash) || observed.contains(row) {
         return false;
     }
     let below: BTreeSet<&String> = changed.files.iter().chain(&scope.moved)

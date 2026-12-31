@@ -2,6 +2,7 @@ use std::ops::Range;
 use std::time::Duration;
 
 use crate::hang_watch::HangWatch;
+use crate::limit_reached::limit_reached;
 use crate::run_spec::RunSpec;
 use crate::stop_cause::StopCause;
 
@@ -12,19 +13,22 @@ impl StopCause {
         read: Range<Duration>,
         output_len: u64,
         tree_cpu: Option<Duration>,
-        told: bool,
-    ) -> Option<StopCause> {
-        if told {
-            return Some(StopCause::Told);
-        }
+        told_at: Option<Duration>,
+        told_due: bool,
+    ) -> (Option<StopCause>, bool) {
         let elapsed = read.end;
-        if watch.output_len != Some(output_len) {
-            watch.heard = elapsed;
-        }
-        let quiet = spec.quiet.is_some_and(|most| elapsed.saturating_sub(watch.heard) >= most);
-        if watch.observe(read, output_len, tree_cpu) || quiet {
-            return Some(StopCause::Hung);
-        }
-        spec.limit.is_some_and(|limit| elapsed >= limit).then_some(StopCause::OverLimit)
+        let hung_at = watch.observe(read, output_len, tree_cpu).then(|| watch.samples[0].1 + watch.window);
+        let limit_at = limit_reached(spec, elapsed, told_at);
+        let first = [
+            told_at.map(|at| (at, StopCause::Told)),
+            limit_at.map(|at| (at, StopCause::OverLimit)),
+            hung_at.map(|at| (at, StopCause::Hung)),
+        ]
+        .into_iter()
+        .flatten()
+        .min_by_key(|&(at, _)| at)
+        .map(|(_, cause)| cause);
+        let kill_due = told_due || limit_at.is_some() || first == Some(StopCause::Hung);
+        (first, first.is_some() && kill_due)
     }
 }

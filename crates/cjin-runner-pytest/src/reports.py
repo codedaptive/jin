@@ -80,7 +80,7 @@ def results():
     rows = collection_skips()
     for node, phases in reports.items():
         names, statuses, texts, times = zip(*phases)
-        if stopping is not None and names in (("setup",), ("setup", "call")):
+        if stopping and names in (("setup",), ("setup", "call")):
             continue
         if names not in (("setup", "call", "teardown"), ("setup", "teardown")):
             return {}

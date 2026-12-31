@@ -1,13 +1,13 @@
+// codechi:test zut
 use super::inputs_not_known;
+use std::path::Path;
 
 #[test]
-fn names_the_program_and_each_test() {
-    for (program, ids, expected) in [
-        ("tool", &["r:a/test/suite::one"][..],
-            "tool (inputs not known): results cover every tracked file for r:a/test/suite::one"),
-        ("tool/bin/toolbin", &["r:a/test/suite::one", "r:a/test/suite::two"][..],
-            "tool/bin/toolbin (inputs not known): results cover every tracked file for r:a/test/suite::one, r:a/test/suite::two"),
+fn reports_programs_in_order_and_why_inputs_are_not_known() {
+    for (programs, why, expected) in [
+        (vec![Path::new("target/suite-a")], "dep-info is gone", "target/suite-a (inputs not known): dep-info is gone"),
+        (vec![Path::new("target/suite-b"), Path::new("target/suite-a")], "missing", "target/suite-b, target/suite-a (inputs not known): missing"),
     ] {
-        assert_eq!(inputs_not_known(program, ids), expected, "{program}");
+        assert_eq!(inputs_not_known(&programs, why), expected);
     }
 }

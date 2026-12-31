@@ -1,7 +1,8 @@
-// codechi:test zut
+// codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_discovery::discover_all;
-use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};
+use cjin_discovery::discover_picked;
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use store_memory::Memory;
@@ -9,9 +10,9 @@ use store_memory::Memory;
 struct Fake(AtomicUsize);
 
 impl Runner for Fake {
-    fn list(&self, _: &ListingCall) -> Result<Discovery, ListingError> {
+    fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Ok(Discovery { tests: vec![], ignored: vec![], rows: vec![], needs_features: vec![], needs_features_folders: Default::default() })
+        Ok(Discovery { ..Discovery::default() })
     }
 
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
@@ -21,21 +22,23 @@ impl Runner for Fake {
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> {
         Ok(None)
     }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
+    fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> { None }
 }
 
 #[test]
-fn rework3_told_stop_takes_precedence_over_a_passed_bound() {
+fn a_stop_after_the_bound_passed_is_the_bound() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0));
     cjin_runner::bound_invocation(Instant::now());
     cjin_runner::request_stop();
-    let result = discover_all(&configs, &Default::default(), &|_| &runner, &|_, _| {}, &|_| "1".into(), &|_| "1".into(), &db, std::time::Duration::from_secs(360));
+    let result = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| false);
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 0);
     let (_, _, _, refused) = result.unwrap();
-    let (source, text) = refused.stopped.unwrap();
+    let (source, text, kind) = refused.stopped.unwrap();
     assert_eq!(source, "s:a");
-    assert!(cjin_runner::ended_by_stop(&text), "{text}");
-    assert!(!text.contains("--within"), "{text}");
+    assert_eq!(kind, StopKind::Bound);
+    assert_eq!(text, "a listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.");
 }

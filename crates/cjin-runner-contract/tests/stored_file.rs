@@ -10,7 +10,7 @@ use std::{fs, path::Path};
 
 pub fn check(driver: &Path) {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     fs::create_dir_all(top.join("a/src")).unwrap();
     fs::write(top.join("a/Cargo.toml"), "[package]\nname='a'\nversion='0.1.0'\n").unwrap();
     fs::write(top.join("a/src/lib.rs"), "#[test] fn t() {}\n").unwrap();
@@ -25,14 +25,15 @@ pub fn check(driver: &Path) {
     let tracked = ["a/Cargo.toml".into(), "a/src/lib.rs".into(), "Package.swift".into()].into();
     let tracer = tracer_fake::Fake::new([]);
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     let ctx = Execution {
         config: &config, tracked: &tracked, evaluator: &evaluator, state: &state,
-        tracer: &tracer, events: None,
+        tracer: &tracer, tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let store = store_memory::Memory::default();
     let cargo = Cargo::new(ctx).with_build_reads(&store);
-    let swift = Swift::new(ctx, None, 1);
+    let swift = Swift::new(ctx, None);
     let python = Pytest::new(ctx);
     let fake = runner_fake::Fake::default();
     let check = |runner: &dyn Runner, name, id, expected| {

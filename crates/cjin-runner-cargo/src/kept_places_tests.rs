@@ -21,11 +21,11 @@ impl RowSource for Source {
     fn current(&self, row: &Row) -> String { row.hash.clone() }
     fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
     fn rows_from_reads(
-        &self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
+        &self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
     ) -> ReadRows {
         ReadRows { rows: vec![], untracked: vec![], outputs: BTreeSet::new() }
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { None }
 }
 
 const ID: &str = "r:a/unit/a::x_tests::t";
@@ -36,7 +36,7 @@ fn with_runner(store: &Memory, body: impl FnOnce(&Cargo)) {
     let tracer = tracer_fake::Fake::new([]);
     let tracked: BTreeSet<String> = [FILE.to_string()].into();
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source, state: Path::new("/nonexistent-amk-placement/state"),
-        tracer: &tracer, events: None };
+        tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     body(&Cargo::new(ctx).with_build_reads(store));
 }
 

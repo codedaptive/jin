@@ -23,7 +23,7 @@ pub fn draft(units: &[(String, String)]) -> (Vec<ZoneConfig>, Vec<String>) {
         if zones.iter().any(|z| z.name == zone_name) {
             zone_name = format!("{zone_name}-{}", folder.rsplit('/').next().unwrap_or(folder));
         }
-        zones.push(ZoneConfig { name: zone_name, paths: vec![folder.clone()] });
+        zones.push(ZoneConfig { name: zone_name, paths: vec![folder.clone()], shared: false });
     }
     (zones, left)
 }

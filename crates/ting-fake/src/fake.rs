@@ -1,21 +1,18 @@
-use cjin_ting::{Declaration, Passage, Reach, TestFile, Ting, TingError};
-use std::collections::BTreeMap;
+use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, Ting, TingError};
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Instant;
 
-/// An in-memory index with fixed answers.
 #[derive(Default)]
 pub struct Fake {
-    /// Indexed test files in listing order.
     pub files: Vec<TestFile>,
-    /// Reach for each changed file.
     pub reaches: BTreeMap<String, Reach>,
-    /// Known routes keyed by test and zone paths.
     pub passages: BTreeMap<(String, Vec<String>), Passage>,
-    /// Where each function or method is declared, by its name.
     pub declarations: BTreeMap<String, Vec<Declaration>>,
+    pub cut_short: BTreeMap<String, String>,
 }
 
 impl Ting for Fake {
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
+    fn test_files(&self, _left_out: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> {
         Ok(self.files.clone())
     }
 
@@ -41,7 +38,16 @@ impl Ting for Fake {
         Ok(self.passages.get(&(test.into(), zone_paths.to_vec())).copied().unwrap_or(Passage::CannotSay))
     }
 
-    fn declared(&self, name: &str) -> Result<Vec<Declaration>, TingError> {
-        Ok(self.declarations.get(name).cloned().unwrap_or_default())
+    fn declared_all(&self, names: &[String], under: &str, _end: Instant)
+        -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> {
+        let mut out = BTreeMap::new();
+        for name in names {
+            out.insert(name.clone(), match self.cut_short.get(name) {
+                Some(text) => Err(NotReady::CutShort(text.clone())),
+                None => Ok(self.declarations.get(name).into_iter().flatten()
+                    .filter(|d| cjin_ting::is_under(&d.path, under)).cloned().collect()),
+            });
+        }
+        Ok(out)
     }
 }

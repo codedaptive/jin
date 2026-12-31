@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::ToolFault;
+use crate::{ToolFault, READ_ONLY_REFUSAL};
 
 #[test]
 fn line() {
@@ -56,6 +56,50 @@ fn internal() {
 }
 
 #[test]
+fn test_file_missing() {
+    assert_eq!(
+        ToolFault::test_file_missing(),
+        ToolFault::new("test-file-missing", "The same command: the next listing drops a deleted file; if it repeats, report it")
+    );
+}
+
+#[test]
+fn listing_incomplete() {
+    assert_eq!(
+        ToolFault::listing_incomplete(),
+        ToolFault::new("listing-incomplete", "The same command once the runner lists its tests whole")
+    );
+}
+
+#[test]
+fn listing_incomplete_at_init() {
+    assert_eq!(
+        ToolFault::listing_incomplete_at_init(),
+        ToolFault::new("listing-incomplete", "The same command once the runner lists its tests whole, or the declarations written by hand")
+    );
+}
+
+#[test]
+fn store_not_ready() {
+    assert_eq!(
+        ToolFault::store_not_ready(),
+        ToolFault::new("store-not-ready", "The same command once the store is ready; if it stays slow, cjin prune first")
+    );
+}
+
+#[test]
+fn read_only_refusal_tag() {
+    assert_eq!(READ_ONLY_REFUSAL, "a write reached a store Jin opened read-only and the store refused it");
+}
+
+#[test]
 fn json() {
-    assert_eq!(ToolFault::new("git", "run git").json(), serde_json::json!({"reason": "git", "slower_path": "run git"}));
+    let mut uncovered = ToolFault::new("no-runner", "add roots");
+    uncovered.paths.push("a/x.rs".into());
+    for (fault, expected) in [
+        (ToolFault::new("git", "run git"), serde_json::json!({"reason": "git", "slower_path": "run git"})),
+        (uncovered, serde_json::json!({"reason": "no-runner", "slower_path": "add roots", "paths": ["a/x.rs"]})),
+    ] {
+        assert_eq!(fault.json(), expected, "{}", fault.reason);
+    }
 }

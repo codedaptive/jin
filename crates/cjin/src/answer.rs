@@ -1,5 +1,7 @@
 use crate::answered::answered;
+use crate::call_elapsed::call_elapsed;
 use crate::output_deadline::OUTPUT_DEADLINE;
+use crate::tool_fault_log::{meet_said, FAULTS_MET};
 use crate::unwritten::Unwritten;
 use crate::wait_written::wait_written;
 use crate::write_whole::write_whole;
@@ -28,7 +30,9 @@ pub(crate) fn answer(text: &str, exit: i32) -> i32 {
             .map_err(Unwritten::Failed)?;
         wait_written(&rx, deadline, &cjin_runner::stop_requested)
     });
-    let (code, lines) = answered(result, exit);
+    let (code, lines) = answered(result, exit, cjin_runner::take_held_open_line);
+    meet_said(&FAULTS_MET, &lines.join("\n"), call_elapsed());
+    crate::tool_fault_log::log_on_stderr();
     for line in lines {
         let _ = writeln!(stderr(), "{line}");
     }

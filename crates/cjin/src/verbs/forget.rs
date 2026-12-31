@@ -1,42 +1,19 @@
-use crate::context::open_context;
-use crate::store_call::{CallKind, StoreCall};
-use crate::on_unusable::OnUnusable;
+use crate::context::{open_context, Context};
+use crate::store_call::StoreCall;
+use crate::with_call::with_call;
+use crate::with_joined_runners::with_joined_runners;
+use crate::with_prune_context::with_prune_context;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
-use cjin_repo::Repository;
+use cjin_repo::{FileStates, Repository};
 use cjin_repo_git::Git;
-use cjin_store::{groups_for, Counted, Observation};
-use std::collections::{HashMap, HashSet};
-
-#[derive(Default)]
-struct Judged<'a> {
-    kept: Vec<&'a Observation>,
-    held: Vec<String>,
-    missing: Vec<String>,
-}
-
-fn judged<'a>(
-    test: &str,
-    observations: &'a HashMap<(String, String), Vec<Observation>>,
-    holding: HashSet<String>,
-    output: impl Fn(&str) -> Result<Option<String>, String>,
-) -> Result<Judged<'a>, String> {
-    let mut judged = Judged::default();
-    for ((t, key), rows) in observations {
-        if t != test {
-            continue;
-        }
-        match cjin_store::counted(rows, &output)? {
-            Counted::Missing(id) => judged.missing.push(id),
-            Counted::Kept(results) if !results.is_empty() && holding.contains(key) => {
-                judged.kept.extend(results);
-                judged.held.push(key.clone());
-            }
-            Counted::Kept(_) => {}
-        }
-    }
-    Ok(judged)
-}
+use cjin_report::Report;
+use cjin_runner::RunFault;
+use super::judge::judge;
+use super::judged::Judged;
+use cjin_store::{counted, CallKind, Counted, Observation};
+use std::collections::HashSet;
+use std::time::Instant;
 
 pub(crate) fn forget(args: &[String]) -> i32 {
     let test = args.iter().find(|a| !a.starts_with("--"));
@@ -44,56 +21,124 @@ pub(crate) fn forget(args: &[String]) -> i32 {
     let (Some(test), Some(because)) = (test, because) else {
         return super::problem(
             Default::default(),
-            "4:forget needs <test> --because \"<reason>\".\n\
-             tool fault: usage; slower path: cjin forget --help",
+            &RunFault::Failed("4:forget needs <test> --because \"<reason>\".\n\
+                tool fault: usage; slower path: cjin forget --help".into()),
             false,
             false,
+            &|_| {},
         );
     };
-    let done = (|| -> Result<Option<usize>, String> {
-        let ctx = open_context(true)?;
-        let states = Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
-        let call = StoreCall::new(CallKind::Forget);
-        with_store(&ctx, OpenMode::Write, &call, OnUnusable::Empty, &mut |db| {
-            let named = std::slice::from_ref(test);
-            let mut regs = db.registrations_of(named)?;
-            if regs.latest_key.get(test) == Some(&cjin_store::Newest::Unusable) {
-                call.newest_missing(test, "its inputs cannot be read");
-                regs.by_test.remove(test);
+    let mut report = Report::default();
+    let done = open_context(true).and_then(|ctx| {
+        if ctx.repo.id.is_none() { return Ok((None, None)); }
+        let states = Git.file_states(&ctx.repo.top).map_err(cjin_procedure::git_fault)?;
+        forget_in(ctx, &states, test, because, &mut report)
+    });
+    match done {
+        Ok((count, stop)) => {
+            let mut text = format!("{}\n", super::forgot_line::forgot_line(test, count.unwrap_or(0)));
+            text.extend(report.findings.iter().map(|line| crate::finding_line::finding_line(line) + "\n"));
+            let Some(e) = stop else {
+                return crate::answer::answer(&text, 0);
+            };
+            let (exit, message) = crate::error_exit::error_exit(&e, false, false, report.receipt_written);
+            if exit != 5 {
+                return super::problem(report, &e, false, false, &|_| {});
             }
-            let groups = groups_for(db, regs.by_test.get(test).into_iter().flatten().flat_map(|(_, rows)| rows))?;
+            let told = super::error_told::error_told(report.receipt_written, cjin_runner::runs_ended(), &crate::stop_said::stop_said)
+                .and_then(super::stop_ending::stop_ending)
+                .map(|line| line + "\n")
+                .unwrap_or_default();
+            if !message.is_empty() {
+                text.push_str(&message);
+                text.push('\n');
+            }
+            crate::answer::answer(&(text + &told), 5)
+        }
+        Err(e) => super::problem(report, &e, false, true, &|_| {}),
+    }
+}
+
+fn forget_in(
+    ctx: Context, states: &FileStates, test: &str, because: &str, report: &mut Report,
+) -> Result<(Option<usize>, Option<RunFault>), RunFault> {
+    let started = Instant::now();
+    let clock = move || started.elapsed();
+    let events = |_| cjin_rows::WatchedChanges::default();
+    let call = StoreCall::new();
+    let owned = [test.to_string()];
+    with_store(&ctx, OpenMode::Write, &call, &mut |db| {
+        let head = || Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
+        let (result, lines) = with_call(db, &call, Some(CallKind::Forget), &ctx.repo.top, head, || {
+            let named = &owned[..];
+            let regs = db.registrations_of(named)?;
+            let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), RunFault>| {
+                with_joined_runners(&ctx, db, &call, &events, None, &clock, false, None, crate::look_permit::look_permit(), |runners, _| body(runners))
+            };
+            let mut holding = HashSet::new();
+            if regs.by_test.contains_key(test) {
+                ctx.evaluator.set_up()?;
+                join(&mut |runners| {
+                    holding = cjin_procedure::holding_keys(
+                        &ctx.config, &ctx.repo.top, &Git, states, &ctx.evaluator, runners, db, test,
+                    )?.into_iter().collect();
+                    Ok(())
+                })?;
+            }
             let observations = db.observations_of(named)?;
-            let Judged { kept, held, missing } = judged(
-                test,
-                &observations,
-                cjin_procedure::holding_keys(&ctx.config, &states, &ctx.evaluator, test, &regs, &groups)
-                    .into_iter().collect(),
-                |id| db.output_for(id),
+            let Judged { pooled, held, reasons, ids } = judge(
+                test, &regs, &observations, holding, |id| db.output_for(id), |id| db.observation_of(id),
             )?;
-            if !missing.is_empty() {
-                call.results_unreadable(test, &missing);
+            if !reasons.is_empty() {
+                call.record_unreadable(test, &reasons, &ids);
             }
-            if let Some(held @ ("pass" | "fail")) = cjin_procedure::answer_of(&kept).map(|a| a.outcome).as_deref() {
+            if let Some(outcome) = refused(test, pooled, |id| db.output_for(id))? {
                 return Err(format!(
-                    "4:{test} has a {held}. forget clears only an error or a dispute.\n\
+                    "4:{test} has a {outcome}. forget clears only an error or a dispute.\n\
                      tool fault: not-forgettable; slower path: prove after the change"
-                ));
+                ).into());
             }
-            let mut keys = cjin_procedure::clearable_keys(test, &observations, &|id| db.output_for(id))?;
+            let mut keys = cjin_procedure::clearable_keys(
+                test, &observations, regs.unreadable_inputs.get(test), &|id| db.output_for(id),
+            )?;
             keys.extend(held.into_iter().filter(|key| !keys.contains(key)).collect::<Vec<_>>());
             if keys.is_empty() {
-                return Ok(None);
+                return Ok((None, None));
             }
-            let count = db.forget_test(test, &keys)?;
-            call.or_missing(|| db.save_finding("forgotten", test, &[], because))?;
-            Ok(Some(count))
-        })
-    })();
-    match done {
-        Ok(None) => crate::answer::answer(&format!("{test} has no result on this tree; nothing to forget.\n"), 0),
-        Ok(Some(n)) => crate::answer::answer(&format!("forgot {n} observations of {test}.\n"), 0),
-        Err(e) => super::problem(Default::default(), &e, false, false),
-    }
+            ctx.evaluator.set_up()?;
+            let count = db.forget_test(test, &keys, Some(because)).map_err(|e| {
+                cjin_cases::ToolFault::store_not_ready().error(&format!(
+                    "store not ready, nothing forgotten: {}",
+                    crate::unusable_reason::unusable_reason(&e)
+                ))
+            })?;
+            let pruned = join(&mut |runners| {
+                with_prune_context(&ctx, Some(runners), |prune| {
+                    crate::prune_ended::prune_ended(crate::prune_saved::prune_saved(prune, db, &call, report))
+                })
+            });
+            crate::removal_findings::removal_findings(&mut report.findings);
+            match pruned {
+                Err(e @ RunFault::Stopped(..)) => Ok((Some(count), Some(e))),
+                other => other.map(|()| (Some(count), None)),
+            }
+        });
+        report.findings.extend(lines);
+        result
+    })
+}
+
+fn refused(
+    test: &str,
+    pooled: Vec<&Observation>,
+    output: impl Fn(&str) -> Result<Option<String>, String>,
+) -> Result<Option<String>, String> {
+    let Counted::Kept { kept, .. } = counted(test, pooled, output)? else {
+        return Ok(None);
+    };
+    Ok(cjin_procedure::answer_of(&kept)
+        .map(|answer| answer.outcome)
+        .filter(|outcome| matches!(outcome.as_str(), "pass" | "fail")))
 }
 
 #[cfg(test)]

@@ -1,0 +1,16 @@
+use procio::{Cmd, RunSpec};
+use std::path::PathBuf;
+use std::time::Duration;
+
+pub(crate) fn trace_spec(cmd: Cmd, log: PathBuf, limit: Duration) -> RunSpec {
+    RunSpec {
+        cmd,
+        log,
+        stderr_log: None,
+        limit: Some(limit),
+        hang_window: Duration::ZERO,
+        tick: Duration::from_millis(50),
+        alive_every: None,
+        pass_through: false,
+    }
+}

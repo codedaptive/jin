@@ -1,14 +1,20 @@
-use cjin_runner::header_declaration;
+use cjin_rows::{header_declaration, without_declaration};
 use crate::split::split;
-use crate::World;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)]) -> Result<BTreeMap<String, bool>, String> {
-    let edits: Vec<(&String, &str, &str)> = edits.iter().filter_map(|(file, before, now)| {
-        let (old_id, old_mark) = split(before);
-        let (new_id, new_mark) = split(now);
-        (!old_id.is_empty() && !new_id.is_empty() && old_mark == new_mark && old_id != new_id).then_some((file, old_id, new_id))
-    }).collect();
+pub(crate) fn declaration_edits(
+    repo: &dyn cjin_repo::Repository,
+    top: &std::path::Path,
+    test_files: &BTreeSet<String>,
+    edits: &[(String, String, String)],
+) -> Result<BTreeMap<String, bool>, cjin_runner::RunFault> {
+    let edits: Vec<(&String, &str, &str)> = edits.iter()
+        .filter(|(file, _, _)| test_files.contains(file))
+        .filter_map(|(file, before, now)| {
+            let (old_id, old_mark) = split(before);
+            let (new_id, new_mark) = split(now);
+            (!old_id.is_empty() && !new_id.is_empty() && old_mark == new_mark && old_id != new_id).then_some((file, old_id, new_id))
+        }).collect();
     if edits.is_empty() {
         return Ok(BTreeMap::new());
     }
@@ -16,14 +22,14 @@ pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)
     let mut ids: Vec<String> = Vec::new();
     for (file, old_id, new_id) in &edits {
         ids.push(old_id.to_string());
-        match std::fs::read(world.top.join(file.as_str())) {
-            Ok(bytes) => {
+        match read_regular::read_regular(&top.join(file.as_str())) {
+            read_regular::PathRead::Bytes { bytes, .. } => {
                 on_disk.insert(file, bytes);
             }
-            Err(_) => ids.push(new_id.to_string()),
+            _ => ids.push(new_id.to_string()),
         }
     }
-    let blobs = world.repo.blobs(world.top, &ids).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
+    let blobs = repo.blobs(top, &ids).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
     Ok(edits.into_iter().filter_map(|(file, old_id, new_id)| {
         let new = on_disk.get(file).or_else(|| blobs.get(new_id))?;
         let old = blobs.get(old_id)?;
@@ -37,15 +43,19 @@ pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)
 
 fn only_declaration(old: &[u8], new: &[u8], relevel: bool) -> bool {
     let Some(at) = header_declaration(new) else {
-        return relevel && header_declaration(old).is_some_and(|was| [&old[..was.0], &old[was.1..]].concat() == new);
+        return relevel && header_declaration(old).is_some_and(|was| without_declaration(old, was) == new);
     };
-    let stripped = [&new[..at.0], &new[at.1..]].concat();
+    let stripped = without_declaration(new, at);
     if old == stripped.as_slice() {
         return true;
     }
     header_declaration(old).is_some_and(|was| {
         let same = old[was.0..was.1].split(|b| b.is_ascii_whitespace()).filter(|w| !w.is_empty())
             .eq(new[at.0..at.1].split(|b| b.is_ascii_whitespace()).filter(|w| !w.is_empty()));
-        (relevel || same) && [&old[..was.0], &old[was.1..]].concat() == stripped
+        (relevel || same) && without_declaration(old, was) == stripped
     })
 }
+
+#[cfg(all(test, unix))]
+#[path = "declaration_edits_tests.rs"]
+mod declaration_edits_tests;

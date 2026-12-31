@@ -1,17 +1,17 @@
 use crate::{Built, Package, Record, Swift};
 
 impl Swift<'_> {
-    pub(crate) fn record_of(&self, swift: &str, package: &Package, end: Option<std::time::Instant>) -> Result<(Record, crate::Untracked), String> {
+    pub(crate) fn record_of(&self, swift: &str, package: &Package) -> Result<(Record, crate::Untracked), cjin_runner::StepFault> {
         let mut untracked = crate::Untracked::new();
         let pins = self.ctx.evaluator.top().join(&package.root).join("Package.resolved");
         let mut record = Record {
             manifest: crate::manifest_hash(self.ctx.evaluator.top(), &package.root),
-            resolved: std::fs::read(pins).map(|bytes| cjin_rows::program_hash(&bytes)).unwrap_or_default(),
+            resolved: crate::manifest_state::manifest_state(std::fs::read(pins)),
             products: package.products.iter().cloned().collect(),
             ..Default::default()
         };
         for target in &package.targets {
-            let (rows, extra) = self.covered(swift, package, &target.name, end)?;
+            let (rows, extra) = self.covered(swift, package, &target.name)?;
             if !extra.is_empty() {
                 untracked.insert(target.name.clone(), extra);
             }

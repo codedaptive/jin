@@ -27,6 +27,11 @@ impl TempDir {
     pub fn path(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
+
+    pub fn canonical(&self) -> PathBuf {
+        use read_regular::PathKind;
+        plain_path::canonical(&self.0, |e| PathKind::from(e) == PathKind::Absent).unwrap()
+    }
 }
 
 impl Drop for TempDir {

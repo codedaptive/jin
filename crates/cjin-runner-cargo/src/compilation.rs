@@ -43,7 +43,7 @@ impl Compilation {
             let name = package["name"].as_str().ok_or("missing package name")?;
             let image = message["executable"].as_str().or_else(|| message["filenames"][0].as_str())
                 .ok_or("missing Cargo artifact")?;
-            let image = super::snapshot::resolved(Path::new(image));
+            let image = crate::cargo_path(Path::new(image), plain_path::canonical)?;
             let hash = match std::fs::read(&image) {
                 Ok(bytes) => blob_id(&bytes),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound && message["executable"].is_string() => continue,
@@ -63,13 +63,16 @@ impl Compilation {
             return true;
         }
         let Some(stem) = path.file_stem().and_then(|p| p.to_str()) else { return false };
-        if self.message["target"]["kind"][0] == "custom-build" {
-            let name = self.message["target"]["name"].as_str().unwrap_or("").replace('-', "_");
-            return path.parent() == self.image.parent() && (stem == name || suffix(stem, &name).is_some());
+        let matches_target = |name: &str| {
+            let name = name.replace('-', "_");
+            stem == name || suffix(stem, &name).is_some()
+        };
+        let target = &self.message["target"];
+        if target["kind"][0] == "custom-build" {
+            return path.parent() == self.image.parent() && target["name"].as_str().is_some_and(matches_target);
         }
         if let Some((_, name)) = product(&self.message) {
-            let name = name.replace('-', "_");
-            return stem == name || suffix(stem, &name).is_some();
+            return matches_target(name);
         }
         let file = self.image.file_stem().and_then(|p| p.to_str()).unwrap_or("");
         self.image.parent() == path.parent() && file.strip_prefix("lib") == Some(stem)

@@ -1,58 +1,92 @@
 use super::{group_keys::group_keys, selected, sweep, sweep_history::sweep_history, Key, State};
-use cjin_store::{StoredResult, to_remove};
-use std::collections::{BTreeMap, BTreeSet};
+use super::sweep_builds::sweep_builds;
+use cjin_store::{build_times, RecordTime, RemovalJudge, RunnerKinds, Standing, StoredResult, to_remove};
+use std::time::SystemTime;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(super) fn prune(
-    state: &mut State, current: &BTreeMap<String, i64>, live: &BTreeSet<String>, listings: &BTreeSet<Key>,
+    state: &mut State, current: &BTreeMap<(String, String), i64>, live: &BTreeSet<String>, open: &BTreeSet<String>,
+    started: Option<i64>, kinds: &RunnerKinds,
 ) -> (u64, u64) {
-    let held = state.receipts.iter().flat_map(|(_, receipt)| &receipt.tests)
+    let held = state.standing_receipts().flat_map(|(_, receipt)| &receipt.tests)
         .map(|test| test.result.clone()).collect();
     let tests: BTreeSet<_> = state.index.keys().map(|(test, _)| test.clone()).collect();
     let mut groups = Vec::new();
-    let mut removed = 0;
+    let mut results = 0;
+    let mut outputs = 0;
+    let judge = RemovalJudge { kinds, current };
+    let standing = Standing { held: &held, live, open };
     for test in tests {
-        removed += prune_test(state, &test, current, &held, live, &mut groups);
+        let (removed, emptied) = prune_test(state, &test, judge, standing, &mut groups);
+        results += removed;
+        outputs += removed + emptied;
+    }
+    if !state.unreadable.is_empty() {
+        let kept: BTreeSet<_> = state.runs.values().flatten().map(|run| &run.0.id)
+            .filter(|id| state.unreadable.contains_key(*id)).collect();
+        state.unreadable.retain(|id, _| kept.contains(id));
     }
     state.programs.retain(|test, _| selected(&state.index, Some(std::slice::from_ref(test))).next().is_some());
-    super::prune_listings::prune_listings(state, listings, &mut groups);
+    groups.extend(state.groups.keys().cloned());
     sweep::sweep(state, groups);
-    sweep_history(state);
-    (removed, removed)
+    sweep_builds(state, &build_times(SystemTime::now()));
+    sweep_history(state, started);
+    (results, outputs)
 }
 
 fn prune_test(
-    state: &mut State, test: &String, current: &BTreeMap<String, i64>,
-    held: &BTreeSet<String>, live: &BTreeSet<String>, groups: &mut Vec<Key>,
-) -> u64 {
+    state: &mut State, test: &String, judge: RemovalJudge<'_>, standing: Standing<'_>, groups: &mut Vec<Key>,
+) -> (u64, u64) {
     let target = Some(std::slice::from_ref(test));
     let codes: Vec<_> = selected(&state.index, target)
-        .map(|((_, key), (_, time))| (key.clone(), *time))
+        .map(|((_, key), (_, time))| (key.clone(), RecordTime::At(*time)))
         .collect();
+    let unreadable = &state.unreadable;
     let results: Vec<_> = selected(&state.runs, target)
-        .flat_map(|((_, key), runs)| runs.iter().map(move |(obs, forgotten, _, made, _)| StoredResult {
+        .flat_map(|((_, key), runs)| runs.iter().map(move |(obs, forgotten, _, made, time)| StoredResult {
             id: obs.id.clone(), key: key.clone(), outcome: obs.outcome.clone(), forgotten: *forgotten, made: made.clone(),
+            serial: *time, time: RecordTime::At(*time),
+            unread: if *forgotten { None } else { unreadable.get(&obs.id).cloned() },
         }))
         .collect();
-    let Ok((removed, unused)) = to_remove(&codes, &results, current, held, live, |_| {
-        Ok::<_, std::convert::Infallible>(Ok(None))
+    let mut outputs = HashMap::with_capacity(results.len());
+    for run in selected(&state.runs, target).flat_map(|(_, runs)| runs) {
+        outputs.entry(run.4).or_insert(&run.2);
+    }
+    let Ok((removed, unused, emptied)) = to_remove(judge, test, &codes, &results, standing, |serial| {
+        Ok::<_, std::convert::Infallible>(Ok(outputs.get(&serial).map(|output| (*output).clone())))
     });
-    let mut count = 0;
-    for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
+    let mut discarded = 0;
+    let mut cleared = 0;
+    let keys: Vec<_> = state.runs.range((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)
-    {
-        runs.retain(|(obs, ..)| {
-            let remove = removed.contains(&obs.id);
-            count += u64::from(remove);
-            !remove
+        .map(|(key, _)| key.clone()).collect();
+    for key in keys {
+        state.remove_runs(&key, |run| {
+            if removed.contains(&run.4) {
+                discarded += 1;
+                return false;
+            }
+            if emptied.contains(&run.4) && !run.2.is_empty() {
+                cleared += 1;
+                run.2 = String::new();
+            }
+            true
         });
     }
+    prune_unused(state, test, unused, groups);
+    (discarded, cleared)
+}
+
+fn prune_unused(state: &mut State, test: &str, unused: BTreeSet<String>, groups: &mut Vec<Key>) {
     for code in unused {
-        let key = (test.clone(), code);
+        let key = (test.to_owned(), code);
+        state.remove_runs(&key, |_| false);
         state.runs.remove(&key);
         state.index.remove(&key);
+        state.lost.remove(&key);
         if let Some(rows) = state.rows.remove(&key) {
             groups.extend(group_keys(&rows));
         }
     }
-    count
 }

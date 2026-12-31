@@ -10,7 +10,15 @@ pub fn run_traced_measured(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedR
             processes: Default::default(),
             read: Default::default(),
             kinds: Default::default(),
+            unresolved: Default::default(),
+            removed: Default::default(),
+            renamed: Default::default(),
+            unresolved_removed: Default::default(),
+            unresolved_rename_from: Default::default(),
+            unresolved_rename_to: Default::default(),
             unseen: vec![],
+            #[cfg(target_os = "macos")]
+            tool_copies: Default::default(),
         };
         return Measured { run, other_load: None };
     }
@@ -21,5 +29,5 @@ pub fn run_traced_measured(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedR
     #[cfg(windows)]
     return crate::trace::windows::run_traced_windows::run_traced_windows(spec, clean);
     #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-    return crate::trace::untraced::untraced(spec, clean);
+    return crate::trace::untraced::untraced(spec, clean, None);
 }

@@ -1,12 +1,13 @@
 use super::{program_owner::program_owner, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
-use super::kept_edited::kept_edited;
-use cjin_execution::Stop;
+use cjin_runner::Ending;
+use cjin_execution::{Refused, Stop};
 use std::collections::BTreeSet;
+use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
 impl Cargo<'_> {
-    pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
+    pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, cjin_runner::RunFault> {
         self.parallel.store(jobs > 1, std::sync::atomic::Ordering::Relaxed);
         let mut roots = BTreeSet::new();
         for (case, _) in cases {
@@ -19,8 +20,17 @@ impl Cargo<'_> {
                 }
             }
         }
-        self.prebuild_roots(roots, "build-timeout", None);
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases)
+        self.prebuild_roots(roots.clone(), "build-timeout", false);
+        let stopped = self.builds.lock().unwrap_or_else(|e| e.into_inner()).iter()
+            .filter(|(root, _)| roots.contains(*root))
+            .find_map(|(_, build)| match build {
+                Err(cjin_runner::StepFault::Run(stop @ cjin_runner::RunFault::Stopped(..))) => Some(stop.clone()),
+                _ => None,
+            });
+        if let Some(stop) = stopped {
+            return Err(stop);
+        }
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases).map_err(cjin_runner::RunFault::Failed)
     }
 
     pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase], started: SystemTime, command: Command,
@@ -32,60 +42,108 @@ impl Cargo<'_> {
         let launched = PathBuf::from(&command.program);
         let mut named = Vec::new();
         let inputs_not_known = std::cell::Cell::new(false);
-        let note_fault = |fault: &str| {
-            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
-        };
-        let mut run = execute(&self.ctx, case, started, command, |trace| {
+        let mut registration = Ok(());
+        let mut failures = Vec::new();
+        let run = execute(&self.ctx, case, started, command, |trace| {
             code = trace.code;
             stop = trace.stop;
-            if names.len() > 1 {
-                for name in names {
-                    let mut paths = BTreeSet::new();
-                    for (label, reads) in trace.named {
-                        if name == label || (label.len() >= 15 && name.starts_with(label)) {
-                            for path in reads {
-                                if let Ok(local) = super::snapshot::resolved(path).strip_prefix(self.ctx.evaluator.top()) {
-                                    paths.insert(local.to_string_lossy().replace('\\', "/"));
-                                }
-                            }
-                        }
-                    }
-                    named.push(paths);
-                }
+            failures = Self::refused_failures(code, stop, trace.output, names);
+            if !trace.named.is_empty() {
+                named = super::case_reads::case_reads(
+                    trace.named, names, self.ctx.evaluator.top(), trace.reads, trace.failed_reads, trace.kinds,
+                )?;
             }
-            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
+            registration = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
         }, &|note| {
-            inputs_not_known.set(true);
-            if note.split_once(" (inputs not known):").is_some_and(|(program, _)| self.record_outside(program, cases.iter().map(|case| case.id.as_str()))) {
-                return;
-            }
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
-        }, &note_fault).map_err(|refused| kept_edited(*refused, names, &note_fault))?;
+            inputs_not_known.set(true);
+        }, &|fault| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
+        });
+        let mut run = match (run, registration) {
+            (Ok(run), Ok(())) => run,
+            (Ok(run), Err(error)) => return Err(Self::keep_finished(error.into(), run, cases.len(), names)),
+            (Err(refused), registration) => return Err(Self::keep_refused(*refused, registration, failures)),
+        };
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
         if inputs_not_known.get() {
-            if let Err(error) = self.learn_inputs(&mut run, cases, root, &new) {
-                let RunError::Bounded { message, .. } = error else { return Err(error) };
-                let kept = if cases.len() == 1 {
-                    vec![Some(run)]
-                } else {
-                    Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0)
-                };
-                return Err(RunError::Bounded { message, kept });
+            let learned = super::learned_cases::learned_cases(&run, cases, names);
+            if let Err(error) = self.learn_inputs(&mut run, &learned, root, &new) {
+                let fault = run.fault.take();
+                return Err(Self::after_learning(&run, fault, Err(error), names, cjin_outcome::cargo_failures(code, &run.output, names)));
             }
         } else if !new.is_empty() {
-            for item in cases { self.store.remember(&item.id, &new); }
-            if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
-                return Err(kept);
+            match self.keep_failures(&mut run, code, cases, names, root, &new) {
+                ControlFlow::Break(error) => return Err(error),
+                ControlFlow::Continue(true) => {}
+                ControlFlow::Continue(false) => {
+                    self.prepare(root, &new)?;
+                    return Err(RunError::from(Ending::Learned(new.into_iter().collect())));
+                }
             }
-            self.prepare(root, &new)?;
-            return Err(RunError::Learned(new.into_iter().collect()));
         }
         run.input_gap = run.gap(&mut named);
         Ok((run, code, stop))
     }
+
+    fn refused_failures(code: Option<i32>, stop: Option<Stop>, output: &str, names: &[&str]) -> Vec<Option<(String, String)>> {
+        match (code, stop) {
+            (None, Some(Stop::Cut(_))) => cjin_outcome::cargo_finished(output, names).0.into_iter()
+                .map(|verdict| verdict.filter(|(outcome, _)| outcome == "fail")).collect(),
+            (Some(exit), _) if exit != 0 => cjin_outcome::cargo_failures(code, output, names),
+            _ => Vec::new(),
+        }
+    }
+
+    fn keep_refused(refused: Refused, registration: Result<(), cjin_runner::StepFault>, failures: Vec<Option<(String, String)>>) -> RunError {
+        let kept = if failures.iter().any(Option::is_some) {
+            Self::reported(&TestRun {
+                leftovers: Vec::new(), input_gap: 0, outcome: String::new(), reason: None, fault: None,
+                why: String::new(), output: String::new(), duration_ms: None, file_duration_ms: None,
+                rows: refused.inputs.clone(), group: None, untracked: Vec::new(),
+            }, failures)
+        } else {
+            vec![None; failures.len()]
+        };
+        let mut error = refused.into_error();
+        if let Err(step) = registration {
+            let registered = RunError::from(step);
+            let promote = match (&registered.ending, &error.ending) {
+                (Ending::Bounded { .. }, Ending::Fatal(_) | Ending::Bounded { .. }) => false,
+                (Ending::Bounded { stop: cjin_runner::StopKind::Bound, .. }, Ending::Pending { unkept, fault, .. }) => {
+                    unkept.is_none() && fault.is_none() && error.faults.is_empty()
+                }
+                _ => true,
+            };
+            if promote {
+                error.ending = registered.ending;
+                error.faults.splice(..0, registered.faults);
+            }
+        }
+        Self::keep_reported(error, kept, None)
+    }
+
+    fn keep_finished(error: RunError, mut run: TestRun, count: usize, names: &[&str]) -> RunError {
+        let (mut kept, mut left) = if count == 1 && run.fault.is_none() {
+            (vec![Some(run)], None)
+        } else {
+            (Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0), run.fault.take())
+        };
+        match error.ending {
+            Ending::Bounded { message, stop } => {
+                cjin_runner::fault_on_first(&mut kept, &mut left);
+                RunError::from(Ending::Bounded { message, stop }).with_kept(kept).with_fault(error.faults.into_iter().next().or(left))
+            }
+            _ => Self::keep_reported(error, kept, left),
+        }
+    }
 }
+
+#[cfg(test)]
+#[path = "selection_tests.rs"]
+mod tests;

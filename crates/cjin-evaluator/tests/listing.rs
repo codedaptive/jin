@@ -14,7 +14,7 @@ fn only_the_owners_listing_ignores_its_untracked_leftover() {
     let files = ["data/input".into(), "data/kept".into(), "data/other".into()];
     let before = Evaluator::with_visible(&top, CommitTree::from_paths(files[..1].iter()), &Default::default());
     let read = before.rows_from_reads(&[dir.clone(), output.clone()].into(), &[(dir, LIST)].into(),
-        &Default::default(), &[output].into());
+        &Default::default(), &Default::default(), &[output].into());
     assert_eq!(read.rows.len(), 1);
     let row = &read.rows[0];
     let after = |n, tracked| Evaluator::with_visible(&top, CommitTree::from_paths(files[..n].iter()), &tracked);

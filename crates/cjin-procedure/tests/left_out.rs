@@ -41,6 +41,9 @@ macro_rules! left_out_file_cases {
             let (plan, planned) = repo.prove("zut", Some("a"), true, $full);
             assert!(planned.is_ok(), "{planned:?} {}", plan.text());
             assert_eq!(plan.left_out, [("a/test_one.py".to_string(), "a/test_one.py".to_string())], "{}", plan.text());
+            assert_eq!(plan.exit, 4, "{}", plan.text());
+            assert_eq!(plan.text().lines().last(),
+                Some("tool fault: left-out; slower path: prove in a folder that holds it: a/test_one.py"), "{}", plan.text());
             let (report, proved) = repo.prove("zut", Some("a"), false, $full);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
             assert_eq!(ran(&report), ["py:a/test_three.py::test_three"], "{}", report.text());
@@ -49,8 +52,9 @@ macro_rules! left_out_file_cases {
             assert!(report.refusal.is_none(), "{}", report.text());
             assert!(report.text().contains("left out"), "{}", report.text());
             assert!(report.json().contains("\"left_out\""), "{}", report.text());
-            assert_eq!(plan.exit, 4);
-            assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
+            if $exit == 4 {
+                assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+            }
         })+
     };
 }
@@ -104,7 +108,7 @@ macro_rules! read_cases {
             assert!(!ran(&report).iter().any(|test| test == "py:a/test_one.py::test_one"), "{}", report.text());
             assert_eq!(report.left_out, [("py:a/test_one.py::test_one".to_string(), "a/data.py".to_string())], "{}", report.text());
             assert_eq!(report.exit, 4, "{}", report.text());
-            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id()), before);
+            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id()), before, "{}", report.text());
         })+
     };
 }
@@ -126,8 +130,8 @@ fn held_failure_reading_a_left_out_path_answers() {
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(WT, "a/data.py", "1"),
             Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
@@ -148,8 +152,8 @@ fn held_failure_whose_own_file_is_left_out_answers() {
     repo.sparse = vec!["a/test_one.py".into()];
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
@@ -173,8 +177,8 @@ fn stale_failure_reading_a_left_out_path_is_left_out_with_no_receipt() {
     repo.sparse = vec!["a/data.py".into()];
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(WT, "a/data.py", "1"), Row::new(WT, "a/other.py", "0")],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
@@ -188,7 +192,7 @@ fn stale_failure_reading_a_left_out_path_is_left_out_with_no_receipt() {
 }
 
 #[test]
-fn whole_tree_repicks_test_left_out_without_receipt() {
+fn whole_tree_repicks_test_left_out_by_matching_receipt() {
     let mut repo = Repo::new();
     repo.sparse = vec!["a/test_one.py".into()];
     repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
@@ -196,8 +200,7 @@ fn whole_tree_repicks_test_left_out_without_receipt() {
     let (first, proved) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.is_ok(), "{proved:?} {}", first.text());
     assert_eq!(first.left_out, [("a/test_one.py".to_string(), "a/test_one.py".to_string())], "{}", first.text());
-    assert_eq!(first.exit, 4);
-    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", first.text());
     repo.sparse.clear();
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.is_ok(), "{proved:?} {}", report.text());
@@ -219,17 +222,18 @@ fn stale_names_under_a_left_out_folder() {
         repo.edit("a/src.py", "2");
         let (report, proved) = repo.prove("zut", Some("a"), false, false);
         if let Some(reason) = expected {
-            assert!(proved.unwrap_err().starts_with(&format!("4:Ting not ready, nothing run: {reason}")));
-            assert!(report.ran.is_empty());
+            assert_eq!(stand_ins::failed(proved), format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready"));
+            assert!(report.ran.is_empty(), "{}", report.text());
         } else {
             proved.unwrap();
             assert_eq!(report.exit, 0, "{}", report.text());
+            assert!(report.wide.is_none());
         }
     }
 }
 
 macro_rules! stale_cases {
-    ($($name:ident: ($stale:expr, $note:expr, $fault:expr)),+ $(,)?) => {
+    ($($name:ident: ($stale:expr, $note:expr, $wide:expr)),+ $(,)?) => {
         $(#[test]
         fn $name() {
             let mut repo = Repo::new();
@@ -238,13 +242,14 @@ macro_rules! stale_cases {
             repo.notes = vec![cjin_ting::Note { kind: "stale".into(), detail: $note.into() }];
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
-            assert!(!report.text().contains("ccting sync"), "{}", report.text());
-            if let Some(reason) = $fault {
-                assert!(proved.unwrap_err().starts_with(&format!("4:Ting not ready, nothing run: {reason}")));
-                assert!(report.ran.is_empty());
+            let expected: Option<&str> = $wide;
+            if let Some(reason) = expected {
+                assert_eq!(stand_ins::failed(proved), format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready"));
+                assert!(report.ran.is_empty(), "{}", report.text());
             } else {
-                proved.unwrap();
+                assert!(proved.is_ok(), "{proved:?} {}", report.text());
                 assert_eq!(report.exit, 0, "{}", report.text());
+                assert!(report.wide.is_none());
                 assert_eq!(ran(&report), ["py:a/test_one.py::test_one"], "{}", report.text());
             }
         })+
@@ -252,7 +257,36 @@ macro_rules! stale_cases {
 }
 
 stale_cases! {
-    stale_left_out_file_does_not_refuse: (["b/test_b.py"], "1 file differs on disk from the index: b/test_b.py", None::<&str>),
-    stale_held_file_stops: (["a/test_one.py"], "1 file differs on disk from the index: a/test_one.py", Some("Ting's index is stale: a/test_one.py")),
-    stale_note_without_files_stops: ([] as [&str; 0], "files differ", Some("Ting's index is stale: files differ")),
+    stale_left_out_file_does_not_refuse: (["b/test_b.py"], "1 file differs on disk from the index: b/test_b.py", None),
+    stale_held_file_goes_wide: (["a/test_one.py"], "1 file differs on disk from the index: a/test_one.py", Some("Ting's index is stale: a/test_one.py")),
+    stale_note_without_files_goes_wide: ([] as [&str; 0], "files differ", Some("Ting's index is stale: files differ")),
+}
+
+macro_rules! listing_stale_cases {
+    ($($name:ident: ($sparse:expr, $wide:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            repo.sparse = $sparse.iter().map(|s| s.to_string()).collect();
+            repo.ting_fails = Some((stand_ins::Question::Files, cjin_ting::TingError::NotReady(
+                cjin_ting::NotReady::Stale("1 file differs on disk from the index: a/test_three.py".into()))));
+            repo.edit("a/test_three.py", "2");
+            repo.edit("a/src.py", "2");
+            let (report, proved) = repo.prove("zut", Some("a"), false, false);
+            let expected: Option<&str> = $wide;
+            if let Some(reason) = expected {
+                assert_eq!(stand_ins::failed(proved), format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready"));
+                assert!(report.ran.is_empty(), "{}", report.text());
+            } else {
+                assert!(proved.is_ok(), "{proved:?} {}", report.text());
+                assert!(report.wide.is_none(), "{}", report.text());
+            }
+        })+
+    };
+}
+
+listing_stale_cases! {
+    moved_left_out_file_stale_in_listing_does_not_stop: (["a/test_three.py"], None),
+    changed_file_stale_in_listing_goes_wide: ([] as [&str; 0],
+        Some("Ting's index is stale: 1 file differs on disk from the index: a/test_three.py")),
 }

@@ -6,10 +6,11 @@ use std::{fs, process::{Command, Stdio}, thread, time::{Duration, Instant}};
 #[test]
 fn first_stop_gives_the_untraced_family_term_and_grace() {
     let dir = tempfile::tempdir().unwrap();
-    let mut command = Command::new("/bin/sh");
-    command.args(["-c", "trap ': > term; sleep 1; : > graced' TERM; sh -c 'trap \"\" TERM; while :; do sleep 1; done' & echo $$ > child; echo $! > grandchild; while :; do wait; done"])
-        .current_dir(dir.path()).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    let mut child = cjin_runner::own_group(&mut command).spawn().unwrap();
+    let mut command = procio::Cmd::new("/bin/sh");
+    command.args = ["-c", "trap ': > term; sleep 1; : > graced' TERM; sh -c 'trap \"\" TERM; while :; do sleep 1; done' & echo $$ > child; echo $! > grandchild; while :; do wait; done"].map(Into::into).into();
+    command.cwd = Some(dir.path().into());
+    let (mut child, mut family) = cjin_runner::held_spawn(procio::command_for(&command, None, &[], false)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())).unwrap();
     let paths = [dir.path().join("child"), dir.path().join("grandchild")];
     let ready = paths.clone();
     let stopper = thread::spawn(move || {
@@ -20,7 +21,7 @@ fn first_stop_gives_the_untraced_family_term_and_grace() {
         }
         cjin_runner::request_stop();
     });
-    let waited = cjin_runner::wait_watched(&mut child, Duration::from_secs(60), None).unwrap();
+    let waited = cjin_runner::wait_watched(&mut child, &mut family, Instant::now() + Duration::from_secs(60)).unwrap();
     stopper.join().unwrap();
     assert_eq!(waited, cjin_runner::Waited::Told);
     for path in paths {

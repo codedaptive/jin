@@ -1,5 +1,3 @@
-//! sys: the libSystem calls and constants the library uses itself and does not interpose.
-
 use std::ffi::{c_char, c_int};
 
 extern "C" {
@@ -9,6 +7,9 @@ extern "C" {
     pub(crate) fn fcntl(fd: c_int, cmd: c_int, ...) -> c_int;
     pub(crate) fn _NSGetExecutablePath(buf: *mut c_char, size: *mut u32) -> c_int;
 }
+
+/// Darwin refuses the launch before running either image.
+pub(crate) const EPERM: c_int = 1;
 
 /// Open a directory without requesting read access and close it across exec.
 pub(crate) const O_EVTONLY: c_int = 0x8000;

@@ -15,17 +15,6 @@ use crate::command_for::command_for;
 use crate::outcome::Outcome;
 use crate::Cmd;
 
-/// Creates or truncates `log` and returns the command for `cmd`, not yet started, with stdin null and stdout on the
-/// log. With `stderr_log` `None`, stderr goes on the log too: the two share one file description, so their lines
-/// interleave in the order written. With `Some(path)`, `path` is created or truncated and stderr goes there alone,
-/// so the log holds stdout only; a path equal to `log` is `CouldNotStart`, since two writers each truncating one
-/// file would corrupt it. The processes the program starts inherit both, so every one that keeps the inherited
-/// stdout and stderr writes into the same files; one that points them elsewhere does not. `kept` and `extra` shape
-/// the environment as `command_for` says. On unix the program leads a process group of its own, so the tree can
-/// also be stopped as a group when a stop by pid misses one. On Windows `command_for` starts it suspended: the
-/// Windows `watch_run` puts it in a job object, then resumes it (the traced run's `watch_traced` puts it in the job,
-/// loads the tracer's library into it, then resumes it), so it cannot start a process outside the job. A log or
-/// stderr log that cannot be opened is `CouldNotStart` naming it.
 pub(crate) fn logged_command(
     cmd: &Cmd,
     log: &Path,

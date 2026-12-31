@@ -5,7 +5,7 @@ use cjin_cases::{TestCase, TestKind};
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub fn test_file(&self, case: &TestCase) -> Result<String, String> {
+    pub fn test_file(&self, case: &TestCase) -> Result<String, cjin_runner::StepFault> {
         let TestKind::Cargo { root, kind, name, .. } = &case.kind else { return Ok(case.file()) };
         if kind == "doc" {
             let path = name.split(" - ").next().unwrap_or_default().replace('\\', "/");
@@ -19,7 +19,7 @@ impl Cargo<'_> {
         if let Some(file) = self.placement(root, &case.id)? {
             return Ok(file);
         }
-        self.target_folder(case, None)
+        self.target_folder(case)
     }
 
     pub(super) fn placement(&self, root: &str, id: &str) -> Result<Option<String>, String> {
@@ -29,16 +29,12 @@ impl Cargo<'_> {
         self.kept_place(root, id)
     }
 
-    /// The case `case` is now (the k13 review). Before k13 a program's own tests had a library's ids
-    /// (`<root>/unit/<program>`, now `<root>/bin/<program>`): a `unit` test whose target Cargo names as one of its
-    /// package's programs and as none of its libraries is that program's test. Any other case is itself, an old id of a
-    /// library and program sharing a name too: it stays the library's, never guessed to be the program's.
-    pub(super) fn current(&self, case: &TestCase) -> Result<TestCase, String> {
+    pub(super) fn current(&self, case: &TestCase) -> Result<TestCase, cjin_runner::StepFault> {
         let TestKind::Cargo { root, kind, target, name } = &case.kind else { return Ok(case.clone()) };
         if kind != "unit" {
             return Ok(case.clone());
         }
-        let targets = self.package_targets(root, None)?;
+        let targets = self.package_targets(root)?;
         let kinds: Vec<&str> = targets.iter().filter(|t| t["name"] == *target).filter_map(super::build_cargo::harness_kind).collect();
         if kinds.contains(&"unit") || !kinds.contains(&"bin") {
             return Ok(case.clone());
@@ -55,34 +51,34 @@ impl Cargo<'_> {
         cjin_cases::is_test_module_file(file) || self.modules.lock().unwrap_or_else(|e| e.into_inner()).contains(file)
     }
 
-    pub(super) fn target_folder(&self, case: &TestCase, end: Option<std::time::Instant>) -> Result<String, String> {
+    pub(super) fn target_folder(&self, case: &TestCase) -> Result<String, cjin_runner::StepFault> {
         let TestKind::Cargo { root, kind, .. } = &case.kind else { return Ok(case.file()) };
-        let folder = match self.target_source(case, end)? {
+        let folder = match self.target_source(case)? {
             Some(source) => source.rsplit_once('/').map_or(String::new(), |(dir, _)| dir.to_string()),
             None => cjin_cases::path_join(root, if kind == "test" { "tests" } else { "src" }),
         };
         Ok(format!("{folder}/"))
     }
 
-    pub(super) fn target_source(&self, case: &TestCase, end: Option<std::time::Instant>) -> Result<Option<String>, String> {
+    pub(super) fn target_source(&self, case: &TestCase) -> Result<Option<String>, cjin_runner::StepFault> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { return Ok(None) };
-        Ok(super::target_src::target_src(&self.package_targets(root, end)?, self.ctx.evaluator.top(), kind, target))
+        Ok(super::target_src::target_src(&self.package_targets(root)?, self.ctx.evaluator.top(), kind, target))
     }
 
-    pub(super) fn package_targets(&self, root: &str, end: Option<std::time::Instant>) -> Result<Vec<serde_json::Value>, String> {
+    pub(super) fn package_targets(&self, root: &str) -> Result<Vec<serde_json::Value>, cjin_runner::StepFault> {
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
         if !manifest.is_file() {
             return Ok(Vec::new());
         }
-        let metadata = self.workspace_meta(root, end)?;
+        let Some(metadata) = self.owner_meta(root)? else { return Ok(Vec::new()) };
         Ok(metadata["packages"].as_array().into_iter().flatten()
             .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(&manifest))
             .and_then(|p| p["targets"].as_array()).cloned().unwrap_or_default())
     }
 
-    pub(super) fn guess(&self, case: &TestCase, end: Option<std::time::Instant>) -> Result<Option<String>, String> {
+    pub(super) fn guess(&self, case: &TestCase) -> Result<Option<String>, cjin_runner::StepFault> {
         let TestKind::Cargo { name, .. } = &case.kind else { return Ok(Some(case.file())) };
-        let Some(source) = self.target_source(case, end)? else { return Ok(Some(case.file())) };
+        let Some(source) = self.target_source(case)? else { return Ok(Some(case.file())) };
         let mut file = source.clone();
         let mut dir = Path::new(&source).parent().unwrap_or(Path::new("")).to_owned();
         let mut parts = name.split("::").peekable();

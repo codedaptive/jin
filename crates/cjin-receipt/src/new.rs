@@ -24,12 +24,7 @@ impl Receipt {
         Ok(Self { node, level, code, files, outside, tests, children, complete: false })
     }
 
-    /// The files whose state differs between this receipt and `now` (path to state): edited, new or gone.
     pub fn changed(&self, now: &BTreeMap<String, String>) -> Vec<String> {
-        let edited = now.iter().filter(|(path, state)| self.files.get(*path) != Some(state)).map(|(path, _)| path.clone());
-        let gone = self.files.keys().filter(|path| !now.contains_key(*path)).cloned();
-        let mut changed: Vec<String> = edited.chain(gone).collect();
-        changed.sort();
-        changed
+        cjin_rows::changed_files(&self.files, now)
     }
 }

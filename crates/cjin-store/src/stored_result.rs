@@ -1,8 +1,0 @@
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StoredResult {
-    pub id: String,
-    pub key: String,
-    pub outcome: String,
-    pub forgotten: bool,
-    pub made: Option<(String, i64)>,
-}

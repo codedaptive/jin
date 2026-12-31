@@ -4,6 +4,7 @@ mod stand_ins;
 use cjin_rows::{Row, WT};
 use cjin_store::Inventories;
 use stand_ins::{ran, Repo, BUILD_ROW};
+use std::collections::BTreeMap;
 use std::sync::atomic::Ordering::Relaxed;
 
 #[test]
@@ -28,11 +29,12 @@ fn prove_checks_build_inputs_once_per_target_and_file() {
         repo.reads.insert(test.into(), vec![files[0].clone()]);
     }
     let (first, proved) = repo.prove("zut", Some("a"), false, true);
-    proved.unwrap_or_else(|error| panic!("{error} {}", first.text()));
+    proved.unwrap_or_else(|error| panic!("{error:?} {}", first.text()));
     assert_eq!(ran(&first).len(), 301, "{}", first.text());
     repo.outcomes.remove(lost);
     repo.store.save_inventory_needing("py:a/pkg", "stable", &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        &tests, &[], Some(&Default::default())).unwrap();
+        &tests, &[], Some(&BTreeMap::new()),
+        &tests.iter().map(|test| (test.clone(), repo.inline[test].clone())).collect::<Vec<_>>()).unwrap();
     for file in &files {
         repo.edit(file, "2");
     }
@@ -41,7 +43,7 @@ fn prove_checks_build_inputs_once_per_target_and_file() {
     repo.builds_from_calls.store(0, Relaxed);
     repo.build_rows_checked.store(0, Relaxed);
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap_or_else(|error| panic!("{error} {}", report.text()));
+    proved.unwrap_or_else(|error| panic!("{error:?} {}", report.text()));
     let mut actual = ran(&report);
     actual.sort();
     assert_eq!(actual, tests, "{}", report.text());

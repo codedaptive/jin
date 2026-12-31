@@ -1,6 +1,7 @@
 //! A Swift package's targets, as `swift package describe --type json` describes them: SwiftPM's own answer for each
 //! target's module and the files it is built from, never Jin's reading of `Package.swift`.
 use cjin_cases::{path_join, path_within};
+use read_regular::PathKind;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -57,14 +58,14 @@ pub struct Package {
 }
 
 impl Package {
-    /// The package at `root` (relative to `top`, or absolute), described by `json` (what `swift package describe
-    /// --type json` prints). Plugins, binary and system targets build no test and are left out.
     pub fn from_describe(top: &Path, root: &str, json: &str) -> Result<Package, String> {
         let value: Value = serde_json::from_str(json).map_err(|e| format!("{root}/Package.swift: cannot read its description: {e}"))?;
-        let canonical = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());
+        let canonical = plain_path::canonical(top, |e| PathKind::from(e) == PathKind::Absent)
+            .map_err(|e| format!("{}: unreadable: {e}", top.display()))?;
+        let named = plain_path::plain(top);
         let relative = |path: &str| -> String {
-            let path = Path::new(path);
-            path.strip_prefix(&canonical).or_else(|_| path.strip_prefix(top)).map_or_else(
+            let path = plain_path::plain(Path::new(path));
+            path.strip_prefix(&canonical).or_else(|_| path.strip_prefix(&named)).map_or_else(
                 |_| path.to_string_lossy().into_owned(),
                 |rest| rest.to_string_lossy().replace('\\', "/"),
             )
@@ -172,8 +173,8 @@ impl Package {
     }
 
     pub fn sources(
-        &self, target: &str, tracked: &BTreeSet<String>, on_disk: impl Fn(&str) -> Vec<String>,
-    ) -> (Vec<String>, Vec<String>) {
+        &self, target: &str, tracked: &BTreeSet<String>, on_disk: impl Fn(&str) -> Result<Vec<String>, String>,
+    ) -> Result<(Vec<String>, Vec<String>), String> {
         let mut files: BTreeSet<String> = self.closure(target).iter().flat_map(|t| t.files.iter().cloned()).collect();
         files.insert(path_join(&self.root, "Package.swift"));
         let mut out = BTreeSet::new();
@@ -185,12 +186,12 @@ impl Package {
                 out.insert(file);
             } else {
                 out.extend(tracked.iter().filter(|f| path_within(&file, f)).cloned());
-                untracked.extend(on_disk(&file).into_iter().filter(|f| {
+                untracked.extend(on_disk(&file)?.into_iter().filter(|f| {
                     !tracked.contains(f) && !cjin_rows::is_build_output(f, tracked)
                 }));
             }
         }
-        (out.into_iter().collect(), untracked.into_iter().collect())
+        Ok((out.into_iter().collect(), untracked.into_iter().collect()))
     }
 
     /// The products of other packages the closure of `target` depends on, by name.

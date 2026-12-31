@@ -3,4 +3,6 @@ pub(crate) enum StatusGap {
     Read,
     Late,
     Unread,
+    UnknownState,
+    Settled,
 }

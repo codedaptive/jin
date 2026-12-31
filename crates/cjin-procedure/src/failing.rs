@@ -1,35 +1,47 @@
 use crate::failure::Failure;
+use crate::owner_file::owner_file;
 use crate::scope::{Changed, Scope};
 use crate::stored::stored;
-use crate::stored_or_folder::stored_or_folder;
-use crate::write::owner_file;
+use crate::unread::Unread;
 use crate::World;
 use cjin_cases::TestCase;
+use cjin_nodes::ROOT;
+use cjin_rows::ABSENT;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>, String> {
-    let found = crate::unsettled_among::unsettled_among(world, &prefixes(world, scope))?;
-    Ok(found.into_iter().filter(|test| {
+pub(crate) fn unsettled(world: &World, scope: &mut Scope) -> Result<BTreeSet<String>, cjin_runner::RunFault> {
+    let mut found = crate::unsettled_among::unsettled_among(world, &prefixes(world, scope))?;
+    found.retain(|test| {
         world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).is_some_and(|case| scope.may_hold(&case))
-    }).collect())
-}
-
-/// How the id of a test a node in `scope` may hold starts. For each path of each zone in scope, and, with the
-/// repository node in scope, each test file declaring a level above the zones: a test of a file or package inside it,
-/// and for a cargo runner a test of a package whose folder holds it (`<package>/<kind>/`), the top-level package
-/// (`/<kind>/`) included. Every test of a runner only when the repository node holds the lowest level (no zone).
-pub(crate) fn prefixes(world: &World, scope: &Scope) -> Vec<String> {
-    let lowest = world.config.levels.first();
-    let everything = scope.root && lowest.is_some_and(|l| scope.repo_levels.contains(l));
-    let mut paths: Vec<&String> = scope.zones.iter().flat_map(|zone| scope.node(zone).paths.iter()).collect();
+    });
     if scope.root {
-        paths.extend(scope.declared.iter().filter(|(_, level)| scope.repo_levels.contains(level)).map(|(file, _)| file));
+        return scope.read_quiet_owners(world, found);
     }
-    prefixes_of(world, &paths, everything)
+    Ok(found)
 }
 
-/// How the id of a test written under one of `paths` starts, as `prefixes` says; every test of a runner with
-/// `everything`.
+pub(crate) fn prefixes(world: &World, scope: &Scope) -> Vec<String> {
+    if !scope.root {
+        let paths: Vec<_> = scope.zones.iter().flat_map(|zone| &scope.node(zone).paths).collect();
+        return prefixes_of(world, &paths, false);
+    }
+    if world.config.levels.first().is_some_and(|level| scope.repo_levels.contains(level)) {
+        return prefixes_of(world, &[], true);
+    }
+    let mut files: BTreeSet<String> = scope.tree.unzoned().into_iter().map(String::from).collect();
+    files.extend(scope.changed.values().flat_map(|change| &change.files)
+        .filter(|file| scope.states.file(file) == ABSENT).cloned());
+    let mut paths: Vec<_> = scope.tree.children(ROOT).into_iter().flat_map(|zone| &zone.paths).collect();
+    paths.extend(scope.declared.iter().filter(|(_, level)| scope.repo_levels.contains(level)).map(|(file, _)| file));
+    let folders = crate::folder_prefixes::folder_prefixes(&world.config.runners, &files.iter().collect::<Vec<_>>());
+    paths.extend(&files);
+    let mut out = prefixes_of(world, &paths, false);
+    out.extend(folders);
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
 pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) -> Vec<String> {
     let mut out = std::collections::BTreeSet::new();
     for runner in &world.config.runners {
@@ -57,44 +69,37 @@ pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) ->
 pub(crate) const STORED: &str = "a stored ";
 
 pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, unsettled: &BTreeSet<String>)
-    -> Result<Vec<(String, Failure)>, String> {
-    let mut owned = Vec::new();
-    let mut owners = BTreeMap::new();
+    -> Result<(Vec<(String, Failure)>, Vec<Unread>), cjin_runner::RunFault> {
+    let mut picked = Vec::new();
+    let mut files = BTreeMap::new();
     for test in unsettled {
         let Some(case) = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)) else { continue };
         if !scope.near(id, &case) {
             continue;
         }
-        let Some(file) = owner_file(world, test)? else { continue };
-        owners.insert(case.id.clone(), file);
-        owned.push(case);
-    }
-    let owners = stored_or_folder(world.store, owners)?;
-    let held = if owned.is_empty() { None } else { receipt_tests(world, scope, id, level)? };
-    let mut picked = Vec::new();
-    let mut files = BTreeMap::new();
-    for case in owned {
-        let file = &owners[&case.id];
-        if claims(scope, id, level, held.as_ref(), &case.id, file) {
-            files.insert(case.id.clone(), file.clone());
+        if let Some(file) = picked_file(world, scope, id, level, test)? {
+            files.insert(test.clone(), file);
             picked.push((case, Vec::new()));
         }
     }
     if picked.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
-    let judged = stored(world, scope, id, level, changed, picked, &files, false)?;
+    let judged = stored(world, scope, id, level, changed, picked, &files)?;
     let mut failed: Vec<_> = judged.answered.into_iter().filter(|(_, answer)| answer.outcome != "pass")
-        .map(|(case, answer)| (case.id, Failure { outcome: answer.outcome, holds: true })).collect();
-    failed.extend(judged.not_shown.into_iter().chain(judged.other_build).map(|(test, outcome)| (test, Failure { outcome, holds: false })));
-    Ok(failed)
+        .map(|(case, answer)| (case.id, Failure { outcome: answer.outcome, result_id: Some(answer.result_id) })).collect();
+    failed.extend(judged.not_shown.into_iter().map(|(test, outcome)| (test, Failure { outcome, result_id: None })));
+    Ok((failed, judged.unread))
 }
 
-fn claims(scope: &Scope, id: &str, level: &str, held: Option<&BTreeSet<String>>, test: &str, file: &str) -> bool {
-    held.is_some_and(|tests| tests.contains(test)) || scope.owns(id, level, file) || scope.owns_product(id, level, file)
-}
-
-fn receipt_tests(world: &World, scope: &Scope, id: &str, level: &str) -> Result<Option<BTreeSet<String>>, String> {
-    let receipt = world.store.receipt_for(id, level, &scope.code(id).0).map_err(|e| format!("4:{e}"))?;
-    Ok(receipt.map(|r| r.tests.into_iter().map(|t| t.test).collect()))
+fn picked_file(world: &World, scope: &Scope, id: &str, level: &str, test: &str)
+    -> Result<Option<String>, cjin_runner::RunFault> {
+    let Some(file) = owner_file(world, test)? else { return Ok(None) };
+    if scope.owns(id, level, &file) || scope.owns_product(id, level, &file) {
+        return Ok(Some(file));
+    }
+    if !file.ends_with('/') && scope.runs_undeclared(id, level, &file) {
+        return Ok(Some(file));
+    }
+    Ok(None)
 }

@@ -1,3 +1,4 @@
+mod check_first_commit;
 mod deadline;
 mod deadline_check;
 mod deadline_check_save;
@@ -12,10 +13,21 @@ mod latch_lift_budget;
 mod latch_lock;
 mod latch_mark;
 mod latch_mark_budget;
+#[cfg(test)] mod latch_tests;
+#[cfg(test)] mod latch_lock_tests;
 pub use latch::Latch;
 mod open_error;
+mod open_error_set_aside;
+mod open_error_unread;
+#[cfg(test)] mod open_error_unread_tests;
+mod read_only_refusal;
+mod read_only_refusal_display;
+mod read_only_refusal_error;
+mod read_only_refusal_string;
 mod unusable;
 
+pub use check_first_commit::check_first_commit;
 pub use deadline::Deadline;
 pub use open_error::OpenError;
+pub use read_only_refusal::ReadOnlyRefusal;
 pub use unusable::Unusable;

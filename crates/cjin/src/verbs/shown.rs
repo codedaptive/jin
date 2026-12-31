@@ -1,31 +1,55 @@
-use super::missed::missed;
 use super::shown_id::shown_id;
+use cjin_cases::{source_key, RunnerConfig};
+use cjin_discovery::LISTING;
+use cjin_procedure::ListingWhy;
 use cjin_store::Store;
-use serde_json::json;
 
 pub(super) fn shown(
-    db: &(dyn Store + Sync),
-    result: Option<&str>,
-    json: bool,
-    unusable: Option<&str>,
-) -> Result<(String, Option<String>), String> {
-    if let (Some(id), Some(reason)) = (result, unusable) {
-        return missed(
-            json,
-            json!({"kind": "store-unusable", "reason": reason}),
-            format!("the stored output of result {id} cannot be read: Jin cannot use its store ({reason})."),
-        );
-    }
-    let Some(id) = result else {
-        let text = db.findings()?.into_iter().filter_map(|(kind, message)| {
-            if kind != "listing" {
-                return Some(format!("{kind}: {message}\n"));
+    db: &(dyn Store + Sync), result: Option<&str>, runners: &[RunnerConfig],
+    listing_why: &dyn Fn(&str) -> Result<Option<ListingWhy>, String>,
+) -> Result<String, String> {
+    match result {
+        Some(id) => shown_id(id, db.observation_of(id), &|| db.output_for(id)),
+        None => {
+            let mut text = findings_shown(db.findings()?, runners, listing_why)?;
+            for call in db.unclosed_calls()? {
+                text.push_str(&format!("call with no recorded end: PID {}, started at {} ms since the Unix epoch\n", call.pid, call.started_ms));
             }
-            let mut parts = message.splitn(3, '\t');
-            let (root, _, why) = (parts.next()?, parts.next()?, parts.next()?);
-            (!why.is_empty()).then(|| format!("listing: the tests of {root} could not be listed: {why}\n"))
-        }).collect();
-        return Ok((text, None));
-    };
-    shown_id(id, json, db.observation_of(id), &|| db.output_for(id))
+            Ok(text)
+        }
+    }
 }
+
+fn findings_shown(
+    findings: Vec<(String, String)>, runners: &[RunnerConfig],
+    listing_why: &dyn Fn(&str) -> Result<Option<ListingWhy>, String>,
+) -> Result<String, String> {
+    let mut text = String::new();
+    let mut has_listing = false;
+    for (kind, message) in findings {
+        if kind == LISTING {
+            has_listing = true;
+            continue;
+        }
+        text.push_str(&format!("{kind}: {message}\n"));
+    }
+    if !has_listing {
+        return Ok(text);
+    }
+    let mut clean = String::new();
+    for runner in runners {
+        for root in &runner.roots {
+            let source = source_key(&runner.name, &root.path);
+            match listing_why(&source)? {
+                Some(ListingWhy::Failed(why)) => text.push_str(&format!("{LISTING}: the tests of {source} could not be listed: {why}\n")),
+                Some(ListingWhy::Clean) => clean.push_str(&format!("{LISTING}: the tests of {source} were listed\n")),
+                None => {}
+            }
+        }
+    }
+    Ok(text + &clean)
+}
+
+#[cfg(test)]
+#[path = "shown_tests.rs"]
+mod tests;

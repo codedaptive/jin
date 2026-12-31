@@ -4,14 +4,19 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+test-support = []
+
 [dependencies]
 cjin-cases = { path = "../cjin-cases" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-ting = { path = "../cjin-ting" }
 procio = { path = "../procio" }
+read-regular = { path = "../read-regular" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [dev-dependencies]
+plain-path = { path = "../plain-path" }
 tempfile = "3"

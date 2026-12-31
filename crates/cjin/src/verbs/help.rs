@@ -32,7 +32,7 @@ it in jin.toml's levels, in each zone the change touches, and says which tests i
   --full --because <reason>
                       every test of every zone (or of the one --zone names), asked for by a person.
   --json              the report as JSON.
-Exit: 0 proven; exit 1 means a test failed or a node asked is not proven;
+Exit: 0 proven, 1 a test failed, errored or is disputed,
 4 a tool fault (its last line names the reason and the slower path),
 5 tests are left to run: --within, or a stop signal (Ctrl-C, SIGTERM, SIGHUP), ended the call (repeat the same command).",
         "proven" => "cjin proven --level <word> [--zone <name>] [--json]: says, from the stored receipts and results, whether each
@@ -41,7 +41,7 @@ builds and writes nothing.",
         "tests-for" => "cjin tests-for <file>... [--level <word>] [--json]: the tests whose stored results were recorded with each
 file at its bytes now (they read it, or were built from it), with the newest outcome of each. Runs, builds and writes nothing.
 Jin reads each test file's declared level from the file itself, its codechi:test line before any code.
-It leaves out and counts tests whose files it has not stored, and tests whose stored results cannot be read.
+It leaves out and counts tests whose files it has not stored.
   --level <word>      only tests at or below that level, by the level each test file declares. A test written
                       in product code defaults to the lowest level. If a test file declares no level, a word not in
                       jin.toml's levels, or a zone level outside any zone, its tests take the levels its place
@@ -69,11 +69,16 @@ Ting, and keeps to it. A line on standard error says each stage and, at least ev
                       <path>, a tab, and the line it needs; change nothing. Each line goes on the first lines of its
                       file, before any code (an attribute such as #![cfg(unix)] is code): a declaration written
                       after code is not read.",
-        "show" => "cjin show [<result id>]: the stored findings of this repository, oldest first; given a result id that a
-report printed, the output stored for that result.",
-        "prune" => "cjin prune [--json]: applies rule 12.5 to the whole store at once, with no time limit, runs no test, then compacts the store's file so it shrinks on disk. While it compacts, other calls find the store not ready and stop. Prints how many results, receipts and outputs it removed and the store's size before and after.
+        "show" => "cjin show [<result id>]: with no id, the stored findings of this repository, oldest first, and calls with no recorded end; with a result id a report printed, the output Jin stored with that result.",
+        "prune" => "cjin prune [--json]: removes what the store no longer needs to keep, for the whole store at once,
+with no time limit, and runs no test; then compacts the store's file so it shrinks on disk.
+While it runs, a call that only reads the store goes on;
+a write that meets the prune's hold waits once, then stops as store-not-ready: a prune is running. Prints how many
+results, receipts and outputs it removed and the store's size before and after; a compaction refused or failed is
+said with its reason, and the space removed stays inside the file for reuse.
   --json              the same facts as JSON.
-Exit: 0 pruned (or nothing to judge: git did not answer), 4 a tool fault (store-unusable: a store it cannot open), 5 a stop signal ended the call.",
+Exit: 0 pruned, 4 a tool fault (store-not-ready: a store it cannot open or use, or git did not name the live folders
+and branches, so nothing was removed), 5 a stop signal ended the call.",
         _ => return None,
     })
 }

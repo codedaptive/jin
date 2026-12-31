@@ -1,11 +1,12 @@
 use super::Reports;
 use cjin_cases::{TestCase, TestKind};
 use cjin_rows::Reason;
-use cjin_runner::{run_reason, RunError, TestRun};
+use cjin_runner::{run_reason, Ending, RunError, StopKind, TestRun};
 use std::collections::BTreeSet;
 
-pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun, stop: Option<&str>)
-    -> Result<Vec<TestRun>, RunError> {
+pub(crate) fn split(
+    cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun, stop: Option<StopKind>, ended_early: bool,
+) -> Result<Vec<TestRun>, RunError> {
     let invalid = || RunError::unknown(&cases[0].id);
     let asked: Vec<&str> = cases.iter().filter_map(|case| match &case.kind {
         TestKind::Pytest { node } => Some(node.as_str()),
@@ -15,80 +16,81 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
         return Err(invalid());
     }
     if let Some(stray) = reports.keys().find(|node| !asked.contains(&node.as_str())) {
-        let message = format!("{}: pytest also gave a result for {stray}, which was not asked for, so no result of the run is kept.", cases[0].id);
-        return Err(reported(cases, &reports, &run).unwrap_or(RunError::Pending {
-            message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None,
-            reads: run.rows.clone(),
-        }));
+        return Err(stray_error(cases, &asked, &reports, run, stray));
+    }
+    if let Some(fault) = run.fault.clone() {
+        return Err(RunError::unfinished(fault, kept_reports(&asked, reports, &run)));
     }
     if cases.len() == 1 {
         return single(cases[0], reports.remove(asked[0]), code, run).map(|test| vec![test]);
     }
-    if let Some(stop) = stop {
-        return Err(stopped(cases, &asked, reports, &run, stop));
-    }
-    if code.is_none() && !matches!(run.reason, Some(Reason::Signal(_))) {
-        return Err(stopped(cases, &asked, reports, &run, "jin"));
-    }
-    if unexplained_end(&reports, code) {
-        return Err(unexplained(cases, &asked, reports, &run));
-    }
     if reports.len() != cases.len() || !fits(&reports, code) {
-        return Err(reported(cases, &reports, &run).unwrap_or_else(invalid));
+        if stop.is_some() || ended_early {
+            return Err(stopped(cases, &asked, reports, &run, stop));
+        }
+        return Err(reported(&asked, &reports, &run).unwrap_or_else(invalid));
     }
     let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
-    let overhead = (run.duration_ms - reports.values().map(|r| r.2).sum::<i64>()).max(0) / cases.len() as i64;
+    let file_duration_ms = own_time(&asked, &reports, run.duration_ms);
     Ok(asked.iter().filter_map(|node| reports.remove(*node)).map(|(outcome, output, duration, _)| {
         let why = if outcome == "error" { super::error_why(&output) } else { String::new() };
-        let mut test = TestRun { reason: Some(Reason::Reported), outcome, output, why, duration_ms: overhead + duration, input_gap, ..run.clone() };
+        let mut test = TestRun {
+            reason: Some(Reason::Reported), outcome, output, why, duration_ms: Some(duration),
+            file_duration_ms, input_gap, ..run.clone()
+        };
         cjin_runner::past_limit(&mut test, duration);
         test
     }).collect())
 }
 
-fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &TestRun, stop: &str) -> RunError {
+fn own_time(asked: &[&str], reports: &Reports, wall: Option<i64>) -> Option<i64> {
+    cjin_runner::unowned_ms(wall, asked.iter().map(|node| reports.get(*node).map(|r| r.2)))
+}
+
+fn stray_error(cases: &[&TestCase], asked: &[&str], reports: &Reports, run: TestRun, stray: &str) -> RunError {
+    let partial = reported(asked, reports, &run);
+    if let Some(fault) = run.fault {
+        return RunError::unfinished(fault, match partial {
+            Some(RunError { ending: Ending::Partial, kept, .. }) => kept,
+            _ => vec![None; cases.len()],
+        });
+    }
+    partial.unwrap_or_else(|| RunError::from(Ending::Pending {
+        message: format!("{}: pytest also gave a result for {stray}, which was not asked for, so the run's other results are not kept.", cases[0].id),
+        fault: None, tracer_fault: false, unkept: None, retry_on_change: None,
+        reads: run.rows,
+    }))
+}
+
+fn kept_reports(asked: &[&str], mut reports: Reports, run: &TestRun) -> Vec<Option<TestRun>> {
     let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
-    let kept: Vec<Option<TestRun>> = asked.iter().map(|node| {
+    let file_duration_ms = own_time(asked, &reports, run.duration_ms);
+    asked.iter().map(|node| {
         let (outcome, output, duration, _) = reports.remove(*node)?;
         let why = if outcome == "error" { super::error_why(&output) } else { String::new() };
-        let mut test = TestRun { reason: Some(Reason::Reported), outcome, output, why, duration_ms: duration, input_gap, ..run.clone() };
+        let mut test = TestRun {
+            reason: Some(Reason::Reported), outcome, output, why, duration_ms: Some(duration),
+            file_duration_ms, input_gap, fault: None, ..run.clone()
+        };
         cjin_runner::past_limit(&mut test, duration);
-        Some(super::slow_row(test, node, Some(stop)))
-    }).collect();
-    if stop == "signal" {
-        return RunError::Bounded { message: cjin_runner::told_to_stop(&cases[0].id), kept };
-    }
-    if stop == "bound" {
-        let ran = std::time::Duration::from_millis(run.duration_ms.max(0) as u64);
-        return RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, ran), kept };
-    }
-    if stop == "sent" {
-        return RunError::Bounded { message: run.why.clone(), kept };
+        Some(test)
+    }).collect()
+}
+
+fn stopped(cases: &[&TestCase], asked: &[&str], reports: Reports, run: &TestRun, stop: Option<StopKind>) -> RunError {
+    let kept = kept_reports(asked, reports, run);
+    if let Some(stop) = stop {
+        let id = &cases[0].id;
+        let message = run.duration_ms.and_then(|ms| u64::try_from(ms).ok()).map_or_else(
+            || cjin_runner::stop_text(stop, id),
+            |ms| cjin_execution::stop_message(id, std::time::Duration::from_millis(ms), stop),
+        );
+        return RunError::from(Ending::Bounded { stop, message }).with_kept(kept);
     }
     if kept.iter().all(Option::is_none) {
         return RunError::unknown(&cases[0].id);
     }
-    RunError::Partial(kept)
-}
-
-fn unexplained_end(reports: &Reports, code: Option<i32>) -> bool {
-    match code {
-        Some(0) => false,
-        Some(1) => !reports.values().any(|r| matches!(r.0.as_str(), "fail" | "error")),
-        _ => true,
-    }
-}
-
-fn unexplained(cases: &[&TestCase], asked: &[&str], reports: Reports, run: &TestRun) -> RunError {
-    let mut error = stopped(cases, asked, reports, run, "unexplained");
-    if let RunError::Partial(kept) = &mut error {
-        for slot in kept {
-            if slot.as_ref().is_some_and(|test| test.outcome == "pass") {
-                *slot = None;
-            }
-        }
-    }
-    error
+    RunError::from(Ending::Partial).with_kept(kept)
 }
 
 fn fits(reports: &Reports, code: Option<i32>) -> bool {
@@ -102,21 +104,15 @@ fn single(
 ) -> Result<TestRun, RunError> {
     let Some((outcome, output, duration, _)) = own else {
         let reason = match run.reason {
-            Some(Reason::Limit) => return Ok(run),
+            Some(Reason::Limit) => return Ok(TestRun { duration_ms: None, file_duration_ms: run.duration_ms, ..run }),
             Some(reason @ (Reason::Signal(_) | Reason::Exit(_))) => reason,
             _ => run_reason(false, code, None, false),
         };
-        return Err(RunError::no_result(&case.id, reason));
+        return Err(RunError::no_result(&case.id, reason, &run.output));
     };
-    if run.reason == Some(Reason::Limit) {
-        let why = if outcome == "error" { super::error_why(&output) } else { String::new() };
-        let output = if outcome == "pass" || outcome == "skipped" { run.output.clone() } else { output };
-        let mut test = TestRun { reason: Some(Reason::Reported), outcome, output, why, ..run };
-        cjin_runner::past_limit(&mut test, duration);
-        return Ok(test);
-    }
+    let file_duration_ms = cjin_runner::unowned_ms(run.duration_ms, [Some(duration)]);
+    let run = TestRun { duration_ms: Some(duration), file_duration_ms, ..run };
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
-        ("error", "error") => TestRun { reason: Some(Reason::Reported), why: super::error_why(&output), ..run },
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },
         ("skipped", "pass" | "error") => TestRun { reason: Some(Reason::Reported), outcome, why: String::new(), ..run },
         ("fail", _) => TestRun { reason: Some(Reason::Reported), outcome, output, why: String::new(), ..run },
@@ -130,14 +126,17 @@ fn single(
     })
 }
 
-fn reported(cases: &[&TestCase], reports: &Reports, run: &TestRun) -> Option<RunError> {
-    let kept: Vec<Option<TestRun>> = cases.iter().map(|case| {
-        let TestKind::Pytest { node } = &case.kind else { return None };
-        let (outcome, output, duration, _) = reports.get(node).filter(|r| matches!(r.0.as_str(), "fail" | "error"))?;
+fn reported(asked: &[&str], reports: &Reports, run: &TestRun) -> Option<RunError> {
+    let file_duration_ms = own_time(asked, reports, run.duration_ms);
+    let kept: Vec<Option<TestRun>> = asked.iter().map(|node| {
+        let (outcome, output, duration, _) = reports.get(*node).filter(|r| matches!(r.0.as_str(), "fail" | "error"))?;
         let why = if outcome == "error" { super::error_why(output) } else { String::new() };
-        Some(TestRun { reason: Some(Reason::Reported), outcome: outcome.clone(), output: output.clone(), why, duration_ms: *duration, input_gap: 0, ..run.clone() })
+        Some(TestRun {
+            reason: Some(Reason::Reported), outcome: outcome.clone(), output: output.clone(), why,
+            duration_ms: Some(*duration), file_duration_ms, input_gap: 0, fault: None, ..run.clone()
+        })
     }).collect();
-    kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
+    kept.iter().any(Option::is_some).then_some(RunError::from(Ending::Partial).with_kept(kept))
 }
 
 #[cfg(test)]

@@ -1,20 +1,38 @@
 //! A traced command and the inputs it observed.
-use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::ffi::OsStr;
+use std::path::Path;
 use std::time::Duration;
 
 mod cannot_start_entry;
 #[cfg(test)]
 mod cannot_start_entry_tests;
+pub use cannot_start_entry::cannot_start_entry;
+mod cannot_start_parts;
+#[cfg(test)]
+mod cannot_start_parts_tests;
+pub use cannot_start_parts::cannot_start_parts;
+mod cannot_start_program;
+#[cfg(test)]
+mod cannot_start_program_tests;
+pub use cannot_start_program::cannot_start_program;
+mod interpreter;
+#[cfg(test)]
+mod interpreter_tests;
+pub use interpreter::interpreter;
+mod no_temp_folder;
+pub use no_temp_folder::NoTempFolder;
+mod process;
+pub use process::Process;
 mod protected_program;
 #[cfg(test)]
 mod protected_program_tests;
-mod tracer_cannot_start;
-#[cfg(test)]
-mod tracer_cannot_start_tests;
-pub use cannot_start_entry::cannot_start_entry;
 pub use protected_program::protected_program;
-pub use tracer_cannot_start::tracer_cannot_start;
+mod start_fault;
+pub use start_fault::StartFault;
+mod traced;
+pub use traced::Traced;
+mod unfinished;
+pub use unfinished::Unfinished;
 
 /// These system utilities can run in place. Even without a trace their paths are inputs.
 pub const ACCEPTED_UNSEEN: &[&str] = &[
@@ -22,63 +40,26 @@ pub const ACCEPTED_UNSEEN: &[&str] = &[
     "vm_stat", "sysctl", "sw_vers", "getconf", "launchctl", "lsof",
 ];
 
+/// A failed copy or a missing trace is never an ordinary protected launch.
 pub fn accepted_unseen(entry: &str) -> Option<&str> {
     let path = entry.strip_suffix(" (Protected)")?;
     let name = Path::new(path).file_name()?.to_str()?;
     ACCEPTED_UNSEEN.contains(&name).then_some(path)
 }
 
-/// A process and the paths it used, separate from its siblings.
-#[derive(Default, Clone)]
-pub struct Process {
-    pub parent: u32,
-    pub image: PathBuf,
-    pub paths: std::collections::BTreeMap<PathBuf, &'static str>,
-}
-
-#[derive(Default, Clone)]
-pub struct Traced {
-    pub named: std::collections::BTreeMap<String, BTreeSet<PathBuf>>,
-    pub signal: Option<i32>,
-    pub code: Option<i32>,
-    pub processes: std::collections::BTreeMap<u32, Process>,
-    pub why: String,
-    pub not_installed: bool,
-    pub told: bool,
-    pub over_limit: bool,
-    pub quiet: bool,
-    pub output: String,
-    pub wall: Duration,
-    pub created: BTreeSet<PathBuf>,
-    pub writes: BTreeSet<PathBuf>,
-    pub reads: BTreeSet<PathBuf>,
-    pub kinds: std::collections::BTreeMap<PathBuf, &'static str>,
-    pub unseen: Vec<String>,
-}
-
+/// Executes commands with a fixed environment and a time limit.
 pub trait Tracer {
+    /// Runs `program args` in `cwd` traced, with a fresh scratch home, Jin's program copies (`tools`) first on `PATH`,
+    /// only `PATH` and `keep` inherited, a fixed
+    /// locale and time zone plus `env`, and a deadline of `limit`.
     fn trace(
         &self,
-        program: &str,
+        program: &OsStr,
         args: &[String],
         cwd: &Path,
         keep: &[String],
         env: &[(String, String)],
         limit: Duration,
+        tools: Option<&Path>,
     ) -> Traced;
-
-    #[allow(clippy::too_many_arguments)]
-    fn trace_quiet(
-        &self,
-        program: &str,
-        args: &[String],
-        cwd: &Path,
-        keep: &[String],
-        env: &[(String, String)],
-        limit: Duration,
-        quiet: Option<Duration>,
-    ) -> Traced {
-        let _ = quiet;
-        self.trace(program, args, cwd, keep, env, limit)
-    }
 }

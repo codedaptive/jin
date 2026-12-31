@@ -1,8 +1,4 @@
-//! `nt_open_file`: the patch that hooks ntdll's NtOpenFile, which kernelbase opens folders with (FindFirstFileW,
-//! SetCurrentDirectoryW) and programs that call ntdll themselves open files with. No unit tests: the library runs
-//! only inside a Windows process; proved by the Windows ZIT crates/procio/tests/trace_windows.rs.
-
-use crate::ffi::{Handle, ObjectAttributes, Proc, FILE_OPEN_BY_FILE_ID, STATUS_PROCEDURE_NOT_FOUND};
+use crate::ffi::{Handle, ObjectAttributes, Proc, FILE_DIRECTORY_FILE, FILE_OPEN_BY_FILE_ID, STATUS_PROCEDURE_NOT_FOUND};
 use crate::{object_path::object_path, patch::Patch, proc_address::proc_address, record_path::record_open};
 use crate::traced::traced;
 use core::ffi::c_void;
@@ -20,7 +16,6 @@ pub fn nt_open_file() -> Option<Patch> {
     Some(Patch { ntdll: true, name: c"NtOpenFile", hook: hook as *const () as usize })
 }
 
-/// Opens as asked, then records the name (a failed open counts: the process asked for the path).
 unsafe extern "system" fn hook(file: *mut Handle, access: u32, attributes: *const ObjectAttributes,
     io: *mut c_void, share: u32, options: u32) -> i32 {
     let Some(original) = ORIGINAL.get().copied() else { return STATUS_PROCEDURE_NOT_FOUND };
@@ -31,7 +26,7 @@ unsafe extern "system" fn hook(file: *mut Handle, access: u32, attributes: *cons
             if options & FILE_OPEN_BY_FILE_ID == 0 {
                 // SAFETY: the caller's OBJECT_ATTRIBUTES, which the call has just read.
                 if let Some(path) = unsafe { object_path(attributes) } {
-                    record_open(path, result == 0, false, access);
+                    record_open(path, result == 0, false, false, access, options & FILE_DIRECTORY_FILE != 0);
                 }
             }
         },

@@ -36,12 +36,23 @@ jobs:
         with:
           targets: ${{ inputs.target }}
 
+      - name: Select native Windows Perl for OpenSSL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $perl = 'C:\Strawberry\perl\bin\perl.exe'
+          if (!(Test-Path $perl)) {
+            choco install strawberryperl --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $perl -MLocale::Maketext::Simple -e 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
       - name: Build and stage only the Jin 2 command
         working-directory: jin
         shell: bash
-        env:
-          CJIN_BUILD: ${{ github.sha }}
         run: |
+          export CJIN_BUILD="${GITHUB_SHA:0:12}"
           cargo build --release --locked -p cjin --bin cjin --target "$TARGET"
           binary=cjin
           if [[ "$PLATFORM" == windows ]]; then binary=cjin.exe; fi
@@ -49,9 +60,8 @@ jobs:
           if [[ "$PLATFORM" == macos ]]; then
             test -x "../$binary"
             file "../$binary" | grep -E "Mach-O.*$ARCH"
-          else
-            "../$binary" --version
           fi
+          "../$binary" --version
           echo "BINARY=$binary" >> "$GITHUB_ENV"
 
       - name: Upload unsigned binary for signing
@@ -72,7 +82,7 @@ jobs:
             exit 1
           fi
           asset="cjin-$RELEASE_TAG-linux-$ARCH.tar.gz"
-          tar -czf "$asset" cjin -C jin LICENSE README.md
+          tar -czf "$asset" cjin -C jin LICENSE NOTICES README.md
           echo "ASSET=$asset" >> "$GITHUB_ENV"
 
       - name: Upload Linux archive

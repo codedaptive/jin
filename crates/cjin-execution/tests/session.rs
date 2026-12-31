@@ -2,10 +2,10 @@
 use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution};
-use cjin_rows::{Row, RowSource, GROUP, LIST, OUT, WT};
-use cjin_runner::{RunError, TestRun};
+use cjin_rows::{Row, RowSource, WatchedChanges, GROUP, LIST, OUT, WT};
+use cjin_runner::{Ending, RunError, TestRun, Unkept};
 use cjin_tracer::Traced;
-use std::{collections::BTreeSet, path::Path};
+use std::path::Path;
 use tracer_fake::Fake;
 #[path = "session/programs.rs"]
 mod programs;
@@ -18,21 +18,27 @@ fn run(
     top: &Path,
     trace: Traced,
     tracked: &[&str],
-    events: (BTreeSet<String>, bool),
+    events: WatchedChanges,
     prepare: impl FnOnce(&Evaluator, &mut Command),
 ) -> Result<(TestRun, Vec<String>), RunError> {
-    let evaluator = Evaluator::new(top);
+    let evaluator = Evaluator::new(top).set_up().unwrap();
     let tracer = Fake::new([trace]);
     let ctx = Execution {
         config: &Default::default(),
         tracer: &tracer,
         evaluator: &evaluator,
         state: top,
+        tools: None,
         events: Some(&|_| events.clone()),
         tracked: &tracked.iter().map(|s| s.to_string()).collect(),
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
-    let mut command = Command { program: "python".into(), tests: vec!["p:test".into()], cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO, untracked: Vec::new() };
+    let mut command = Command {
+        program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
+        args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None,
+        grace: std::time::Duration::ZERO, untracked: Vec::new(), rewrites: None,
+    };
     let started = begin(&ctx);
     prepare(&evaluator, &mut command);
     let faults = std::cell::RefCell::new(Vec::new());
@@ -43,11 +49,61 @@ fn run(
 }
 
 fn pending(result: Result<(TestRun, Vec<String>), RunError>, changed: bool) -> String {
-    let RunError::Pending { message, tracer_fault, tree_changed, fault, retry_on_change, .. } = result.unwrap_err() else { panic!("fatal error") };
+    let Ending::Pending { message, tracer_fault, unkept, fault, retry_on_change, .. } = result.unwrap_err().ending else { panic!("fatal error") };
     assert_eq!(fault, None);
     assert_eq!(retry_on_change, None, "{message}");
-    assert_eq!((tracer_fault, tree_changed), (false, changed), "{message}");
+    assert_eq!((tracer_fault, matches!(unkept, Some(Unkept::Changed(_)))), (false, changed), "{message}");
     message
+}
+
+#[test]
+fn end_look_keeps_unchanged_names_and_rejects_unexplained_changes() {
+    for (label, renamed, unresolved, back, kept) in [
+        ("resolved removal", false, false, false, true),
+        ("unresolved removal", false, true, false, true),
+        ("unresolved rename back", true, true, true, true),
+        ("unresolved rename left in place", true, true, false, false),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path().canonicalize().unwrap();
+        let folder = top.join("src");
+        std::fs::create_dir(&folder).unwrap();
+        let original = folder.join("original");
+        let transient = folder.join("transient");
+        if renamed { std::fs::write(&original, "data").unwrap(); }
+        tracer_fake::settle(&folder, None);
+        let mut trace = report();
+        if renamed {
+            trace.renamed.insert(transient.clone(), original.clone());
+            if back { trace.renamed.insert(original.clone(), transient.clone()); }
+            if unresolved {
+                trace.unresolved_rename_from.insert(original.clone());
+                trace.unresolved_rename_to.insert(transient.clone());
+                if back {
+                    trace.unresolved_rename_from.insert(transient.clone());
+                    trace.unresolved_rename_to.insert(original.clone());
+                }
+            }
+        } else {
+            trace.removed.insert(transient.clone());
+            if unresolved { trace.unresolved_removed.insert(transient.clone()); }
+        }
+        let result = run(&top, trace, &[], Default::default(), |eval, command| {
+            command.rows.push(eval.now(LIST, "src"));
+            if renamed {
+                std::fs::rename(&original, &transient).unwrap();
+                if back { std::fs::rename(&transient, &original).unwrap(); }
+            } else {
+                std::fs::write(&transient, "data").unwrap();
+                std::fs::remove_file(&transient).unwrap();
+            }
+        });
+        if kept {
+            assert_eq!(result.unwrap().0.outcome, "pass", "{label}");
+        } else {
+            assert!(pending(result, true).contains("src changed while p:test ran"), "{label}");
+        }
+    }
 }
 
 #[test]
@@ -55,6 +111,7 @@ fn edit_after_begin_leaves_the_test_pending() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("x");
     std::fs::write(&file, "before").unwrap();
+    tracer_fake::settle(tmp.path(), None);
     let result = run(tmp.path(), report(), &[], Default::default(), |eval, command| {
         command.rows.push(eval.now(WT, "x"));
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -64,9 +121,117 @@ fn edit_after_begin_leaves_the_test_pending() {
 }
 
 #[test]
+fn an_event_counts_only_when_the_file_changed_after_the_start() {
+    for (label, written_after_start) in [("written before the start", false), ("written after the start", true)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
+        std::fs::create_dir(top.join("sub")).unwrap();
+        let file = top.join("sub/x");
+        std::fs::write(&file, "before").unwrap();
+        tracer_fake::settle(&top, None);
+        let events = WatchedChanges { written: ["sub/x".into()].into(), named: Default::default(), lost: false, late: false, mark_error: None };
+        let result = run(&top, report(), &[], events, |eval, command| {
+            command.rows.push(eval.now(WT, "sub/x"));
+            if written_after_start {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                std::fs::write(&file, "after").unwrap();
+            }
+        });
+        if written_after_start || !cfg!(unix) {
+            assert!(pending(result, true).contains("sub/x changed while p:test ran"), "{label}");
+        } else {
+            assert_eq!(result.unwrap().0.outcome, "pass", "{label}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn execution_does_not_reuse_a_link_row_when_only_its_target_was_made() {
+    use std::os::unix::fs::MetadataExt;
+    use std::time::{Duration, SystemTime};
+
+    for (made_name, reused) in [("target", false), ("link", true)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = std::fs::canonicalize(tmp.path()).unwrap();
+        let target = top.join("target");
+        std::fs::write(&target, "same bytes").unwrap();
+        std::os::unix::fs::symlink("target", top.join("link")).unwrap();
+        tracer_fake::settle(&top, None);
+        let events = WatchedChanges { written: ["link".into()].into(), ..Default::default() };
+        let result = run(&top, report(), &[], events, |eval, command| {
+            let row = eval.now(WT, "link");
+            command.rows.push(row.clone());
+            std::thread::sleep(Duration::from_millis(10));
+            std::fs::write(&target, "same bytes").unwrap();
+            let meta = std::fs::metadata(&target).unwrap();
+            let record = cjin_execution::Written {
+                changed: SystemTime::UNIX_EPOCH + Duration::new(u64::try_from(meta.ctime()).unwrap(), u32::try_from(meta.ctime_nsec()).unwrap()),
+                identity: (meta.dev(), meta.ino()), size: meta.len(), mode: meta.mode(),
+            };
+            command.rewrites = Some(cjin_execution::Rewrites {
+                before: cjin_rows::BeforeRun::new(&[row], SystemTime::UNIX_EPOCH),
+                modes: [("link".into(), record.mode)].into(),
+                made: [(top.join(made_name), record)].into(),
+                locks: Default::default(),
+                stamp: Box::new(cjin_execution::read_written),
+            });
+        });
+        if reused {
+            assert_eq!(result.unwrap().0.outcome, "pass", "{made_name}");
+        } else {
+            assert!(pending(result, true).contains("link changed while p:test ran"), "{made_name}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_counts_when_its_target_changed_after_the_start() {
+    for (label, written_after_start) in [("target written before the start", false), ("target written after the start", true)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
+        let target = top.join("t");
+        std::fs::write(&target, "before").unwrap();
+        std::fs::create_dir(top.join("sub")).unwrap();
+        std::os::unix::fs::symlink("../t", top.join("sub/link")).unwrap();
+        tracer_fake::settle(&top, None);
+        let events = WatchedChanges { written: ["sub/link".into()].into(), named: Default::default(), lost: false, late: false, mark_error: None };
+        let result = run(&top, report(), &[], events, |eval, command| {
+            command.rows.push(eval.now(WT, "sub/link"));
+            if written_after_start {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                std::fs::write(&target, "after").unwrap();
+            }
+        });
+        if written_after_start {
+            assert!(pending(result, true).contains("sub/link changed while p:test ran"), "{label}");
+        } else {
+            assert_eq!(result.unwrap().0.outcome, "pass", "{label}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_to_a_missing_target_counts() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
+    std::fs::create_dir(top.join("sub")).unwrap();
+    std::os::unix::fs::symlink("../missing", top.join("sub/link")).unwrap();
+    tracer_fake::settle(&top, None);
+    let events = WatchedChanges { written: ["sub/link".into()].into(), named: ["sub/link".into()].into(), lost: false, late: false, mark_error: None };
+    let result = run(&top, report(), &[], events, |eval, command| command.rows.push(eval.now(LIST, "sub")));
+    assert!(pending(result, true).contains("sub changed while p:test ran"));
+}
+
+#[test]
 fn lost_event_or_changed_directory_member_refuses_recording() {
     for (events, why) in
-        [((BTreeSet::new(), true), "a file event was lost"), ((["dir/new".into()].into(), false), "dir changed while")]
+        [
+        (WatchedChanges { lost: true, ..Default::default() }, "a file event was lost"),
+        (WatchedChanges { written: ["dir/new".into()].into(), named: ["dir/new".into()].into(), lost: false, late: false, mark_error: None }, "dir changed while"),
+    ]
     {
         let result = run(Path::new("."), report(), &[], events, |_, cmd| cmd.rows.push(Row::new(LIST, "dir", "old")));
         assert!(pending(result, true).contains(why));
@@ -146,15 +311,41 @@ fn broken_traces_keep_the_result_and_name_the_program() {
 }
 
 #[test]
+fn a_tracer_that_cannot_start_runs_untraced_names_the_fault_and_keeps_the_verdict() {
+    for (label, code, output, fault, outcome) in [
+        ("passing", Some(0), "1 passed in 0.01s", None, "pass"),
+        ("failing", Some(1), "1 failed in 0.01s", None, "fail"),
+        ("passing with start fault", Some(0), "1 passed in 0.01s", Some(cjin_tracer::StartFault {
+            reason: "tool-failed".into(),
+            cause: "could not prepare the trace folder".into(),
+            met: std::time::Instant::now(),
+        }), "pass"),
+    ] {
+        let trace = Traced {
+            code,
+            output: output.into(),
+            unseen: vec!["python (TracerCannotStart: could not make the scratch TMPDIR: x)".into()],
+            fault,
+            ..Default::default()
+        };
+        let result = run(Path::new("."), trace, &[], Default::default(), |_, _| {});
+        assert!(result.is_ok(), "{label}: {:?}", result.as_ref().err());
+        let (result, faults) = result.unwrap();
+        assert_eq!(result.outcome, outcome, "{label}");
+        assert_eq!(result.fault, None, "{label}");
+        assert_eq!(faults, ["p:test: the tracer could not see python (TracerCannotStart: could not make the scratch TMPDIR: x). The results of p:test stand without those reads."], "{label}");
+    }
+}
+
+#[test]
 fn startup_faults_keep_results_and_exclude_system_protection() {
-    for (unseen, reason) in [("test (TracerCannotStart)", "the tracer did not start"), ("echo (TraceForbidden)", "ptrace was refused")] {
+    for (unseen, named) in [("test (TracerCannotStart)", true), ("echo (TraceForbidden)", false)] {
         let mut trace = report();
         trace.unseen = vec!["reader (ReadLost)".into(), unseen.into()];
         let (result, faults) = run(Path::new("."), trace, &[], Default::default(), |_, _| {}).unwrap();
         assert_eq!(result.outcome, "pass", "{unseen}");
-        assert_eq!(faults.len(), 2, "{unseen}: {faults:?}");
-        assert_eq!(faults.iter().filter(|fault| fault.contains("reader (ReadLost)")).count(), 1, "{faults:?}");
-        assert!(faults.iter().all(|fault| !fault.contains(unseen)), "{faults:?}");
-        assert!(faults.iter().any(|fault| fault == &format!("p: tracer could not start: {reason}; ran untraced, results cover every tracked file: p:test")), "{faults:?}");
+        let [fault] = faults.as_slice() else { panic!("{unseen}: {faults:?}") };
+        assert!(fault.contains("reader (ReadLost)"), "{fault}");
+        assert_eq!(fault.contains(unseen), named, "{fault}");
     }
 }

@@ -1,7 +1,7 @@
-use super::{CallKind, StoreCall};
+use super::StoreCall;
 
 impl StoreCall {
-    pub(crate) fn new(kind: CallKind) -> StoreCall {
-        Self::saying(kind, |line| eprintln!("cjin: {line}"))
+    pub(crate) fn new() -> StoreCall {
+        Self::saying(|line| eprintln!("{line}"))
     }
 }

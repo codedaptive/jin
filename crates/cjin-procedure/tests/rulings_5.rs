@@ -20,9 +20,22 @@ fn r45_a_new_declared_file_with_no_test_is_named() {
     assert!(report.refusal.is_none(), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     let line = report.findings.iter().find(|l| l.contains("a/test_new.py declares level zut, but the runner lists no test in it")).unwrap();
-    for cause in ["not wired into the build", "collector does not match it", "every test in it is ignored"] {
+    for cause in [
+        "not wired into the build",
+        "collector does not match it",
+        "every test in it is ignored",
+        "its test target needs features its package does not turn on by default",
+    ] {
         assert!(line.contains(cause), "{line}");
     }
+    let (causes, fixes) = line.split_once("Fix one of three ways:").unwrap();
+    assert!(
+        causes.contains(
+            "its test target needs features its package does not turn on by default (turn the feature on by default for Jin to prove them)"
+        ),
+        "{line}"
+    );
+    assert!(!fixes.contains("turn the feature on"), "{line}");
     assert!(ran(&report).is_empty(), "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
 }

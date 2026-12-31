@@ -1,29 +1,29 @@
 use crate::current_declared::current_declared;
+use crate::declaration_edits::declaration_edits;
 use crate::declared_levels::declared_levels;
+use crate::placed_at::placed_at;
 use crate::scope::Scope;
 use crate::{Declared, World};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Scope {
     pub(crate) fn unmoved_here(&self, world: &World, id: &str, level: &str, edited: Vec<(String, String, String)>)
-        -> Result<BTreeSet<String>, String> {
-        let states: BTreeMap<String, (String, String)> = edited.iter().map(|(f, then, now)| (f.clone(), (then.clone(), now.clone()))).collect();
-        let edits = self.declaration_edits(world, edited)?;
+        -> Result<BTreeSet<String>, cjin_runner::RunFault> {
+        let edits = declaration_edits(world.repo, world.top, &self.kept_test_files, &edited)?;
         let mut same: BTreeSet<String> = edits.iter().filter(|(_, moved)| !**moved).map(|(file, _)| file.clone()).collect();
         let moved: Vec<&String> = edits.iter().filter(|(_, moved)| **moved).map(|(file, _)| file).collect();
         if moved.is_empty() {
             return Ok(same);
         }
-        let then = declared_levels(world, &moved.iter().map(|f| ((*f).clone(), states[*f].0.clone())).collect())?;
-        let now = current_declared(world, &moved.iter().map(|f| ((*f).clone(), states[*f].1.clone())).collect())?;
-        same.extend(moved.into_iter().filter(|f| places(self, id, level, f, then.get(*f)) && places(self, id, level, f, now.get(*f))).cloned());
+        let states: BTreeMap<_, _> = edited.into_iter().map(|(file, then, now)| (file, (then, now))).collect();
+        let then = declared_levels(world.repo, world.top, &world.config.levels,
+            &moved.iter().map(|f| ((*f).clone(), states[*f].0.clone())).collect())?;
+        let now = current_declared(world.repo, world.top, &world.config.levels,
+            &moved.iter().map(|f| ((*f).clone(), states[*f].1.clone())).collect())?;
+        let here = |file: &str, declared: Option<&Declared>| {
+            placed_at(&self.tree, file, declared.unwrap_or(&Declared::Undeclared), (id, level))
+        };
+        same.extend(moved.into_iter().filter(|f| here(f, then.get(*f)) || !here(f, now.get(*f))).cloned());
         Ok(same)
-    }
-}
-
-fn places(scope: &Scope, id: &str, level: &str, file: &str, declared: Option<&Declared>) -> bool {
-    match declared {
-        Some(Declared::Listed(word)) => word == level && scope.tree.owner(file, level).is_ok_and(|owner| owner.id == id),
-        _ => cjin_nodes::undeclared_levels(&scope.tree, scope.zone_of(file).as_deref()).iter().any(|(node, word)| node == id && word == level),
     }
 }

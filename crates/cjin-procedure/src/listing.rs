@@ -1,13 +1,10 @@
-use crate::path_of::path_of;
+use crate::carried_fields::carried_fields;
+use cjin_discovery::save_listing_note;
 use cjin_repo::FileStates;
-use cjin_store::{History, Store};
-
-pub const LISTING: &str = "listing";
+use cjin_store::Store;
 
 pub fn remember_listing(store: &(dyn Store + Sync), states: &FileStates, source: &str, why: Option<&str>) -> Result<(), String> {
-    let code = states.code_hash(&[path_of(source).to_string()]);
-    let message = format!("{source}\t{code}\t{}", why.unwrap_or_default().replace(['\t', '\n'], " "));
-    let missing = cjin_discovery::MissingStore::new(store);
-    missing.save_feedback(LISTING, &[source.to_string()], &message)?;
-    missing.said().map_or(Ok(()), Err)
+    save_listing_note(store, |root| Some(states.code_hash(&[root.to_owned()])), source, why, None, |root| {
+        carried_fields(store, source, root.is_some())
+    })
 }

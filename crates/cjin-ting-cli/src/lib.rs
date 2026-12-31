@@ -1,94 +1,105 @@
+mod after_stale;
+mod ask_until;
+mod asks_again;
+mod behind_names;
+mod bound_cut;
+mod build_note;
+mod call_end;
+mod calls_for_catch_up;
 mod catch_up;
+mod catch_up_asked;
+mod catch_up_by;
+mod catch_up_by_slot;
+mod catch_up_error;
 mod checkpoint;
 mod cli_ting;
+mod completeness;
+mod cut_answer;
+mod cut_or;
+mod cut_short;
+mod drop;
+mod effective_bound;
+mod ensure_index;
 mod ensure_sync;
-mod fd_limit;
+mod fill_slot;
+mod first_stop;
+mod from_catch_up_error;
 mod from_env;
+mod grep_batch;
+mod grep_cut;
 mod grep_names;
+mod grep_query;
+mod idle_clock;
+mod idle_pause;
 mod in_flight;
 mod incomplete_index;
+mod index_of_top;
+mod index_once;
+mod index_state;
+mod is_top;
+mod kept_on_no_answer;
+mod kept_on_silent;
 mod later;
 mod list_tests;
+mod lower_call_end;
+mod may_catch_up;
 mod must_end;
 mod named;
 mod new;
+mod no_answer;
+mod no_answer_state;
 mod not_read_in_time;
-#[cfg(target_vendor = "apple")]
-mod open_fds;
+mod nothing_indexed;
+mod old_version;
 mod parse_grep;
 mod parse_not_yet;
-mod parse_query;
 mod parse_reach;
 mod parse_status;
 mod parse_tests;
+mod part;
 mod path_globs;
 mod pause_before_ask;
+mod pending_stale;
 mod poll_checkpoint;
 mod preview;
+mod readiness;
+mod reasons;
 mod refuse_after_stop;
+mod reindex;
+mod reindex_when_fresh;
 mod required_fields;
+mod round_up_secs;
 mod run;
-mod start_sync;
+mod said_on_bound;
+mod said_on_catch_up;
+mod said_update;
+mod split_capped;
+mod split_grep;
+mod stale_count;
+mod stale_left_out;
+mod stale_listing;
+mod start_verb;
 mod status;
 mod status_gap;
-mod status_work;
 mod status_in_flight;
 mod status_keys;
 mod status_read;
-mod ting_command;
+mod status_work;
+mod stop_first;
+mod stop_sync;
+mod timed_out;
 mod told_to_stop;
 mod too_old;
+mod unknown_form;
 mod wait_for_call;
 mod wait_ready;
 mod watch_sync;
+mod within;
+mod without_stale;
+mod work_shown;
+mod worktree_mismatch;
 
-#[cfg(test)]
-mod ensure_sync_tests;
-
-#[cfg(test)]
-mod fd_limit_tests;
-
-#[cfg(test)]
-mod incomplete_index_tests;
-
-#[cfg(test)]
-mod new_tests;
-
-#[cfg(test)]
-mod not_read_in_time_tests;
-
-#[cfg(test)]
-mod parse_not_yet_tests;
-
-#[cfg(test)]
-mod parse_reach_tests;
-
-#[cfg(test)]
-mod parse_status_tests;
-
-#[cfg(test)]
-mod parse_tests_tests;
-
-#[cfg(test)]
-mod path_globs_tests;
-
-#[cfg(test)]
-mod preview_tests;
-
-#[cfg(test)]
-mod required_fields_tests;
-
-#[cfg(test)]
-mod status_in_flight_tests;
-
-#[cfg(test)]
-mod status_keys_tests;
-
-#[cfg(test)]
-mod told_to_stop_tests;
-
-#[cfg(test)]
-mod too_old_tests;
+#[cfg(test)] mod test_mods;
 
 pub use catch_up::CATCH_UP;
 pub use cli_ting::CliTing;

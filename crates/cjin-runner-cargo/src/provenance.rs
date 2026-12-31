@@ -1,18 +1,19 @@
-use super::{compiled_inputs::artifact_rows, unit_record::UnitRecord, unit_trace::Trace};
-use std::path::Path;
 use super::{kept_build_reads::kept_build_reads, units_untracked::UnitsUntracked, untracked_rows::untracked_rows};
 use super::{compilation::Compilation, key::key, owner::owner, Cargo};
-use super::{build_files::BuildFiles, combined::combined, held_readers_of::held_readers_of};
-use cjin_rows::WT;
+use super::{build_files::{BuildFiles, ReadChecks}, combined::combined, held_readers_of::held_readers_of, unit_writes::unit_writes};
+use super::{listing_build::ListingBuild, read_save::ReadSave};
+use cjin_rows::{RunEvidence, WT};
+use cjin_runner::StepFault;
 use cjin_tracer::Traced;
 use serde_json::Value;
-use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
+use std::{collections::{BTreeMap, BTreeSet}, path::Path, sync::Arc, time::SystemTime};
 
 impl Cargo<'_> {
-    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, unseen: bool, started: SystemTime, meta: &Value, workspace: &Path)
-        -> Result<(BTreeSet<String>, BTreeSet<String>, UnitsUntracked), String> {
-        self.reads.ok_or("no build store")?;
-        let mut unobserved = BTreeSet::new();
+    pub(super) fn verify(&self, workspace: &Path, units: &[Compilation], trace: &Traced, explained: bool, started: SystemTime,
+        meta: &Value, batch: &mut ListingBuild) -> Result<(BTreeSet<String>, UnitsUntracked, Arc<RunEvidence>), StepFault> {
+        let evidence = Arc::new(cjin_execution::evidence_from_trace(trace));
+        self.build_evidence.lock().unwrap_or_else(|e| e.into_inner()).record_images(units, &evidence);
+        let store = self.reads.ok_or_else(|| String::from("no build store"))?;
         let mut missing = BTreeSet::new();
         let mut gaps = BTreeSet::new();
         let mut untracked = vec![BTreeMap::new(); units.len()];
@@ -23,39 +24,21 @@ impl Cargo<'_> {
         let evaluator = self.ctx.evaluator;
         let mut owners = BTreeMap::new();
         for (&pid, process) in &trace.processes {
-            if let Some(index) = owner(units, process) {
+            if let Some(index) = owner(units, process)? {
                 owners.insert(pid, index);
             }
         }
-        let mut paths = vec![BTreeMap::new(); units.len()];
-        for (&pid, process) in &trace.processes {
-            let mut parent = pid;
-            let mut seen = BTreeSet::new();
-            while seen.insert(parent) {
-                if let Some(&index) = owners.get(&parent) {
-                    let inputs = &mut paths[index];
-                    for (path, &kind) in &process.paths {
-                        inputs.entry(path.clone()).and_modify(|k| {
-                            if kind == WT || *k == cjin_rows::STAT { *k = kind; }
-                        }).or_insert(kind);
-                    }
-                    if process.image.is_absolute() {
-                        inputs.insert(process.image.clone(), WT);
-                    }
-                    break;
-                }
-                let Some(p) = trace.processes.get(&parent) else { break };
-                parent = p.parent;
-            }
-        }
+        let writes = unit_writes(&owners, trace, units.len(), evaluator.top())?;
+        let (paths, mut unresolved) = unit_paths::unit_paths(&owners, trace, units.len());
         let mut seen = vec![BTreeMap::new(); units.len()];
-        let target = std::path::Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
+        let target = Path::new(meta["target_directory"].as_str().ok_or_else(|| String::from("missing target directory"))?);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
-            let identity = key(&unit.message, evaluator.top(), target);
-            let prior = self.store.recorded(&unit.image, &identity, &unit.hash);
-            let prior = prior.filter(|(rows, _)| !rows.is_empty()
-                && rows.iter().all(|r| evaluator.current(r) == r.hash));
-            if let Some((rows, readers)) = prior.as_ref().filter(|_| unit.fresh) {
+            let identity = key(&unit.message, evaluator.top(), target)?;
+            let prior = self.store.build_reads(store, &identity, &unit.hash);
+            let prior = prior.filter(|rows| !rows.is_empty()
+                && rows.iter().all(|r| super::stored_current::stored_current(evaluator, self.ctx.tracked, r)));
+            if let Some(rows) = prior.as_ref().filter(|_| unit.fresh) {
+                let readers = self.store.held_readers(&identity, &unit.hash).unwrap_or_default();
                 seen[index].extend(untracked_rows(rows, self.ctx.tracked, evaluator).into_iter()
                     .map(|name| (name.to_owned(), readers.get(name).unwrap_or(&unit.package).clone())));
                 untracked[index].extend(seen[index].iter()
@@ -64,29 +47,26 @@ impl Cargo<'_> {
             }
             let script = unit.message["target"]["kind"][0] == "custom-build";
             if unit.fresh && (!script || kinds.is_empty()) {
-                if let Some((rows, _)) = prior {
-                    inputs_by_unit[index] = rows.to_vec();
+                if let Some(rows) = prior {
+                    inputs_by_unit[index] = rows;
                 } else {
                     missing.insert(unit.package.clone());
                 }
                 continue;
             }
             if kinds.is_empty() {
-                if !unseen {
-                    return Err(format!("no compiler trace for {}", unit.image.display()));
-                }
-                if let Some(rows) = artifact_rows(&unit.message, workspace, target, evaluator, self.ctx.tracked)? {
-                    self.store.record(&unit.image, UnitRecord {
-                        unit: identity.clone(), artifact: unit.hash.clone(), trace: Trace::Untraced,
-                        rows, readers: BTreeMap::new(),
-                    })?;
-                }
-                unobserved.insert(identity);
+                let rows = self.untraced_inputs(&unit.image, workspace, target, explained, &mut gaps)?;
+                self.built_unchanged(&rows, started, batch, Some(&evidence))?;
+                inputs_by_unit[index] = rows;
+                save.push((identity, &unit.hash, index));
                 continue;
             }
-            let unknown = files.classify(index, unit, &mut kinds, &mut edges[index],
-                &|p| evaluator.declared_outside(p),
-                &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p));
+            let mut denied = Vec::new();
+            let unknown = files.classify(index, unit, &mut kinds, &mut edges[index], ReadChecks {
+                declared: &|p| evaluator.declared_outside(p),
+                absent: &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p),
+                unreadable: &mut |p, kind| super::unreadable_read::unreadable_read(evaluator, self.ctx.tracked, p, kind, &mut denied),
+            });
             if !unknown.is_empty() {
                 gaps.insert(format!(
                     "{} reads target files Cargo did not attribute: {}",
@@ -94,52 +74,62 @@ impl Cargo<'_> {
                 ));
             }
             kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p));
+            unresolved[index].retain(|p| kinds.contains_key(p));
             for &other in &edges[index] {
                 let producer = &units[other];
                 if super::compilation::product(&producer.message).is_some() && !producer.fresh {
-                    return Err(format!("{} used {} during its replacement by Cargo", unit.package, producer.image.display()));
+                    return Err(format!("{} used {} during its replacement by Cargo", unit.package, producer.image.display()).into());
                 }
             }
             let reads = kinds.keys().cloned().collect();
-            let inputs = self.unit_reads(&reads, &kinds);
+            let inputs = self.unit_reads(&reads, &kinds, &unresolved[index]);
             let mut rows = inputs.rows;
+            rows.extend(denied);
             for path in inputs.untracked {
                 rows.push(evaluator.now(WT, &path));
                 seen[index].insert(path.clone(), unit.package.clone());
                 untracked[index].insert(path, unit.package.clone());
             }
-            if let Some(file) = evaluator.changed_since(&rows, started) {
-                return Err(format!("{file} changed during the Cargo build"));
-            }
+            self.built_unchanged(&rows, started, batch, Some(&evidence))?;
             if script && unit.fresh {
-                let Some((prior, _)) = prior else {
+                let Some(prior) = prior else {
                     missing.insert(unit.package.clone());
                     continue;
                 };
-                rows.extend_from_slice(&prior);
+                rows.extend(prior);
             }
             inputs_by_unit[index] = rows;
-            save.push((identity, index));
+            save.push((identity, &unit.hash, index));
         }
         if missing.is_empty() {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).extend(gaps);
             let all = seen.iter().flat_map(BTreeMap::keys).cloned().collect();
-            for (unit, index) in save {
-                let (rows, readers) = match kept_build_reads(index, &edges, &inputs_by_unit, &all) {
-                    Some(rows) => (rows, BTreeMap::new()),
-                    None => (combined(index, &edges, &inputs_by_unit), held_readers_of(index, &edges, &seen)),
-                };
-                self.store.record(&units[index].image, UnitRecord {
-                    unit, artifact: units[index].hash.clone(), trace: Trace::Traced, rows, readers,
-                })?;
-            }
+            batch.reads = save.iter().map(|(unit, hash, index)| {
+                let (unit, artifact) = (unit.clone(), (*hash).clone());
+                match kept_build_reads(*index, &edges, &inputs_by_unit, &all) {
+                    Some(rows) => ReadSave::Kept { unit, artifact, rows },
+                    None => ReadSave::Held { unit, artifact, rows: combined(*index, &edges, &inputs_by_unit),
+                        readers: held_readers_of(*index, &edges, &seen) },
+                }
+            }).collect();
+            batch.written = save.iter().map(|(unit, _, index)| (unit.clone(), writes[*index].clone())).collect();
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }
-        Ok((missing, unobserved, UnitsUntracked {
+        Ok((missing, UnitsUntracked {
             manifests: units.iter().map(|u| u.message["manifest_path"].as_str().map(Into::into)
-                .ok_or("missing Cargo manifest")).collect::<Result<_, _>>()?,
+                .ok_or_else(|| String::from("missing Cargo manifest"))).collect::<Result<_, _>>()?,
             edges, files: untracked,
-        }))
+        }, evidence))
     }
 }
+
+#[path = "built_unchanged.rs"]
+mod built_unchanged;
+#[cfg(test)]
+#[path = "built_unchanged_tests.rs"]
+mod built_unchanged_tests;
+#[path = "untraced_inputs.rs"]
+mod untraced_inputs;
+#[path = "unit_paths.rs"]
+mod unit_paths;

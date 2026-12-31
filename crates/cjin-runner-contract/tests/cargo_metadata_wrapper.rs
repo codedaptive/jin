@@ -1,4 +1,5 @@
 // codechi:test rit
+#![cfg(unix)]
 #[path = "python/fixture.rs"]
 mod fixture;
 use cjin_execution::Execution;
@@ -21,10 +22,11 @@ fn cargo_metadata_runs_without_the_callers_rustc_wrapper() {
         fs::write(top.join("sample/Cargo.toml"), "[workspace]\nmembers=['app']\n").unwrap();
         fs::write(top.join("sample/app/Cargo.toml"), "[package]\nname='app'\nversion='0.1.0'\n[lib]\npath='lib.rs'\n").unwrap();
         fs::write(top.join("sample/app/lib.rs"), "").unwrap();
-        let roots = cjin_runner_cargo::package_roots(&top, &["sample".to_string()], None);
+        tracer_fake::settle(&top, Some(ctx.state));
+        let roots = cjin_runner_cargo::package_roots(&top, &["sample".to_string()]);
         assert_eq!(roots, Ok(vec!["sample/app".to_string()]));
         let cargo = Cargo::new(Execution { ..ctx });
-        let meta = cargo.workspace_meta("sample/app", None);
+        let meta = cargo.workspace_meta("sample/app");
         assert!(meta.is_ok(), "workspace_meta: {:?}", meta.err());
     });
 }

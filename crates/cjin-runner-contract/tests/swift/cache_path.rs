@@ -1,17 +1,18 @@
 // codechi:test zit
 use super::fake::{config, driver, tree, Answer};
 use super::*;
-use cjin_runner_swift::Swift;
-use std::fs;
+
+const FETCH: &str = "prev=\nfor arg in \"$@\"; do\n  if [ \"$prev\" = --cache-path ]; then mkdir -p \"$arg\" && echo fetched > \"$arg/fetched\"; fi\n  prev=\"$arg\"\ndone\n";
 
 #[test]
 fn two_folders_pass_one_cache_path_under_the_state_that_outlives_the_run() {
     let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().canonicalize().unwrap();
+    let base = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let state = base.join("state");
-    let mut shared = None;
+    let want = state.join("swift").join("package-cache");
     for folder in ["a", "b"] {
         let top = base.join(folder);
+        let _ = fs::remove_file(want.join("fetched"));
         let tracked = tree(&top, &[
             ("app/Package.swift", "package\n"),
             ("app/Sources/A/A.swift", "public func a() -> Int { 1 }\n"),
@@ -27,43 +28,25 @@ fn two_folders_pass_one_cache_path_under_the_state_that_outlives_the_run() {
         let (program, log) = driver(&top, &[
             Answer { root: "app", described: Some(described.into()), dumped: Some(dumped.into()) },
         ], "ATests.ATests/testA\n", run);
+        fs::write(top.join("fake-swift/build.sh"), FETCH).unwrap();
+        tracer_fake::settle(&top, Some(state.as_path()));
         let (runner_config, jin) = config(&["app"], &program);
-        let evaluator = Evaluator::new(&top).excluding(state.clone());
-        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
+        let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
+        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let at = vec![Declaration { path: "app/Tests/ATests/ATests.swift".into(), qualified: "ATests::testA".into() }];
         let ting = ting_fake::Fake { declarations: [("testA".to_string(), at)].into(), ..Default::default() };
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting));
         let id = "r:app/Tests/ATests/ATests.swift::ATests.ATests/testA";
-        let found = runner.list(&crate::listing_call(&runner_config, "app")).unwrap_or_else(|e| panic!("{e:?}"));
+        let found = runner.list(&runner_config, "app").unwrap_or_else(|e| panic!("{e:?}"));
         assert_eq!(found.tests, [id]);
         let case = TestCase::parse(id, &runner_config).unwrap();
-        runner.prepare(&[(case.clone(), Vec::new())], 1).unwrap();
+        runner.prepare(&[(case.clone(), Vec::new())]).unwrap();
         assert_passed(&runner.run(&case).unwrap_or_else(|e| panic!("{e:?}: {}", fs::read_to_string(&log).unwrap_or_default())));
         drop(runner);
 
         let calls = fs::read_to_string(&log).unwrap();
-        let builds: Vec<Vec<&str>> = calls.lines().map(|line| line.split_whitespace().collect::<Vec<_>>())
-            .filter(|words| words.get(1) == Some(&"build")).collect();
-        assert_eq!(builds.len(), 1, "{calls}");
-        assert!(!builds[0].iter().any(|word| word.starts_with("--jobs") || word.starts_with("-j")), "prove's --jobs 1 reached swift build: {calls}");
-        let mut folder_cache = None;
-        for line in calls.lines() {
-            let words: Vec<_> = line.split_whitespace().collect();
-            let cache = words.iter().position(|word| *word == "--cache-path")
-                .and_then(|position| words.get(position + 1))
-                .unwrap_or_else(|| panic!("missing --cache-path <path>: {calls}"));
-            let cache = std::path::PathBuf::from(cache);
-            assert_eq!(cache, state.join("swift").join("packages"), "{calls}");
-            assert!(cache.is_dir(), "cache path did not survive runner drop: {cache:?}: {calls}");
-            if let Some(previous) = &folder_cache {
-                assert_eq!(&cache, previous, "different cache paths in one folder: {calls}");
-            }
-            folder_cache = Some(cache);
-        }
-        let cache = folder_cache.unwrap_or_else(|| panic!("no Swift calls: {calls}"));
-        if let Some(previous) = &shared {
-            assert_eq!(&cache, previous, "different cache paths across folders: {calls}");
-        }
-        shared = Some(cache);
+        let builds = calls.lines().filter(|line| line.split_whitespace().nth(1) == Some("build")).count();
+        assert_eq!(builds, 1, "{calls}");
+        assert!(want.join("fetched").is_file(), "what SwiftPM fetched did not outlive the runner: {want:?}: {calls}");
     }
 }

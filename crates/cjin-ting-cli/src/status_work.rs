@@ -1,6 +1,11 @@
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+use crate::catch_up_by::CatchUpBy;
+use cjin_ting::NotYetWhy;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum StatusWork {
-    Busy,
+    Busy(NotYetWhy),
+    Stale(CatchUpBy, String),
+    Unread,
     Idle,
     Failed,
 }

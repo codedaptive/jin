@@ -22,7 +22,7 @@ pub(crate) fn path_candidates(program: &OsStr, path_var: Option<&OsStr>, pathext
         return Vec::new();
     }
     let names = expanded(program, pathext);
-    if program.to_string_lossy().chars().any(std::path::is_separator) {
+    if program.as_encoded_bytes().iter().any(|&b| std::path::is_separator(char::from(b))) {
         return names.into_iter().map(PathBuf::from).collect();
     }
     let Some(path_var) = path_var else { return Vec::new() };

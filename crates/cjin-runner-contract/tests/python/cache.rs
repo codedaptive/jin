@@ -4,6 +4,7 @@ use super::*;
 fn with_cache(check: impl FnOnce(&std::path::Path, TestRun)) {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), "def test_one(): pass").unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         let result = Pytest::new(ctx).run(&case).unwrap();
         assert_eq!(result.outcome, "pass", "{}", result.output);
@@ -16,6 +17,7 @@ fn startup_probes_are_shared() {
     with_cache(|_, result| {
         assert!(!result.rows.iter().any(|r| r.kind == cjin_rows::OUT && r.name.contains("/site-packages/")));
         let (name, hash, probes) = result.group.as_ref().expect("shared startup probes");
+        assert_eq!(name, "startup:r");
         assert!(result.rows.contains(&Row::new(cjin_rows::GROUP, name, hash)));
         assert!(probes.iter().all(|r| r.kind == cjin_rows::STAT));
         assert!(probes.iter().any(|r| r.name == "pytest.py" && r.hash == "-"));
@@ -51,7 +53,7 @@ fn caller_environment_is_a_listing_input() {
         config.caller_env.push("CJIN_COLLECTION_GROUP".into());
         let tracer = Fake::new([Traced { code: Some(5), output: "CJIN_COUNT 0\n".into(), ..Default::default() }]);
         let runner = Pytest::new(Execution { config: &config, tracer: &tracer, ..ctx });
-        let listing = runner.list(&crate::listing_call(&config.runners[0], "sample")).unwrap();
+        let listing = runner.list(&config.runners[0], "sample").unwrap();
         assert!(listing.rows.contains(&ctx.evaluator.now(cjin_rows::ENV, "CJIN_COLLECTION_GROUP")));
     });
 }
@@ -68,7 +70,7 @@ fn listing_registers_only_observed_session_keys_and_keeps_regular_declarations()
         };
         let tracer = Fake::new([listing]);
         let runner = Pytest::new(Execution { config: &config, tracer: &tracer, ..ctx });
-        let listing = runner.list(&crate::listing_call(&config.runners[0], "sample")).unwrap();
+        let listing = runner.list(&config.runners[0], "sample").unwrap();
         let keys: Vec<_> = listing.rows.iter()
             .filter(|r| matches!(r.kind.as_str(), cjin_rows::session::READ | cjin_rows::ENV))
             .map(|r| (r.kind.as_str(), r.name.as_str())).collect();

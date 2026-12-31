@@ -1,4 +1,6 @@
 use super::*;
+use super::member_run::member_run;
+use cjin_runner::Ending;
 use cjin_rows::Reason;
 
 impl Cargo<'_> {
@@ -7,52 +9,50 @@ impl Cargo<'_> {
         started: std::time::SystemTime, command: Command, known: BTreeSet<String>, names: &[&str],
     ) -> Result<Vec<TestRun>, RunError> {
         let (run, code, stop) = self.run_prepared(shared, cases, started, command, known, names)?;
-        let verdicts = cjin_outcome::cargo_file(code, &run.output, names);
-        if cases.len() == 1 {
-            return Ok(vec![run]);
-        }
-        if let Some(verdicts) = verdicts {
-            Ok(verdicts.into_iter().map(|(outcome, output)| TestRun {
-                reason: Some(Reason::Reported),
-                duration_ms: run.duration_ms / cases.len() as i64, outcome, output, why: String::new(), ..run.clone()
-            }).collect())
-        } else {
-            Err(unfinished(&run, stop, cases, names))
-        }
+        split_part(&run, code, stop, cases, names)
     }
 }
 
-fn unfinished(run: &TestRun, stop: Option<cjin_execution::Stop>, cases: &[&TestCase], names: &[&str]) -> RunError {
-    let (ended, running) = match stop {
-        Some(_) => cjin_outcome::cargo_finished(&run.output, names),
-        None => (cjin_outcome::cargo_failures(&run.output, names), None),
+fn split_part(
+    run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Stop>, cases: &[&TestCase], names: &[&str],
+) -> Result<Vec<TestRun>, RunError> {
+    if let Some(fault) = run.fault.clone() {
+        return Err(RunError::unfinished(fault, Cargo::reported(run, cjin_outcome::cargo_finished(&run.output, names).0)));
+    }
+    if cases.len() == 1 {
+        return Ok(vec![run.clone()]);
+    }
+    let Some(verdicts) = cjin_outcome::cargo_file(code, &run.output, names) else {
+        return Err(unfinished(run, code, stop, cases, names));
     };
-    let limit = cjin_runner::test_deadline();
-    let quiet = stop == Some(cjin_execution::Stop::Quiet) && running.is_some();
-    let (spent, share) = match quiet {
-        true => (run.duration_ms - limit.as_millis() as i64, ended.iter().flatten().count()),
-        false => (run.duration_ms, ended.iter().flatten().count() + usize::from(running.is_some())),
+    Ok(verdicts.into_iter().map(|(outcome, output)| TestRun {
+        reason: Some(Reason::Reported), fault: None,
+        outcome, output, why: String::new(), ..member_run(run, cases.len())
+    }).collect())
+}
+
+fn unfinished(run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Stop>, cases: &[&TestCase], names: &[&str]) -> RunError {
+    let ended = match stop {
+        Some(_) => cjin_outcome::cargo_finished(&run.output, names).0,
+        None if run.reason == Some(Reason::Limit) => {
+            let (ended, _) = cjin_outcome::cargo_finished(&run.output, names);
+            let clear = cjin_outcome::cargo_clear_failed(&run.output, names);
+            ended.into_iter().zip(clear).map(|(ended, clear)| ended.filter(|(outcome, _)| outcome == "pass" || (clear && outcome == "fail"))).collect()
+        }
+        None => cjin_outcome::cargo_failures(code, &run.output, names),
     };
-    let each = spent.max(0) / share.max(1) as i64;
-    let mut kept: Vec<Option<TestRun>> = ended.into_iter()
+    let kept: Vec<Option<TestRun>> = ended.into_iter()
         .map(|ended| ended.map(|(outcome, output)| TestRun {
-            reason: Some(Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+            reason: Some(Reason::Reported), outcome, output, why: String::new(), ..member_run(run, cases.len())
         }))
         .collect();
-    if stop == Some(cjin_execution::Stop::Bound) {
-        return RunError::Bounded { message: run.why.clone(), kept };
-    }
-    if let (true, Some(at)) = (quiet, running) {
-        let why = cjin_runner::slow_test(None);
-        let output = format!("{}\n{why}", run.output.trim_end());
-        kept[at] = Some(TestRun {
-            reason: Some(Reason::Limit), outcome: "error".into(), duration_ms: limit.as_millis() as i64, why, output, ..run.clone()
-        });
+    if let Some(cjin_execution::Stop::Cut(kind)) = stop {
+        return RunError::from(Ending::Bounded { message: run.why.clone(), stop: kind }).with_kept(kept);
     }
     if kept.iter().all(Option::is_none) {
         return RunError::unknown(&cases[0].id);
     }
-    RunError::Partial(kept)
+    RunError::from(Ending::Partial).with_kept(kept)
 }
 
 #[cfg(test)]

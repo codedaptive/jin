@@ -3,7 +3,7 @@ use cjin_rows::Reason;
 
 impl RunError {
     pub fn unknown(id: &str) -> Self {
-        Self::no_result(id, Reason::Unclear)
+        Self::no_result(id, Reason::Unclear, "")
     }
 }
 

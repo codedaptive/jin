@@ -1,40 +1,51 @@
-use crate::{checkpoint::checkpoint, CliTing};
-use cjin_ting::{NotYetWhy, TingError};
+use crate::{catch_up_error::CatchUpError, checkpoint::checkpoint, no_answer::no_answer, CliTing};
+use cjin_ting::all_left_out;
+use std::collections::BTreeSet;
 use std::process::Child;
 use std::time::{Duration, Instant};
 
 pub const PAUSE: Duration = Duration::from_millis(250);
 
 impl CliTing {
-    pub(crate) fn poll_checkpoint(&self, until: Instant, sync: &mut Option<Child>) -> Result<(), TingError> {
-        let window = (Instant::now() < until).then_some(until);
-        let end = self.deadline.unwrap_or(until).min(until);
+    pub(crate) fn poll_checkpoint(
+        &self,
+        window: Instant,
+        until: Option<Instant>,
+        lasts: u64,
+        sync: &mut Option<(Child, cjin_runner::Family)>,
+        left_out: &BTreeSet<String>,
+    ) -> Result<(), CatchUpError> {
+        let cap = Some(self.ask_until(window, until)?);
+        let end = self.within(window);
+        let ended = |state: CatchUpError| self.cut_or(Some(window), state);
         let mut last = None;
         loop {
-            let state = match checkpoint(self, window) {
-                Ok(None) => return Ok(()),
-                Ok(Some(state)) => state,
-                Err(silent @ TingError::NotYet { why: NotYetWhy::Silent(_), .. }) => return Err(last.unwrap_or(silent)),
-                Err(error) => return Err(error),
+            let state = match checkpoint(self, cap, lasts) {
+                Ok(Some((state, names))) if !names.as_ref().is_some_and(|names| all_left_out(names, 0, left_out)) => state,
+                Ok(_) => return Ok(()),
+                Err(silent) if no_answer(&silent) => {
+                    return Err(last.unwrap_or(CatchUpError::Unchanged(silent)));
+                }
+                Err(error) => return Err(CatchUpError::Unchanged(error)),
             };
             let now = Instant::now();
             if now >= end {
-                return Err(state);
+                return Err(ended(state));
             }
-            if matches!(state, TingError::Other(_)) {
+            if matches!(state, CatchUpError::Behind(_)) {
                 if self.deadline == Some(end) && now + PAUSE >= end {
-                    if let Some(mut child) = sync.take() {
-                        cjin_runner::stop_tree(&mut child);
+                    if let Some((child, family)) = sync.take() {
+                        crate::stop_sync::stop_sync(child, family);
                     }
-                    return Err(state);
+                    return Err(ended(state));
                 }
-                self.ensure_sync(sync)?;
-            } else if now + PAUSE >= until {
-                return Err(state);
+                self.ensure_sync(sync).map_err(CatchUpError::Unchanged)?;
+            } else if now + PAUSE >= end {
+                return Err(ended(state));
             }
             std::thread::sleep(PAUSE.min(end.saturating_duration_since(Instant::now())));
             if Instant::now() >= end {
-                return Err(state);
+                return Err(ended(state));
             }
             last = Some(state);
         }

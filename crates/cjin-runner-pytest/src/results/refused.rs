@@ -1,29 +1,27 @@
 use super::{early_with_rows, Reports};
-use cjin_cases::{TestCase, TestKind};
-use cjin_runner::RunError;
+use cjin_cases::TestCase;
+use cjin_runner::{Ending, RunError};
 
-pub(crate) fn refused(cases: &[&TestCase], early: &Reports, refused: cjin_execution::Refused, stop: Option<&str>) -> RunError {
-    if matches!(refused.error, RunError::Fatal(_)) {
-        return refused.error;
+pub(crate) fn refused(cases: &[&TestCase], early: &Reports, refused: cjin_execution::Refused) -> RunError {
+    if !refused.error.started || matches!(refused.error.ending, Ending::Fatal(_)) {
+        return refused.into_error();
     }
-    let Some(mut result) = early_with_rows(cases, early, refused.kept_rows()) else {
+    let Some(mut reported) = early_with_rows(cases, early, refused.inputs.clone()) else {
         return refused.into_error();
     };
-    if let (RunError::Pending { tree_changed: true, message, .. }, RunError::Partial(kept)) =
-        (&refused.error, &mut result)
-    {
-        for run in kept.iter_mut().flatten().filter(|run| run.outcome == "fail") {
-            run.why.clone_from(message);
-        }
+    for slot in &mut reported.kept {
+        *slot = slot.take().filter(|test| matches!(test.outcome.as_str(), "fail" | "error"));
     }
-    if let RunError::Partial(kept) = &mut result {
-        for (slot, case) in kept.iter_mut().zip(cases) {
-            if let TestKind::Pytest { node } = &case.kind {
-                *slot = slot.take().map(|test| super::slow_row(test, node, stop));
-            }
-        }
+    if reported.kept.iter().all(Option::is_none) {
+        return refused.into_error();
     }
-    result
+    match &refused.error.ending {
+        Ending::Bounded { .. } => refused.error.with_kept(reported.kept),
+        Ending::Pending { unkept, fault, .. } if unkept.is_some() || fault.is_some() || !refused.error.faults.is_empty() => {
+            refused.into_error().with_kept(reported.kept)
+        }
+        _ => reported,
+    }
 }
 
 #[cfg(test)]

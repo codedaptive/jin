@@ -29,7 +29,7 @@ unsafe extern "system" fn hook(attributes: *const ObjectAttributes, information:
         |_| {
             // SAFETY: the caller's OBJECT_ATTRIBUTES, which the call has just read.
             if let Some(path) = unsafe { object_path(attributes) } {
-                record_path(path, "path");
+                record_path(path, "probe");
             }
         },
     )

@@ -25,7 +25,7 @@ impl Cargo<'_> {
         let outside = self.outside.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
             let owner = program_owner(program).ok_or("invalid cargo program")?;
-            if outside.contains_key(owner) {
+            if outside.contains(owner) {
                 continue;
             }
             let current = current(&outputs, program);
@@ -60,9 +60,10 @@ impl Cargo<'_> {
         }
         drop(rebuilt);
         for missing in &gone {
-            self.rebuild_once(missing.owner, missing.program, "build-timeout", None)?;
+            self.rebuild_once(missing.owner, missing.program, "build-timeout")
+                .inspect_err(|_| { self.bound_faults.pass(missing.owner, root); })?;
         }
-        self.rebuild_programs(roots, programs)?;
+        self.rebuild_programs(root, roots, programs)?;
         self.check_programs(programs, &gone)
     }
 
@@ -70,18 +71,14 @@ impl Cargo<'_> {
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let outside = self.outside.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
-            if program_owner(program).is_some_and(|owner| outside.contains_key(owner)) {
+            if program_owner(program).is_some_and(|owner| outside.contains(owner)) {
                 continue;
             }
             if !outputs.files.values().any(|(_, p)| p.program.as_ref() == Some(program)) {
                 return Err(format!("Cargo did not report {program}").into());
             }
         }
-        let missing = gone.iter().filter(|g| !outside.contains_key(g.owner) && !kept(&current(&outputs, g.program)))
-            .collect::<Vec<_>>();
-        drop(outside);
-        drop(outputs);
-        for missing in missing {
+        for missing in gone.iter().filter(|g| !outside.contains(g.owner) && !kept(&current(&outputs, g.program))) {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
                 "could not prepare {}: dep-info is still gone after Cargo built {} again.", missing.program, missing.owner
             ));
@@ -89,21 +86,18 @@ impl Cargo<'_> {
         Ok(())
     }
 
-    fn rebuild_programs(&self, roots: BTreeSet<String>, programs: &BTreeSet<String>) -> Result<(), String> {
+    fn rebuild_programs(&self, root: &str, roots: BTreeSet<String>, programs: &BTreeSet<String>) -> Result<(), cjin_runner::StepFault> {
         let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for r in &roots {
             builds.remove(r);
         }
         drop(builds);
-        let mut doc_builds = self.doc_builds.lock().unwrap_or_else(|e| e.into_inner());
-        for r in &roots {
-            doc_builds.remove(r);
-        }
-        drop(doc_builds);
-        self.prebuild_roots(roots, "build-timeout", None);
+        self.prebuild_roots(roots, "build-timeout", false);
         let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
-            if let Some(Err(e)) = builds.get(program_owner(program).ok_or("invalid cargo program")?) {
+            let owner = program_owner(program).ok_or_else(|| "invalid cargo program".to_owned())?;
+            if let Some(Err(e)) = builds.get(owner) {
+                self.bound_faults.pass(owner, root);
                 return Err(e.clone());
             }
         }

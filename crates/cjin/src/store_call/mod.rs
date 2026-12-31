@@ -1,29 +1,43 @@
-mod call_kind;
 mod deadline;
-mod meaning;
-#[cfg(test)]
-mod meaning_tests;
+mod found_set_aside;
+mod heard;
 mod missing;
+mod named;
 mod new;
 mod newest_missing;
-mod no_store;
+mod opened;
 mod or_missing;
-mod results_unreadable;
+mod record_unreadable;
+mod refusal;
+mod refuse;
+mod refused_at;
+mod refused_first;
+mod reporting;
+mod say_once;
 mod saying;
-mod store_absent;
-mod unusable;
-mod unusable_reason;
 #[cfg(test)]
-mod with_deadline;
+mod saying_with_reporting;
+mod set_aside_to_name;
+mod unread_findings;
+mod unusable;
+mod why_unusable;
 
-pub(crate) use call_kind::CallKind;
-use cjin_store::Deadline;
-use std::sync::{atomic::AtomicBool, OnceLock};
+use cjin_store::{Deadline, SetAside};
+pub(crate) use named::Named;
+use std::collections::HashSet;
+use std::sync::atomic::AtomicBool;
+use std::sync::Mutex;
+use std::time::Instant;
 
 pub(crate) struct StoreCall {
     deadline: Deadline,
-    kind: CallKind,
-    reason: OnceLock<String>,
-    no_store: AtomicBool,
+    refused: std::sync::Mutex<Option<String>>,
+    refused_at: Mutex<Option<Instant>>,
+    refused_first: AtomicBool,
+    reason: std::sync::Mutex<Option<String>>,
+    said: AtomicBool,
+    reporting: bool,
+    set_aside: std::sync::Mutex<Option<SetAside>>,
+    named: Mutex<HashSet<Named>>,
     say: Box<dyn Fn(&str) + Send + Sync>,
 }

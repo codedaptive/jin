@@ -1,20 +1,15 @@
-use cjin_cases::ToolFault;
+use cjin_runner::{RunFault, StopKind};
 
-pub(super) fn bound_cut(error: String, past_bound: bool, launched: bool) -> Result<String, String> {
-    if !past_bound || cjin_runner::ended_by_stop(&error) || error.starts_with("1:") {
-        return Err(error);
+pub(super) fn bound_cut(error: RunFault, launched: usize, saved: bool) -> Result<String, RunFault> {
+    let RunFault::Stopped(StopKind::Bound, text) = &error else { return Err(error) };
+    let (faults, said) = super::bound_lines::bound_lines(text);
+    if saved {
+        return if faults.is_empty() { Ok(said.join("\n")) } else { Err(error) };
     }
-    let detail = error.split_once(':')
-        .filter(|(tag, _)| tag.parse::<u8>().is_ok())
-        .map_or(error.as_str(), |(_, detail)| detail);
-    if launched {
-        return if crate::save_failed::save_failed(&error) { Err(error) } else { Ok(detail.to_owned()) };
-    }
-    let (met, cause): (Vec<&str>, Vec<&str>) = detail.lines().partition(|line| ToolFault::from_text(line).is_some());
-    let cut = crate::tool_fault::tool_fault(
-        "no-progress",
-        "a longer --within, or none",
-        &super::no_runs_started::no_runs_started(&cause.join("\n")),
-    );
-    Err(std::iter::once(cut.as_str()).chain(met).collect::<Vec<_>>().join("\n"))
+    let named = std::iter::once(format!("{launched} test runs started, and neither a finished test nor the whole listing of a root was saved."))
+        .chain(said.iter().map(|line| (*line).to_owned()))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let no_progress = crate::tool_fault::tool_fault(cjin_cases::NO_PROGRESS, "a longer --within, or none", &named);
+    Err(RunFault::Failed(std::iter::once(no_progress.as_str()).chain(faults).collect::<Vec<_>>().join("\n")))
 }

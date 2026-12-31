@@ -4,16 +4,17 @@ use super::remaining::remaining;
 use crate::context::load_config;
 use cjin_cases::JinConfig;
 use cjin_nodes::{Tree, ROOT};
-use std::path::{Component, Path, PathBuf};
+use cjin_runner::RunFault;
+use std::path::Path;
 
 pub(crate) fn new_test(args: &[String]) -> i32 {
     match run(args) {
         Ok(text) => crate::answer::answer(&text, 0),
-        Err(e) => super::command_error(&e, false),
+        Err(e) => super::command_error(&e),
     }
 }
 
-fn run(args: &[String]) -> Result<String, String> {
+fn run(args: &[String]) -> Result<String, RunFault> {
     let usage = |cause: &str| tool_fault("usage", "cjin new-test --help", cause);
     let required = "new-test needs <path> --level <word>, and takes --print.";
     let (mut path, mut level, mut print) = (None, None, false);
@@ -22,12 +23,12 @@ fn run(args: &[String]) -> Result<String, String> {
         match arg.as_str() {
             "--print" => print = true,
             "--level" => level = Some(rest.next().filter(|w| !w.starts_with("--")).ok_or_else(|| usage(required))?.clone()),
-            other if other.starts_with("--") => return Err(usage(&format!("new-test does not take {other}. {required}"))),
+            other if other.starts_with("--") => return Err(usage(&format!("new-test does not take {other}. {required}")).into()),
             other if path.is_none() => path = Some(other.to_string()),
-            other => return Err(usage(&format!("new-test takes one path; {other} is a second. {required}"))),
+            other => return Err(usage(&format!("new-test takes one path; {other} is a second. {required}")).into()),
         }
     }
-    let (Some(path), Some(level)) = (path, level) else { return Err(usage(required)) };
+    let (Some(path), Some(level)) = (path, level) else { return Err(usage(required).into()) };
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = cjin_repo_git::open_repo(&cwd)?;
     let config = load_config(&repo.top)?;
@@ -37,7 +38,7 @@ fn run(args: &[String]) -> Result<String, String> {
     })?;
     if repo.top.join(&file).exists() {
         return Err(tool_fault("file-exists", &format!("the declaration line added to {file} by hand: {line}"),
-            &format!("{file} exists. Jin creates only a new test file and never changes an existing one. The declaration belongs {}.", cjin_procedure::PLACE)));
+            &format!("{file} exists. Jin creates only a new test file and never changes an existing one. The declaration belongs {}.", cjin_procedure::PLACE)).into());
     }
     let (owner, placement) = place(&config, &file, &level)?;
     super::linked_away::linked_away(&repo.top, &file, &config)?;
@@ -84,30 +85,5 @@ fn place(config: &JinConfig, file: &str, level: &str) -> Result<(String, String)
 }
 
 fn relative(top: &Path, cwd: &Path, path: &str) -> Option<String> {
-    let tops = [top.to_path_buf(), top.canonicalize().unwrap_or_else(|_| top.to_path_buf())];
-    let cwds = [cwd.to_path_buf(), cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf())];
-    for cwd in &cwds {
-        let full = normal(&cwd.join(path));
-        for top in &tops {
-            if let Ok(rest) = full.strip_prefix(top) {
-                let parts: Vec<String> = rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-                return (!parts.is_empty()).then(|| parts.join("/"));
-            }
-        }
-    }
-    None
-}
-
-fn normal(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other),
-        }
-    }
-    out
+    super::named_from_top::named_from_top(top, plain_path::canonical(top, |_| false).ok(), cwd, plain_path::canonical(cwd, |_| false).ok(), path)
 }

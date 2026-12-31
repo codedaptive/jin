@@ -1,9 +1,11 @@
+//! Match adopted processes to this trace, even when a protected child wrote no report.
 use super::report_record::ReportRecord;
-use crate::LiveProcess;
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::SystemTime;
 
+/// A bare pid can belong to a later process. Accept only live children born
+/// during this run and no later than the report that identified them.
 pub(super) fn detached(
     folder: &Path,
     records: &[(u32, Vec<ReportRecord>)],
@@ -15,7 +17,7 @@ pub(super) fn detached(
         for event in events {
             let pid = match event {
                 ReportRecord::Start { .. } => owner,
-                ReportRecord::Exec { pid, .. } => pid,
+                ReportRecord::Exec { pid, .. } | ReportRecord::Tool { pid, .. } => pid,
                 _ => continue,
             };
             observed.entry(*pid).and_modify(|t| *t = time.max(*t)).or_insert(time);
@@ -25,7 +27,7 @@ pub(super) fn detached(
         if pid <= 1 || pid == std::process::id() {
             return None;
         }
-        let LiveProcess { born, parent } = crate::read_live_process(pid)?;
+        let (born, parent) = crate::macos::processes::live(pid)?;
         ((parent == 1 || observed.contains_key(&parent)) && since <= born && born <= last).then_some(pid)
     }).collect()
 }

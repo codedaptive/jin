@@ -1,77 +1,62 @@
-use super::set_aside::set_aside;
-use notify::{Event, EventHandler};
-use std::collections::{BTreeSet, BTreeMap};
-use std::time::SystemTime;
+#[path = "watch_handle_event.rs"]
+mod watch_handle_event;
+#[path = "watch_mark.rs"]
+mod watch_mark;
+#[cfg(not(windows))]
+use watch_mark::MarkFolder;
+use watch_mark::Marks;
+#[path = "watch_marks.rs"]
+mod watch_marks;
+#[path = "watch_sweep.rs"]
+mod watch_sweep;
+pub use watch_sweep::sweep_marks;
+#[cfg(test)]
+#[path = "watch_sweep_tests.rs"]
+mod watch_sweep_tests;
+#[path = "watch_new.rs"]
+mod watch_new;
+#[path = "watch_record.rs"]
+mod watch_record;
+#[path = "watch_relevant.rs"]
+mod watch_relevant;
+use watch_relevant::relevant;
+#[path = "watch_seen.rs"]
+mod watch_seen;
+#[path = "watch_since.rs"]
+mod watch_since;
+#[path = "watch_tracking.rs"]
+mod watch_tracking;
+#[path = "watch_with_change_times.rs"]
+mod watch_with_change_times;
+#[path = "watch_with_mark_deadline.rs"]
+mod watch_with_mark_deadline;
+
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, SystemTime};
+
+type Times = BTreeMap<String, Option<SystemTime>>;
+type NameTimes = BTreeMap<String, Vec<Option<SystemTime>>>;
 
 #[derive(Clone)]
 pub struct Changes {
     root: PathBuf,
     tracked: Option<Arc<BTreeSet<String>>>,
-    changed: Arc<Mutex<BTreeMap<String, SystemTime>>>,
+    changed: Arc<Mutex<Times>>,
+    named: Arc<Mutex<NameTimes>>,
     lost: Arc<AtomicBool>,
+    late: Arc<AtomicBool>,
+    mark_error: Arc<std::sync::OnceLock<String>>,
+    change_time: fn(&Path) -> Option<SystemTime>,
+    marks: Arc<Marks>,
+    #[cfg_attr(windows, allow(dead_code))]
+    mark_deadline: Duration,
+    #[cfg(not(windows))]
+    mark_folder: std::sync::OnceLock<Arc<MarkFolder>>,
 }
 
-impl Changes {
-    pub fn new(top: &Path) -> Result<Self, String> {
-        let root = top.canonicalize().map_err(|e| format!("{}: {e}", top.display()))?;
-        Ok(Self { root, tracked: None, changed: Default::default(), lost: Default::default() })
-    }
-
-    pub fn tracking(mut self, tracked: &BTreeSet<String>) -> Self {
-        self.tracked = Some(Arc::new(tracked.clone()));
-        self
-    }
-
-    /// Drains changed paths after allowing pending events to arrive. Lost events invalidate the whole proof.
-    pub fn take(&self) -> (BTreeSet<String>, bool) {
-        std::thread::sleep(std::time::Duration::from_millis(60));
-        let set = std::mem::take(&mut *self.changed.lock().unwrap_or_else(|e| e.into_inner()));
-        (set.into_keys().filter(|p| !Path::new(p).ends_with(cjin_tree::BYTECODE_CACHE)).collect(), self.lost.load(Ordering::SeqCst))
-    }
-
-    /// Include cache directory events so overlapping tests can account for the parent's timestamp.
-    pub fn since(&self, started: SystemTime) -> (BTreeSet<String>, bool) {
-        std::thread::sleep(std::time::Duration::from_millis(60));
-        let set = self.changed.lock().unwrap_or_else(|e| e.into_inner());
-        let paths = set.iter().filter(|(_, time)| **time >= started).map(|(path, _)| path.clone()).collect();
-        (paths, self.lost.load(Ordering::SeqCst))
-    }
-}
-
-impl EventHandler for Changes {
-    fn handle_event(&mut self, event: notify::Result<Event>) {
-        match event {
-            Ok(event) if event.need_rescan() => {
-                if event.paths.is_empty() || event.paths.iter().any(|path| relevant(&self.root, path, self.tracked.as_deref(), false).is_some() || path == &self.root) {
-                    self.lost.store(true, Ordering::SeqCst)
-                }
-            }
-            Ok(event) if !event.kind.is_access() => {
-                let mut set = self.changed.lock().unwrap_or_else(|e| e.into_inner());
-                let now = SystemTime::now();
-                set.extend(event.paths.iter().filter_map(|path| relevant(&self.root, path, self.tracked.as_deref(), true)).map(|path| (path, now)));
-            }
-            Ok(_) => {}
-            Err(_) => self.lost.store(true, Ordering::SeqCst),
-        }
-    }
-}
-
-fn relevant(top: &Path, path: &Path, tracked: Option<&BTreeSet<String>>, include_cache_dir: bool) -> Option<String> {
-    let rel = path.strip_prefix(top).ok()?.to_string_lossy().replace('\\', "/");
-    let ignored_output = match tracked {
-        Some(files) => set_aside(&rel, files),
-        None => {
-            let first = rel.split('/').next().unwrap_or("");
-            [".git", ".jj", ".jin", "target"].contains(&first)
-                || first.starts_with("target-")
-                || rel.contains("/target/")
-        }
-    };
-    let noise = ignored_output
-        || (rel.split('/').any(cjin_tree::python_cache) && !(include_cache_dir && path.ends_with(cjin_tree::BYTECODE_CACHE)));
-    (!noise && !rel.is_empty()).then_some(rel)
-}
+#[cfg(test)]
+#[path = "watch_tests.rs"]
+mod watch_tests;

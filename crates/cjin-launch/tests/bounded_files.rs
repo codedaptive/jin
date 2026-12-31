@@ -1,6 +1,4 @@
 // codechi:test zit
-//! Trial 5 item 1 and ruling 91: under `--within`, a file's tests stay in one run for every runner, with or without
-//! stored durations.
 use cjin_cases::{TestCase, TestKind};
 use cjin_launch::Launch;
 use cjin_report::Report;
@@ -8,6 +6,10 @@ use cjin_runner::TestRun;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use store_memory::Memory;
+
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
 
 fn swift(name: &str) -> (TestCase, Vec<String>) {
     let node = format!("Tests/CoreTests/MathTests.swift::CoreTests/{name}()");
@@ -22,8 +24,8 @@ fn pytest(name: &str) -> (TestCase, Vec<String>) {
 fn passed() -> TestRun {
     TestRun {
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
-        untracked: Vec::new(),
+        leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
+        untracked: Vec::new(), fault: None,
     }
 }
 
@@ -36,7 +38,7 @@ fn r91_under_a_bound_a_files_untimed_tests_run_together_for_every_runner() {
     ] {
         let mut report = Report::default();
         let sizes = Mutex::new(Vec::new());
-        Launch::default().run(&Memory::default(), "test", &cases, &mut report, 1, |_| true, |group| {
+        Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "test", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
             sizes.lock().unwrap().push(group.len());
             Ok(group.iter().map(|_| passed()).collect())
         }).unwrap();

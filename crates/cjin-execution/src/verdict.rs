@@ -1,22 +1,21 @@
 use super::Stop;
 use cjin_cases::{TestCase, TestKind};
-use cjin_outcome::{cargo_outcome, pytest_outcome};
+use cjin_outcome::{cargo_clear_failed, cargo_finished, cargo_outcome, pytest_outcome};
 use cjin_rows::Reason;
-use cjin_runner::{run_reason, stopped_at_bound};
+use cjin_runner::run_reason;
 use cjin_tracer::Traced;
 use std::time::Duration;
 
-pub(super) fn bound_message(id: &str, limit: Duration, told: bool) -> String {
-    if told { cjin_runner::told_to_stop(id) } else { stopped_at_bound(id, limit) }
-}
-
 pub(crate) fn verdict(
-    case: &TestCase, run: &Traced, stopped: bool, stop: Option<Stop>, limit: Duration,
+    case: &TestCase, run: &Traced, stopped: bool, stop: Option<Stop>, limit: Duration, alone: bool,
 ) -> (String, String, Option<Reason>) {
-    if stop == Some(Stop::Bound) {
-        return ("error".into(), bound_message(&case.id, limit, run.told), Some(Reason::Unclear));
+    if let Some(Stop::Cut(kind)) = stop {
+        return ("error".into(), super::stop_message(&case.id, limit, kind), Some(Reason::Unclear));
     }
     if stopped {
+        if alone && reported_fail(&case.kind, &run.output) {
+            return ("fail".into(), String::new(), Some(Reason::Reported));
+        }
         return ("error".into(), cjin_runner::slow_test(None), Some(Reason::Limit));
     }
     let (outcome, why) = match (&case.kind, run.code) {
@@ -30,6 +29,17 @@ pub(crate) fn verdict(
         _ => run_reason(false, run.code, None, false),
     };
     (outcome, why, Some(reason))
+}
+
+fn reported_fail(kind: &TestKind, output: &str) -> bool {
+    match kind {
+        TestKind::Cargo { name, .. } => {
+            let names = [name.as_str()];
+            cargo_clear_failed(output, &names) == [true]
+                && matches!(cargo_finished(output, &names).0.as_slice(), [Some((outcome, _))] if outcome == "fail")
+        }
+        _ => false,
+    }
 }
 
 fn said(kind: &TestKind, output: &str) -> bool {

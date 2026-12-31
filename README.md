@@ -39,8 +39,7 @@ from the repository's own `target/` or `.build/`. Nothing Jin records is written
 
 ## Install
 
-The current release is 2.0.17. Its downloadable binaries cover Linux x86_64 and ARM64.
-The macOS and Windows instructions below require a release with matching binaries.
+Jin runs on macOS on Apple Silicon (arm64), on Linux (arm64 and x86_64) and on Windows.
 
 Jin uses [Code Chi Ting](https://github.com/codedaptive/ting) 1.0.1 or later, with the repository indexed, to choose
 the tests a change needs. `cjin init` cannot draft a zone map without it. When Ting is missing, too old or not
@@ -54,7 +53,7 @@ curl -fsSL https://raw.githubusercontent.com/codedaptive/jin/main/install.sh | s
 cjin --version
 ```
 
-`cjin --version` prints `cjin 2.0.17` and the commit it was built from. The script checks the download's checksum
+`cjin --version` prints the installed version and the commit it was built from. The script checks the download's checksum
 and signature, installs `cjin` into `~/.cjin/bin` and links it into `~/.local/bin` (`CJIN_INSTALL_DIR` and
 `CJIN_BIN_DIR` change them; `CJIN_VERSION` pins a release). Run it with `--uninstall` to remove it.
 

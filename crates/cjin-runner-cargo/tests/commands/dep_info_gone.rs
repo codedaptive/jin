@@ -17,14 +17,16 @@ fn dep_info_gone(listing: bool, restored: bool) {
         let arm = format!("case \"$*\" in\nclean\\ *) printf '%s\\n' \"$*\" >> '{}'; {restore}; exit 0 ;;\n", log.display());
         fs::write(&cargo, original.replacen("case \"$*\" in\n", &arm, 1)).unwrap();
         fs::remove_file(info).unwrap();
+        command_fixture::settled();
 
         if listing {
             let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None };
-            let result = runner.list(&crate::listing_call(&config, "a"));
+            let result = runner.list(&config, "a");
             if restored {
                 assert!(matches!(&result, Ok(found) if found.tests == ["r:a/test/suite::one"]), "{:?}", result.as_ref().err());
             } else {
-                assert!(matches!(&result, Err(cjin_runner::ListingError::Pending { tracer_fault: true, .. })), "{:?}", result.as_ref().err());
+                assert!(matches!(&result, Err(cjin_runner::ListingError::Pending { message, tracer_reason: Some(reason), .. })
+                    if reason == message), "{:?}", result.as_ref().err());
             }
         } else {
             let result = runner.run(case);
@@ -58,26 +60,45 @@ fn dep_info_gone(listing: bool, restored: bool) {
         if !listing && restored {
             assert!(traced.len() >= 4, "expected the test to run after the rebuild: {traced:?}");
         }
-    }, |first, _, _, _, [build, _]| {
-        let harness = first.join("debug/suite-a");
-        script(&harness, r#"case "$*" in
+    }, |first, _, store, _, [build, _]| listed_harness(first, store, build));
+}
+
+fn listed_harness(first: &Path, store: &store_memory::Memory, build: &Traced) -> Vec<Traced> {
+    use cjin_store::BuildReads;
+    let harness = first.join("debug/suite-a");
+    script(&harness, r#"case "$*" in
   "--list --format terse") echo 'one: test' ;;
   "--list --ignored --format terse") : ;;
   *) exit 1 ;;
 esac"#);
-        let top = fixture_top();
-        for line in build.output.lines() {
-            let message: serde_json::Value = serde_json::from_str(line).unwrap();
-            let image = Path::new(message["executable"].as_str().unwrap());
-            let hash = cjin_rows::blob_id(&fs::read(image).unwrap());
-            let normalized = line.replace(first.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
-            let key = format!("{}linked-unit:{normalized}", cjin_store::CARGO_EVIDENCE);
-            let rows = [cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)];
-            super::command_fixture::record(image, &key, &hash, &rows);
+    let hash = cjin_rows::blob_id(&fs::read(harness).unwrap());
+    let top = fixture_top();
+    for line in build.output.lines() {
+        let normalized = line.replace(first.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
+        let key = format!("{}linked-unit:{normalized}", cjin_store::CARGO_EVIDENCE);
+        let rows = [cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)];
+        store.save_build_reads(&key, &hash, &rows).unwrap();
+    }
+    let run = Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(), ..Default::default() };
+    vec![build.clone(), run.clone(), run]
+}
+
+#[test]
+fn dep_info_unreadable_listing_is_inputs_not_known() {
+    run_fixture_with_tracer(|runner, _, first, _, _| {
+        let harness = first.join("debug/suite-a");
+        let info = harness.with_extension("d");
+        fs::write(&info, b"suite: \xff").unwrap();
+        command_fixture::settled();
+        let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None };
+        let result = runner.list(&config, "a");
+        let Err(cjin_runner::ListingError::Pending { message, tracer_reason: Some(reason), .. }) = &result
+            else { panic!("{:?}", result.as_ref().err()) };
+        assert_eq!(reason, message);
+        for part in ["(inputs not known)", harness.to_str().unwrap(), info.to_str().unwrap()] {
+            assert!(message.contains(part), "{message}");
         }
-        let run = Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(), ..Default::default() };
-        vec![build.clone(), run.clone(), run]
-    });
+    }, |first, _, store, _, [build, _]| listed_harness(first, store, build));
 }
 
 macro_rules! dep_info_gone_cases {

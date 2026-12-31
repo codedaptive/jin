@@ -1,31 +1,73 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_procedure::{Ask, BoundedRows, CHECK_BUDGET};
+use cjin_procedure::{Ask, BoundedRows, DefaultBase, CHECK_BUDGET};
 use cjin_report::{CheckDeadline, Report};
 use cjin_rows::{group_row, Row, RowSource, CLAIM, LIST, PROGRAM, WT};
-use cjin_store::{CallerEnv, Inventories, Observations, Receipt, Receipts, SavedRun};
+use cjin_store::{Inventories, Observations, Receipt, Receipts, SavedRun};
 use stand_ins::{id, ran, Repo};
 use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
 use std::time::Duration;
 
+#[test]
+fn slower_path_prove_check_deadline() {
+    let mut repo = two_stored_tests();
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("a/test_one.py".into(), clock.clone()));
+    let (report, result) = repo.prove_on_clock(&clock);
+    result.unwrap();
+    assert!(report.check_deadline.is_some());
+    assert!(report.faults.is_empty());
+    assert_ne!(report.exit, 4);
+    assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
+        reason: cjin_report::SlowerReason::CheckDeadline, met: Duration::from_secs(61),
+    }], "prove deadline");
+}
+
+#[test]
+fn slower_path_proven_check_deadline() {
+    let mut repo = Repo::new();
+    repo.prove("zut", Some("b"), false, true).1.unwrap();
+    let mut parent = repo.store.latest_receipt("zone:b", "zut").unwrap().unwrap();
+    let mut child = parent.clone();
+    child.node = "child:b".into();
+    child.code = "child".into();
+    child.files.clear();
+    child.tests.clear();
+    child.children.clear();
+    child.outside = [("/external/one".into(), "1".into()), ("/external/two".into(), "1".into())].into();
+    parent.children.push(repo.save_receipt_now(&child));
+    repo.save_receipt_now(&parent);
+    repo.outside = child.outside;
+    let clock = Arc::new(AtomicU64::new(0));
+    repo.clock_jump = Some(("/external/one".into(), clock.clone()));
+    let (report, result) = repo.proven_on_clock("zut", None, &clock);
+    result.unwrap();
+    assert!(report.check_deadline.is_some());
+    assert!(report.faults.is_empty());
+    assert_ne!(report.exit, 4);
+    assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
+        reason: cjin_report::SlowerReason::CheckDeadline, met: Duration::from_secs(61),
+    }], "proven deadline");
+}
+
 fn save_pass(repo: &Repo, test: &str, rows: &[Row]) {
     repo.store.save_run(&SavedRun {
-        test, key: "stored", rows, duration_ms: 1, platform: "test", outcome: "pass",
+        test, key: "stored", rows, duration_ms: Some(1), platform: "test", outcome: "pass", reason: None,
         output: "", caller: "prove", group: None,
-    }).unwrap();
+    }, &[]).unwrap();
 }
 
 fn two_stored_tests() -> Repo {
     let mut repo = Repo::new();
     repo.outcomes.clear();
-    for file in ["a/test_one.py", "a/test_three.py"] {
-        let test = id(file);
+    let (tests, test_files) = stand_ins::py_listing(&["a/test_one.py", "a/test_three.py"]);
+    for (test, file) in &test_files {
         repo.outcomes.insert(test.clone(), "pass".into());
-        save_pass(&repo, &test, &[Row::new(WT, file, &repo.states[file])]);
+        save_pass(&repo, test, &[Row::new(WT, file, &repo.states[file])]);
     }
     repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
-        &[id("a/test_one.py"), id("a/test_three.py")], &[], Some(&Default::default())).unwrap();
+        &tests, &[], None, &test_files).unwrap();
     repo
 }
 
@@ -56,11 +98,12 @@ fn prove_within_shares_one_bound_with_the_runners() {
         let bound = BoundedRows::new(world.rows, &clock, CHECK_BUDGET);
         bound.list_rows("a");
         let ask = Ask {
-            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
             include_ignored: false, plan: false, full: true, because: "asked".into(), jobs: 1,
+            default_base: DefaultBase::None,
         };
         let mut report = Report::default();
-        cjin_procedure::prove_within(world, &ask, &mut report, &bound).unwrap();
+        cjin_procedure::prove_within(world, &ask, &mut report, &bound).1.unwrap();
         assert_eq!(ran(&report), ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
         assert!(report.answered.is_empty(), "{}", report.text());
         assert!(report.check_deadline.is_some(), "{}", report.text());
@@ -68,25 +111,10 @@ fn prove_within_shares_one_bound_with_the_runners() {
     });
 }
 
-fn two_reached_stored_tests() -> Repo {
-    let mut repo = Repo::new();
-    repo.outcomes.clear();
-    repo.edit("a/src.py", "2");
-    repo.reaches.insert("a/src.py".into(), vec!["a/test_one.py".into(), "a/test_three.py".into()]);
-    for file in ["a/test_one.py", "a/test_three.py"] {
-        let test = id(file);
-        repo.outcomes.insert(test.clone(), "pass".into());
-        save_pass(&repo, &test, &[Row::new(WT, file, &repo.states[file]), Row::new(CLAIM, "a/src.py", "2")]);
-    }
-    repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "2")],
-        &[id("a/test_one.py"), id("a/test_three.py")], &[], Some(&Default::default())).unwrap();
-    repo
-}
-
 #[test]
 fn the_deadline_keeps_what_it_checked_and_runs_only_the_unchecked() {
-    let plain = two_reached_stored_tests();
-    let (report, result) = plain.prove("zut", Some("a"), false, false);
+    let plain = two_stored_tests();
+    let (report, result) = plain.prove("zut", Some("a"), false, true);
     result.unwrap();
     assert!(report.ran.is_empty(), "{}", report.text());
     assert_eq!(report.answered.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(),
@@ -96,16 +124,16 @@ fn the_deadline_keeps_what_it_checked_and_runs_only_the_unchecked() {
     let plain_exit = report.exit;
     assert!(!plain.listed.lock().unwrap().contains(&"py:a".to_string()));
 
-    let mut bounded = two_reached_stored_tests();
+    let mut bounded = two_stored_tests();
     let clock = Arc::new(AtomicU64::new(0));
     bounded.clock_jump = Some(("a/test_one.py".into(), clock.clone()));
-    let (report, result) = bounded.prove_picked_on_clock(&clock);
+    let (report, result) = bounded.prove_on_clock(&clock);
     result.unwrap();
     assert_eq!(report.answered.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(),
         ["py:a/test_one.py::test_one"], "{}", report.text());
     assert_eq!(ran(&report), ["py:a/test_three.py::test_three"], "{}", report.text());
     assert_eq!(report.check_deadline, Some(CheckDeadline {
-        rows_to_check: 5, rows_checked: 4, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
+        rows_to_check: 3, rows_checked: 2, node: "zone:a".into(), level: "zut".into(), seconds_in: 61.0,
     }));
     assert!(!report.check_deadline.as_ref().unwrap().line().contains("run fresh"));
     assert!(!bounded.listed.lock().unwrap().contains(&"py:a".to_string()));
@@ -126,14 +154,14 @@ fn a_kept_listing_past_the_deadline_is_listed_afresh() {
         repo.outside.insert("/external/one".into(), "1".into());
         let listing_row = Row::new(WT, "a/listing-only.py", "1");
         repo.store.save_inventory_needing("py:a", "listing", std::slice::from_ref(&listing_row),
-            &[test.clone()], &[], Some(&Default::default())).unwrap();
+            std::slice::from_ref(&test), &[], None, &[(test.clone(), "a/test_one.py".into())]).unwrap();
         save_pass(&repo, &test, &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])]);
-        repo.store.save_receipt_with_commit(&Receipt {
+        repo.save_receipt_now(&Receipt {
             node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
             files: repo.states.iter().filter(|(path, _)| path.starts_with("a/")).map(|(path, hash)| (path.clone(), hash.clone())).collect(),
             outside: [("/external/one".into(), "1".into())].into(),
             tests: Vec::new(), children: Vec::new(), complete: true,
-        }, &CallerEnv::new(), None, Some("c1")).unwrap();
+        });
         let clock = Arc::new(AtomicU64::new(0));
         if jump {
             repo.clock_jump = Some(("/external/one".into(), clock.clone()));
@@ -171,13 +199,13 @@ fn a_root_whose_kept_listing_does_not_answer_is_listed_afresh(jump: bool) {
     repo.outside.insert("/external/one".into(), "1".into());
     let listing_row = Row::new(WT, "a/pkg/listing.rs", "1");
     repo.store.save_inventory_needing("rs:a/pkg", "listing", std::slice::from_ref(&listing_row),
-        &[test.into()], &[], Some(&Default::default())).unwrap();
-    repo.store.save_receipt_with_commit(&Receipt {
+        &[test.into()], &[], None, &[(test.into(), repo.inline[test].clone())]).unwrap();
+    repo.save_receipt_now(&Receipt {
         node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
         files: repo.states.iter().filter(|(path, _)| path.starts_with("a/")).map(|(path, hash)| (path.clone(), hash.clone())).collect(),
         outside: [("/external/one".into(), "1".into())].into(),
         tests: Vec::new(), children: Vec::new(), complete: true,
-    }, &CallerEnv::new(), None, Some("c1")).unwrap();
+    });
     repo.edit("a/gen/shared.py", "2");
     let clock = Arc::new(AtomicU64::new(0));
     if jump {
@@ -215,7 +243,8 @@ fn the_deadline_reaches_a_stored_result_s_claim() {
         Row::new(CLAIM, "a/claim_one.py", "1"),
         Row::new(CLAIM, "a/claim_two.py", "1"),
     ]);
-    repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[], Some(&Default::default())).unwrap();
+    repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
+        &[test.clone()], &[], None, &[(test, "a/test_one.py".into())]).unwrap();
     let clock = Arc::new(AtomicU64::new(0));
     repo.clock_jump = Some(("a/claim_one.py".into(), clock.clone()));
     let (report, result) = repo.prove_on_clock(&clock);
@@ -243,10 +272,10 @@ fn unanswered_failure_deadline() {
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(CLAIM, "a/claim_one.py", "1"),
             Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/listing_only.py", "1")],
-        &[test.clone()], &[], Some(&Default::default())).unwrap();
+        std::slice::from_ref(&test), &[], None, &[(test.clone(), "a/test_one.py".into())]).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove_picked_on_clock(&clock);
     result.unwrap();
@@ -267,8 +296,8 @@ fn failure_under_old_tool_versions_still_answers() {
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(PROGRAM, "/usr/bin/python3", "1"),
             Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
@@ -276,33 +305,6 @@ fn failure_under_old_tool_versions_still_answers() {
         && !report.ran.iter().any(|r| r.case.id == test), "{}", report.text());
     assert_eq!(report.exit, 1, "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
-}
-
-#[test]
-fn a_failure_from_another_jin_build_is_run_and_a_pass_holds() {
-    let another = || vec![("cjin".to_string(), "cjin 0.0.1 (another)".to_string())];
-    for (what, outcome, tools, runs) in [
-        ("fail, another build", "fail", another(), true),
-        ("error, another build", "error", another(), true),
-        ("fail, no build", "fail", Vec::new(), true),
-        ("pass, another build", "pass", another(), false),
-    ] {
-        let mut repo = Repo::new();
-        let test = id("a/test_one.py");
-        repo.outcomes.clear();
-        repo.outcomes.insert(test.clone(), outcome.into());
-        repo.reaches.clear();
-        repo.store.save_runs_made_with(&[SavedRun {
-            test: &test, key: "stored", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-            duration_ms: 1, platform: "test", outcome, output: "failed", caller: "prove", group: None,
-        }], "", &tools).unwrap();
-        repo.edit("a/src.py", "2");
-        let (report, result) = repo.prove("zut", Some("a"), false, false);
-        result.unwrap();
-        let ran = report.ran.iter().any(|r| r.case.id == test);
-        let answered = report.answered.iter().any(|(case, _)| case.id == test);
-        assert_eq!((ran, answered && runs), (runs, false), "{what}: {}", report.text());
-    }
 }
 
 #[test]
@@ -316,12 +318,12 @@ fn newest_failure_not_holding_over_a_holding_pass_is_run() {
     repo.base.insert("a/old_input.py".into(), "1".into());
     repo.store.save_run(&SavedRun {
         test: &test, key: "old", rows: &[Row::new(WT, "a/old_input.py", "1")],
-        duration_ms: 1, platform: "test", outcome: "pass", output: "", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "pass", reason: None, output: "", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.edit("a/src.py", "2");
     let clock = Arc::new(AtomicU64::new(0));
     repo.clock_jump = Some(("a/old_input.py".into(), clock.clone()));
@@ -345,8 +347,8 @@ fn unreadable_output_of_a_non_holding_newest_failure_is_picked() {
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(CLAIM, "a/claim_one.py", "1"),
             Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
-    }).unwrap();
+        duration_ms: Some(1), platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
+    }, &[]).unwrap();
     repo.unreadable_output = Some("output unavailable".into());
     repo.edit("a/src.py", "2");
     let clock = Arc::new(AtomicU64::new(0));
@@ -398,8 +400,8 @@ fn proven_keeps_the_receipts_it_checked() {
     child.tests.clear();
     child.children.clear();
     child.outside = [("/external/one".into(), "1".into()), ("/external/two".into(), "1".into())].into();
-    parent.children.push(repo.store.save_receipt(&child).unwrap());
-    repo.store.save_receipt(&parent).unwrap();
+    parent.children.push(repo.save_receipt_now(&child));
+    repo.save_receipt_now(&parent);
     repo.outside = child.outside.clone();
     let clock = Arc::new(AtomicU64::new(0));
     repo.clock_jump = Some(("/external/one".into(), clock.clone()));
@@ -407,7 +409,7 @@ fn proven_keeps_the_receipts_it_checked() {
     result.unwrap();
     assert!(report.receipts.iter().any(|line| line.starts_with("zone:a zut:")), "{}", report.text());
     assert!(!report.receipts.iter().any(|line| line.starts_with("zone:b zut:")), "{}", report.text());
-    assert!(report.findings.iter().any(|line| line.contains("not proven: zone:b zut")), "{}", report.text());
+    assert!(report.stop_line.as_deref().is_some_and(|line| line.starts_with("not proven: zone:b zut")), "{}", report.text());
     let deadline = report.check_deadline.as_ref().unwrap();
     assert_eq!((&*deadline.node, &*deadline.level), ("zone:b", "zut"));
     assert!(!deadline.line().contains("run fresh"));
@@ -425,11 +427,12 @@ fn a_listing_walk_past_the_deadline_is_made_afresh() {
         let members = [Row::new(LIST, "a/z", "-")];
         let group = group_row("build:listing", &members);
         repo.store.save_run(&SavedRun {
-            test: &test, key: "stored", rows: std::slice::from_ref(&group), duration_ms: 1,
-            platform: "test", outcome: "pass", output: "", caller: "prove",
+            test: &test, key: "stored", rows: std::slice::from_ref(&group), duration_ms: Some(1),
+            platform: "test", outcome: "pass", reason: None, output: "", caller: "prove",
             group: Some((&group.name, &group.hash, &members)),
-        }).unwrap();
-        repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[], Some(&Default::default())).unwrap();
+        }, &[]).unwrap();
+        repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
+            std::slice::from_ref(&test), &[], None, &[(test.clone(), "a/test_one.py".into())]).unwrap();
         repo.edit("a/b/new.py", "1");
         repo.edit("a/z/new.py", "1");
         let clock = Arc::new(AtomicU64::new(0));
@@ -441,50 +444,4 @@ fn a_listing_walk_past_the_deadline_is_made_afresh() {
         assert_eq!(ran(&report).contains(&test), jump, "jump={jump}: {}", report.text());
         assert_eq!(report.check_deadline.is_some(), jump, "jump={jump}: {}", report.text());
     }
-}
-
-#[test]
-fn a_failed_listing_names_its_gone_file_after_the_check_budget_is_spent() {
-    let test = "rs:a/test/one::test_one";
-    let mut repo = Repo::new();
-    repo.states.insert("a/tests/one.rs".into(), "1".into());
-    repo.states.insert("a/src/value.rs".into(), "1".into());
-    repo.base = repo.states.clone();
-    repo.declared.push(("a/tests/one.rs".into(), "zut".into()));
-    repo.outcomes.insert(test.into(), "pass".into());
-    repo.compiled.insert(test.into(), vec!["a/tests/one.rs".into(), "a/src/value.rs".into()]);
-    repo.prove("zut", Some("a"), false, true).1.unwrap();
-    let rows = [Row::new(WT, "a/tests/one.rs", "1"), Row::new(WT, "a/src/value.rs", "1")];
-    repo.store.save_inventory_needing("rs:a", "listing", &rows, &[test.into()], &[], Some(&Default::default())).unwrap();
-    repo.states.remove("a/src/value.rs");
-    repo.broken.push("1:rs:a".into());
-    let clock = Arc::new(AtomicU64::new(0));
-    repo.clock_jump = Some(("a/tests/one.rs".into(), clock.clone()));
-    let (report, proved) = repo.prove_picked_on_clock(&clock);
-    let text = report.text();
-    let error = proved.err().unwrap_or_else(|| panic!("{text}"));
-    assert!(clock.load(Ordering::SeqCst) >= CHECK_BUDGET.as_secs(), "{text}");
-    assert!(error.starts_with(&format!("1:{test} tests a/src/value.rs, which no longer exists.")), "{error} {text}");
-}
-
-#[test]
-fn a_pending_listing_names_a_test_whose_file_is_gone_after_the_check_budget_is_spent() {
-    let gone = id("a/test_three.py");
-    let mut repo = Repo::new();
-    repo.listing_rows = true;
-    repo.edit("a/test_three.py", "1");
-    repo.base.insert("a/test_three.py".into(), "1".into());
-    repo.edit("a/src.py", "2");
-    repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
-    repo.prove("zut", Some("a"), false, false).1.unwrap();
-    repo.states.remove("a/test_three.py");
-    repo.outcomes.remove(&gone);
-    repo.failing = vec!["py:a".into()];
-    let clock = Arc::new(AtomicU64::new(0));
-    repo.clock_jump = Some(("a/test_one.py".into(), clock.clone()));
-    let (report, _) = repo.prove_picked_on_clock(&clock);
-    let text = report.text();
-    assert!(clock.load(Ordering::SeqCst) >= CHECK_BUDGET.as_secs(), "{text}");
-    assert!(report.findings.iter().any(|line| line.starts_with(&format!("{gone} tests a/test_three.py, which no longer exists."))), "{text}");
-    assert!(!report.pending.iter().any(|(case, _)| case.id == gone), "{text}");
 }

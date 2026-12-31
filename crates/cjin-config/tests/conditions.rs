@@ -7,6 +7,41 @@ fn accepts_known_kinds_with_defaults() {
     assert_eq!(c.runners.len(), 2);
     assert!(c.feedback.recommendations);
 }
+macro_rules! runner_name_rows {
+    ($( $test:ident: $text:literal => $error:expr, $names:expr ),+ $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                let result = config_from_text($text, "jin.toml".as_ref());
+                let expected: Option<(&str, &str)> = $error;
+                match expected {
+                    Some((name, reason)) => {
+                        assert!(result.is_err(), "accepted {}", $text);
+                        let error = result.unwrap_err();
+                        assert!(error.starts_with("jin.toml: [[runner]] name: "), "{error}");
+                        assert!(error.contains(name), "{error}");
+                        assert!(error.contains(reason), "{error}");
+                    }
+                    None => {
+                        let config = result.unwrap();
+                        let names: &[&str] = &$names;
+                        assert_eq!(config.runners.iter().map(|runner| runner.name.as_str()).collect::<Vec<_>>().as_slice(), names);
+                    }
+                }
+            }
+        )+
+    };
+}
+
+runner_name_rows! {
+    runner_name_empty: "[[runner]]\nname=''\nkind='cargo'" => Some(("\"\"", "one word")), [],
+    runner_name_whitespace: "[[runner]]\nname='   '\nkind='pytest'" => Some(("\"   \"", "one word")), [],
+    runner_name_embedded_whitespace: "[[runner]]\nname='py test'\nkind='pytest'" => Some(("\"py test\"", "one word")), [],
+    runner_name_colon: "[[runner]]\nname='py:x'\nkind='pytest'" => Some(("\"py:x\"", "holds ':'")), [],
+    runner_name_duplicate: "[[runner]]\nname='rs'\nkind='cargo'\n[[runner]]\nname='rs'\nkind='swift'" => Some(("\"rs\"", "declared twice")), [],
+    runner_name_other_kind_is_legal: "[[runner]]\nname='swift'\nkind='cargo'\n[[runner]]\nname='cargo'\nkind='swift'" => None, ["swift", "cargo"],
+}
+
 macro_rules! caller_env_rows {
     ($( $test:ident: $text:literal => $expected:expr ),+ $(,)?) => {
         $(
@@ -49,11 +84,11 @@ caller_env_refused_rows! {
     caller_env_refuses_lang: "LANG",
     caller_env_refuses_tz: "TZ",
     caller_env_refuses_jin_tools: "JIN_TOOLS",
-    caller_env_refuses_jin_system_tools: "JIN_SYSTEM_TOOLS",
     caller_env_refuses_lc_all: "LC_ALL",
     caller_env_refuses_pythondontwritebytecode: "PYTHONDONTWRITEBYTECODE",
     caller_env_refuses_pythonpycacheprefix: "PYTHONPYCACHEPREFIX",
     caller_env_refuses_userprofile: "USERPROFILE",
+    caller_env_refuses_equals_sign: "A=B",
 }
 
 #[test]
@@ -95,6 +130,9 @@ fn zones_are_named_and_hold_distinct_plain_paths() {
     let config = config_from_text(good, "jin.toml".as_ref()).unwrap();
     assert_eq!(config.zones.iter().map(|z| z.name.as_str()).collect::<Vec<_>>(), ["store", "cli"]);
     assert_eq!(config.zones[0].paths, ["crates/store", "crates/store-db"], "a zone path is kept as normal_path writes it");
+    assert_eq!(config.zones.iter().map(|z| z.shared).collect::<Vec<_>>(), [false, false]);
+    let shared = config_from_text("[[zone]]\nname='kit'\npaths=['kit']\nshared=true\n[[zone]]\nname='app'\npaths=['app']", "jin.toml".as_ref()).unwrap();
+    assert_eq!(shared.zones.iter().map(|z| z.shared).collect::<Vec<_>>(), [true, false]);
     for (text, needle) in [
         ("[[zone]]\nname='a'\npaths=[]", "holds no path"),
         ("[[zone]]\nname='a'\npaths=['x']\n[[zone]]\nname='a'\npaths=['y']", "declared twice"),

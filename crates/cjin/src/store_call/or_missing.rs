@@ -1,21 +1,14 @@
 use super::StoreCall;
-use cjin_store::Unusable;
+use crate::store_not_ready_nothing_run::store_not_ready_nothing_run;
 
 impl StoreCall {
-    pub(crate) fn or_missing<T: Default>(&self, use_store: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    pub(crate) fn or_missing<T>(&self, use_store: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
         if self.unusable() {
-            return Ok(T::default());
+            return Err(store_not_ready_nothing_run(&self.why_unusable().unwrap_or_default()));
         }
         match use_store() {
-            Err(e) if Unusable::of(&e).is_some() => {
-                self.missing(&e);
-                Ok(T::default())
-            }
+            Err(e) if self.heard(&e) => Err(self.refusal().unwrap_or_else(|| store_not_ready_nothing_run(&e))),
             result => result,
         }
     }
 }
-
-#[cfg(test)]
-#[path = "or_missing_tests.rs"]
-mod tests;

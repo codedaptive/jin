@@ -6,4 +6,8 @@ publish.workspace = true
 
 [dependencies]
 cjin-cases = { path = "../cjin-cases" }
+read-regular = { path = "../read-regular" }
 toml = "1"
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = "0.2"

@@ -1,10 +1,11 @@
 #[cfg(unix)]
+mod clock_ns;
+#[cfg(unix)]
+pub(crate) use clock_ns::clock_ns;
+
+#[cfg(unix)]
 pub(crate) fn now_ns() -> u64 {
-    let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-    // SAFETY: time is writable for the call, and clock_gettime is async-signal-safe.
-    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut time) };
-    u64::try_from(time.tv_sec).unwrap_or_default().saturating_mul(1_000_000_000)
-        .saturating_add(u64::try_from(time.tv_nsec).unwrap_or_default())
+    clock_ns(libc::CLOCK_MONOTONIC)
 }
 
 #[cfg(windows)]

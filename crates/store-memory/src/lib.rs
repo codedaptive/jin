@@ -1,147 +1,99 @@
 mod build_reads;
+mod add_run;
+mod age_findings;
+mod with_build;
 mod access;
+mod access_holding;
+mod call_written;
+mod clear_unknown_commit;
+mod now;
+mod pass_time;
+mod reopen;
+mod settle;
+mod state;
 mod access_after_stop;
-mod access_unbounded;
-mod check_refusal;
+#[cfg(test)] mod access_after_stop_tests;
+mod access_pruning;
+#[cfg(test)] mod access_pruning_tests;
 mod execute;
-mod failed;
+#[cfg(test)] mod execute_tests;
+mod lock_paced;
+#[cfg(test)] mod lock_paced_tests;
+mod damage;
+mod delete_receipts;
+mod forget_keys;
+mod lose;
 mod group_keys;
 mod history;
 mod inventories;
 mod live_ids;
-mod observation_of;
+mod key_time;
+use key_time::key_time;
+mod newest;
+mod newest_receipt;
+mod observations;
+#[cfg(test)] mod observations_tests;
+mod observations_where;
+mod open_as;
 mod prune;
 mod prune_all;
 mod prune_listings;
 mod prune_receipts;
+mod read_caller_env;
+mod read_config_digest;
+mod receipt_by_id;
 mod receipts;
-mod receipt_commits_of;
+mod remove_runs;
+mod remove_standing_on;
+mod run_by_id;
+mod save_into;
+mod save_invocation;
+mod save_receipt_entry;
 mod save_receipt_state;
 mod registrations;
 mod replaced;
+mod selected;
+mod set_aside;
 mod sweep;
+#[cfg(test)] mod sweep_tests;
+mod sweep_builds;
+#[cfg(test)] mod sweep_builds_tests;
 mod sweep_history;
-#[cfg(test)]
-mod sweep_history_tests;
+#[cfg(test)] mod sweep_history_tests;
+mod tie_latest_runs;
+#[cfg(test)] mod tie_latest_runs_tests;
+mod unsettled;
 mod version;
 mod deadline;
 mod with_deadline;
-mod forget_in;
-mod save_into;
-use failed::failed;
-use forget_in::forget_in;
-use save_into::save_into;
+mod with_first_commit;
+mod with_kinds;
+#[cfg(test)] mod with_kinds_tests;
+mod with_set_aside;
+#[cfg(test)] mod with_set_aside_tests;
+mod push_findings;
 use cjin_rows::Row;
 use cjin_store::*;
+pub use damage::Damage;
+use push_findings::push_findings;
+use selected::selected;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{Arc, Mutex};
+use std::sync::{atomic::{AtomicBool, AtomicU64}, Arc, Mutex};
+use state::State;
 type Key = (String, String);
-type Run = (Observation, bool, String, Option<(String, i64)>, i64);
-#[derive(Default)]
-struct State {
-    seq: i64,
-    calls: Vec<(i64, u32, i64)>,
-    receipts: Vec<(String, Receipt)>,
-    receipt_commits: Vec<(String, String)>,
-    receipt_envs: HashMap<String, CallerEnv>,
-    receipt_digests: HashMap<String, String>,
-    runs: BTreeMap<Key, Vec<Run>>,
-    versions: HashMap<(String, Vec<Key>), i64>,
-    folders: HashMap<std::path::PathBuf, Arc<(Holder, BTreeSet<Key>)>>,
-    commits: HashMap<String, Arc<(Holder, BTreeSet<Key>)>>,
-    call_listings: BTreeSet<Key>,
-    listing_order: HashMap<Key, i64>,
-    rows: BTreeMap<Key, SharedRows>,
-    index: BTreeMap<Key, (i64, i64)>,
-    programs: HashMap<String, BTreeSet<String>>,
-    builds: HashMap<Key, Vec<Row>>,
-    groups: HashMap<Key, Vec<Row>>,
-    inventories: BTreeMap<Key, StoredInventory>,
-    faults: Faults,
-    pending: PendingTests,
-    findings: Vec<(String, String, Option<Vec<String>>, i64)>,
-    invocations: Vec<(i64, String, String, String, i64, i64, i64, i64, i64)>,
-}
+type Run = (Observation, bool, String, Option<((String, String), i64)>, i64);
+type CallOrder = (i64, u32, i64);
 #[derive(Clone)]
-pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<Latch>);
+pub struct Memory(
+    Arc<Mutex<State>>, Deadline, Arc<Latch>, Arc<AtomicBool>, Option<SetAside>,
+    Arc<Mutex<CallState>>, Arc<AtomicU64>, Option<String>, Arc<RunnerKinds>,
+);
 
 impl Default for Memory {
     fn default() -> Self {
-        Self(Default::default(), Deadline::new(Deadline::DEFAULT), Default::default())
+        Self(
+            Default::default(), Deadline::new(Deadline::DEFAULT), Default::default(), Default::default(),
+            None, Default::default(), Default::default(), None, Default::default(),
+        )
     }
-}
-
-impl Store for Memory {}
-impl Observations for Memory {
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.save_runs_replacing(runs, &[], &[])
-    }
-    fn save_runs_replacing(
-        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
-    ) -> Result<Vec<String>, String> {
-        let tools = [("cjin".into(), cjin_rows::jin_build().into())];
-        self.access("save_runs", false, |state| {
-            for (test, keys) in replaced {
-                forget_in(state, test, keys, &Forgetting::replacing(runs, test, kept));
-            }
-            Ok(save_into(state, runs, "", &tools))
-        })
-    }
-    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[Key]) -> Result<Vec<String>, String> {
-        self.access("save_runs", false, |state| Ok(save_into(state, runs, runner, tools)))
-    }
-    fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        self.access("output_for", true, |state| Ok(run_by_id(state, id).map(|(_, run)| run.2.clone())))
-    }
-    fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
-        self.access("observation_of", true, |state| observation_of::observation_of(state, id))
-    }
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Observation>>, String> {
-        self.access("observations_of", true, |state| Self::observations_where(state, Some(tests)))
-    }
-    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
-        self.access("unsettled_among", true, |state| {
-            let among = |test: &str| prefixes.iter().any(|prefix| test.starts_with(prefix.as_str()));
-            Ok(state.runs.iter().filter(|((test, _), records)| {
-                among(test) && records.iter().any(|(obs, forgotten, ..)| {
-                    !forgotten && failed(obs)
-                })
-            }).map(|((test, _), _)| test.clone()).collect())
-        })
-    }
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.access("forget_test", false, |state| Ok(forget_in(state, test, keys, &Forgetting::all())))
-    }
-    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
-        self.access("forget_passes", false, |state| {
-            Ok(tests.iter().map(|(test, keys)| forget_in(state, test, keys, &Forgetting::passes())).sum())
-        })
-    }
-}
-impl Memory {
-    fn observations_where(state: &State, tests: Option<&[String]>) -> Result<HashMap<Key, Vec<Observation>>, String> {
-        let mut out = HashMap::new();
-        for (key, records) in selected(&state.runs, tests) {
-            let active: Vec<_> = records.iter().filter(|r| !r.1).map(|r| r.0.clone()).collect();
-            if !active.is_empty() {
-                out.insert(key.clone(), active);
-            }
-        }
-        Ok(out)
-    }
-}
-fn selected<'a, T>(
-    entries: &'a BTreeMap<Key, T>, tests: Option<&'a [String]>,
-) -> Box<dyn Iterator<Item = (&'a Key, &'a T)> + 'a> {
-    match tests {
-        None => Box::new(entries.iter()),
-        Some(names) => Box::new(names.iter().flat_map(move |name| {
-            entries.range((name.clone(), String::new())..).take_while(move |(key, _)| key.0 == *name)
-        })),
-    }
-}
-fn run_by_id<'a>(state: &'a State, id: &str) -> Option<(&'a Key, &'a Run)> {
-    state.runs.iter().find_map(|(key, runs)| {
-        runs.iter().find(|(obs, ..)| obs.id == id).map(|run| (key, run))
-    })
 }

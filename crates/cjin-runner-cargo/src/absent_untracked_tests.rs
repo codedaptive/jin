@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::*;
-use cjin_rows::{ReadRows, Row, RowSource, ABSENT, STAT};
+use cjin_rows::{ReadRows, Row, RowSource, ABSENT, STAT, UNREADABLE};
 use std::{collections::BTreeMap, path::PathBuf, time::SystemTime};
 
 struct Files;
@@ -12,6 +12,7 @@ impl RowSource for Files {
         Row::new(kind, name, match name {
             "target/git" | "target/sparse" | "/outside/git" => ABSENT,
             "target/tool" => "f",
+            "target/denied" => UNREADABLE,
             _ => panic!("unexpected name: {name}"),
         })
     }
@@ -21,8 +22,8 @@ impl RowSource for Files {
     fn current(&self, _: &Row) -> String { unreachable!() }
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
-        _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+        _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { unreachable!() }
 }
 
 #[test]
@@ -33,6 +34,7 @@ fn only_missing_untracked_paths_are_absent() {
         ("/work/target/sparse", false),
         ("/work/target/tool", false),
         ("/outside/git", true),
+        ("/work/target/denied", false),
     ] {
         assert_eq!(absent_untracked(&Files, &tracked, Path::new(path)), expected, "{path}");
     }

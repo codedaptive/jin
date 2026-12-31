@@ -1,46 +1,42 @@
-use super::{run_bin::run_bin, Cargo};
-use std::io::{self, Write};
+use super::Cargo;
+use cjin_runner::{sweep_dead, RunFolder};
 use std::path::{Path, PathBuf};
-use std::fs;
 
-pub(super) fn validated_copy(runner: &Cargo<'_>, binary: &Path) -> Result<PathBuf, String> {
-    let mut slot = runner.run_bin.lock().unwrap_or_else(|e| e.into_inner());
-    let (dir, _) = match slot.as_ref() {
-        Some(run) => run,
-        None => slot.insert(run_bin(runner.ctx.state).map_err(|e| e.to_string())?),
-    };
-    stage(dir, binary).map_err(|e| format!("{}: {e}", binary.display()))
-}
-
-fn stage(dir: &Path, binary: &Path) -> io::Result<PathBuf> {
-    let name = binary.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-    let mut copy = dir.join(name);
-    let mut source = fs::File::open(binary)?;
-    let mut file = match fs::File::create_new(&copy) {
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            let subdir = dir.join(format!("copy-{}", fs::read_dir(dir)?.count()));
-            fs::create_dir(&subdir)?;
-            copy = subdir.join(name);
-            fs::File::create_new(&copy)?
-        }
-        result => result?,
-    };
-    io::copy(&mut source, &mut file)?;
-    file.flush()?;
-    let mut permissions = file.metadata()?.permissions();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        permissions.set_mode(0o555);
+pub(super) fn validated_copy(runner: &Cargo, binary: &Path) -> Result<PathBuf, String> {
+    let bytes = std::fs::read(binary).map_err(|e| format!("{}: {e}", binary.display()))?;
+    let folder = runner.staging.get_or_init(|| {
+        let parent = runner.ctx.state.join("staged");
+        sweep_dead(&parent, "");
+        RunFolder::make(&parent, "").map_err(|e| e.to_string())
+    }).as_ref().map_err(Clone::clone)?;
+    let copy = copy_path(folder.path(), binary, &cjin_rows::blob_id(&bytes));
+    if !copy.is_file() {
+        let temp = copy.with_extension(format!("{}.partial", std::process::id()));
+        std::fs::write(&temp, &bytes).map_err(|e| e.to_string())?;
+        set_read_only_executable(&temp)?;
+        std::fs::rename(&temp, &copy).map_err(|e| e.to_string())?;
     }
-    #[cfg(not(unix))]
-    permissions.set_readonly(true);
-    file.set_permissions(permissions)?;
     Ok(copy)
 }
 
-pub(super) fn toolchain_env() -> Vec<(String, String)> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let get = |var: &str, default: &str| std::env::var(var).unwrap_or_else(|_| format!("{home}/{default}"));
-    vec![("CARGO_HOME".into(), get("CARGO_HOME", ".cargo")), ("RUSTUP_HOME".into(), get("RUSTUP_HOME", ".rustup"))]
+fn copy_path(folder: &Path, binary: &Path, hash: &str) -> PathBuf {
+    let name = binary.file_name().map_or("test".into(), |n| n.to_string_lossy());
+    folder.join(format!("{name}-{}", &hash[..16]))
+}
+
+#[cfg(test)]
+#[path = "validated_copy_tests.rs"]
+mod tests;
+
+#[cfg(unix)]
+fn set_read_only_executable(path: &std::path::Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o555)).map_err(|e| e.to_string())
+}
+
+#[cfg(not(unix))]
+fn set_read_only_executable(path: &std::path::Path) -> Result<(), String> {
+    let mut permissions = std::fs::metadata(path).map_err(|e| e.to_string())?.permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(path, permissions).map_err(|e| e.to_string())
 }

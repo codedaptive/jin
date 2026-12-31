@@ -13,8 +13,8 @@ pub(crate) fn linked_away(top: &Path, file: &str, config: &JinConfig) -> Result<
             break;
         }
     }
-    let real_top = top.canonicalize().map_err(|e| format!("4:{}: {e}", top.display()))?;
-    let real = existing.canonicalize().map_err(|e| format!("4:{}: {e}", existing.display()))?;
+    let real_top = plain_path::canonical(top, |_| false).map_err(|e| format!("4:{}: {e}", top.display()))?;
+    let real = plain_path::canonical(&existing, |_| false).map_err(|e| format!("4:{}: {e}", existing.display()))?;
     let Ok(inside) = real.strip_prefix(&real_top) else {
         return Err(tool_fault("internal", INTERNAL_PATH, &format!("{file} would be written at {}, outside the repository: a folder on its path is a link that \
             leads out of it. Choose a path whose folders lie in the repository. Nothing was created.", real.display())));

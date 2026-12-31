@@ -1,30 +1,38 @@
-// codechi:test rit
+// codechi:test zit
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_repo_git::Git;
 use cjin_rows::blob_id;
+use cjin_runner::RunFault;
 use std::path::Path;
 use std::process::Command;
+mod common;
+use common::git;
 
-fn check(repo: &dyn Repository, top: &Path) {
+fn check(repo: &dyn Repository, top: &Path, expected: &Files) {
     let files = repo.files(top).unwrap();
-    assert_eq!(files.tracked, ["tracked".into()].into());
-    assert_eq!(files.visible, ["tracked".into(), "new".into()].into());
+    assert_eq!(files.tracked, expected.tracked);
+    assert_eq!(files.visible, expected.visible);
+    assert_eq!(files.ignored, expected.ignored);
 }
 
 #[test]
 fn visible_adds_only_unignored_files() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
-    for name in ["tracked", "new", "ignored"] {
+    std::fs::create_dir_all(top.join("build/sub")).unwrap();
+    for name in ["tracked", "new", "ignored", "build/a", "build/sub/b"] {
         std::fs::write(top.join(name), "data").unwrap();
     }
-    for args in [vec!["init", "-q"], vec!["add", "tracked"]] {
-        assert!(Command::new("git").args(args).current_dir(top).status().unwrap().success());
-    }
-    std::fs::write(top.join(".git/info/exclude"), "ignored\n").unwrap();
-    check(&Git, top);
-    let files = Files { tracked: ["tracked".into()].into(), visible: ["tracked".into(), "new".into()].into() };
-    check(&repo_fake::Fake(files, FileStates::default(), Default::default()), top);
+    git(top, &["init", "-q"]);
+    git(top, &["add", "tracked"]);
+    std::fs::write(top.join(".git/info/exclude"), "tracked\nignored\nbuild/\n").unwrap();
+    let files = Files {
+        tracked: ["tracked".into()].into(),
+        visible: ["tracked".into(), "new".into()].into(),
+        ignored: ["ignored".into(), "build/a".into(), "build/sub/b".into()].into(),
+    };
+    check(&repo_fake::Fake(files.clone(), FileStates::default(), Default::default()), top, &files);
+    check(&Git, top, &files);
 }
 
 /// What `file_states` answers for the worktree `states_fixture` makes.
@@ -38,11 +46,6 @@ fn expected() -> FileStates {
         ("zone/new", blob_id(b"new")),
         ("other/file", blob_id(b"other")),
     ].into_iter().map(|(p, s)| (p.to_string(), s)).collect())
-}
-
-fn git(top: &Path, args: &[&str]) {
-    let status = Command::new("git").args(["-c", "user.name=F", "-c", "user.email=f@example.invalid"]).args(args).current_dir(top).status();
-    assert!(status.unwrap().success(), "git {args:?}");
 }
 
 /// A worktree with a kept, an edited, a deleted, a left-out (sparse), an executable, a new and an ignored file.
@@ -92,7 +95,7 @@ fn file_states_are_the_index_with_worktree_edits_and_a_left_out_file_is_its_inde
     let top = dir.path();
     states_fixture(top);
     check_states(&Git, top);
-    check_states(&repo_fake::Fake(Files::default(), expected(), committed()), top);
+    check_states(&repo_fake::Fake(Files::default(), expected(), committed().into()), top);
 }
 
 /// What `file_states_at` answers for the commit `states_fixture` makes.
@@ -117,7 +120,8 @@ fn check_revision(repo: &dyn Repository, top: &Path) {
     changed.sort();
     changed.dedup();
     assert_eq!(changed, ["zone/edited", "zone/gone", "zone/new"]);
-    assert!(repo.file_states_at(top, "no-such-revision").unwrap_err().contains("no-such-revision is not a revision here"));
+    assert!(matches!(repo.file_states_at(top, "no-such-revision"),
+        Err(RunFault::Failed(text)) if text.contains("no-such-revision is not a revision here")));
 }
 
 #[test]
@@ -126,54 +130,168 @@ fn a_revisions_file_states_are_written_as_the_worktrees_are() {
     let top = dir.path();
     states_fixture(top);
     check_revision(&Git, top);
-    check_revision(&repo_fake::Fake(Files::default(), expected(), committed()), top);
+    check_revision(&repo_fake::Fake(Files::default(), expected(), committed().into()), top);
 }
 
 #[cfg(unix)]
 #[test]
-fn an_unreadable_file_is_an_error_never_absent() {
+fn file_states_gives_a_mode_000_file_unreadable_after_status_and_keeps_the_rest() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     states_fixture(top);
+    git(top, &["status", "--porcelain"]);
     let edited = top.join("zone/edited");
     std::fs::set_permissions(&edited, std::fs::Permissions::from_mode(0o000)).unwrap();
-    let unreadable = std::fs::read(&edited).is_err();
     let answer = Git.file_states(top);
     std::fs::set_permissions(&edited, std::fs::Permissions::from_mode(0o644)).unwrap();
-    if unreadable {
-        let error = answer.unwrap_err();
-        assert!(error.contains("zone/edited cannot be read"), "{error}");
+    assert!(answer.is_ok(), "unreadable file must produce a state: {answer:?}");
+    let states = answer.unwrap();
+    assert_eq!(states.file("zone/edited"), cjin_rows::UNREADABLE);
+    for (path, state) in expected().0 {
+        if path != "zone/edited" {
+            assert_eq!(states.file(&path), state, "{path}");
+        }
     }
 }
 
 #[cfg(unix)]
 #[test]
-fn a_link_whose_target_is_missing_is_an_error_never_a_state() {
+fn file_states_gives_a_file_under_an_unsearchable_folder_as_unreadable() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    let locked = top.join("zone/locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::write(locked.join("inner"), "inner").unwrap();
+    git(top, &["add", "zone/locked/inner"]);
+    git(top, &["commit", "-q", "-m", "locked file"]);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let answer = Git.file_states(top);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(answer.is_ok(), "unsearchable folder must produce a state: {answer:?}");
+    let states = answer.unwrap();
+    assert_eq!(states.file("zone/locked/inner"), cjin_rows::UNREADABLE);
+    assert_eq!(states.file("zone/kept"), blob_id(b"kept"));
+}
+
+#[test]
+fn file_states_gives_a_tracked_file_replaced_by_a_folder_as_unreadable() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    let kept = top.join("zone/kept");
+    std::fs::remove_file(&kept).unwrap();
+    std::fs::create_dir(&kept).unwrap();
+    std::fs::write(kept.join("x"), "x").unwrap();
+    let answer = Git.file_states(top);
+    assert!(answer.is_ok(), "folder must produce a state: {answer:?}");
+    assert_eq!(answer.unwrap().file("zone/kept"), cjin_rows::UNREADABLE);
+}
+
+#[cfg(unix)]
+#[test]
+fn file_states_reports_link_loop_as_unreadable() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    std::os::unix::fs::symlink("b", top.join("zone/a")).unwrap();
+    std::os::unix::fs::symlink("a", top.join("zone/b")).unwrap();
+    let answer = Git.file_states(top);
+    assert!(answer.is_ok(), "link loop must produce states: {answer:?}");
+    let states = answer.unwrap();
+    for path in ["zone/a", "zone/b"] {
+        assert_eq!(states.file(path), cjin_rows::UNREADABLE, "{path}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn file_states_keeps_the_link_state_of_a_link_through_a_non_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    std::os::unix::fs::symlink("../other/file/x", top.join("zone/through")).unwrap();
+    let answer = Git.file_states(top);
+    assert!(answer.is_ok(), "link through a non-folder must produce a state: {answer:?}");
+    assert_eq!(answer.unwrap().file("zone/through"), format!("{}@", blob_id(b"../other/file/x")), "parent is not a folder");
+}
+
+#[cfg(unix)]
+#[test]
+fn file_states_reports_fifo_as_unreadable_without_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    let fifo = top.join("zone/edited");
+    std::fs::remove_file(&fifo).unwrap();
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    let (send, recv) = std::sync::mpsc::channel();
+    let top = top.to_owned();
+    std::thread::spawn(move || { send.send(Git.file_states(&top)).unwrap(); });
+    let answer = recv.recv_timeout(std::time::Duration::from_secs(10));
+    assert!(answer.is_ok(), "tracked fifo must not block file_states");
+    let answer = answer.unwrap();
+    assert!(answer.is_ok(), "tracked fifo must produce a state: {answer:?}");
+    assert_eq!(answer.unwrap().file("zone/edited"), cjin_rows::UNREADABLE, "tracked fifo");
+}
+
+#[cfg(unix)]
+#[test]
+fn file_states_reports_link_to_fifo_as_unreadable() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path().join("repo");
+    std::fs::create_dir(&top).unwrap();
+    states_fixture(&top);
+    let fifo = dir.path().join("fifo");
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    std::os::unix::fs::symlink(&fifo, top.join("zone/pipe-link")).unwrap();
+    let (send, recv) = std::sync::mpsc::channel();
+    std::thread::spawn(move || { send.send(Git.file_states(&top)).unwrap(); });
+    let answer = recv.recv_timeout(std::time::Duration::from_secs(10));
+    assert!(answer.is_ok(), "fifo link must not block file_states");
+    let answer = answer.unwrap();
+    assert!(answer.is_ok(), "fifo link must produce a state: {answer:?}");
+    assert_eq!(answer.unwrap().file("zone/pipe-link"), cjin_rows::UNREADABLE, "fifo link");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_whose_target_is_missing_keeps_its_link_state() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     states_fixture(top);
     std::os::unix::fs::symlink("nowhere", top.join("zone/dangling")).unwrap();
-    let error = Git.file_states(top).unwrap_err();
-    assert!(error.contains("zone/dangling is a link to nowhere, which cannot be reached"), "{error}");
-    git(top, &["add", "zone/dangling"]);
-    git(top, &["commit", "-q", "-m", "a committed dangling link"]);
-    let clean = Git.file_states(top).unwrap_err();
-    assert!(clean.contains("zone/dangling is a link to nowhere, which cannot be reached"), "a clean link escaped: {clean}");
+    let link = format!("{}@", blob_id(b"nowhere"));
+    for stage in ["untracked", "tracked"] {
+        if stage == "tracked" {
+            git(top, &["add", "zone/dangling"]);
+            git(top, &["commit", "-q", "-m", "a committed dangling link"]);
+        }
+        let states = Git.file_states(top);
+        assert!(states.is_ok(), "{stage}: {states:?}");
+        assert_eq!(states.unwrap().file("zone/dangling"), link, "{stage}");
+    }
 }
 
 #[test]
 fn a_revisions_paths_are_read_as_git_stores_them() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
-    let odd = ["zone/caf\u{e9}.txt", "zone/two words", "zone/quote\"d"];
+    let quoted = "zone/quote\"d";
+    let odd = ["zone/caf\u{e9}.txt", "zone/two words", quoted];
     std::fs::create_dir_all(top.join("zone")).unwrap();
-    for name in odd {
+    for name in &odd[..2] {
         std::fs::write(top.join(name), name).unwrap();
     }
     git(top, &["init", "-q"]);
     git(top, &["add", "."]);
-    git(top, &["commit", "-q", "-m", "odd"]);
+    std::fs::write(top.join("quoted-body"), quoted).unwrap();
+    let blob = git(top, &["hash-object", "-w", "quoted-body"]);
+    std::fs::remove_file(top.join("quoted-body")).unwrap();
+    git(top, &["-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", &format!("100644,{blob},{quoted}")]);
+    git(top, &["-c", "core.protectNTFS=false", "commit", "-q", "-m", "odd"]);
     let states = Git.file_states_at(top, "HEAD").unwrap();
     assert_eq!(states.0.keys().map(String::as_str).collect::<Vec<_>>(), {
         let mut sorted = odd.to_vec();
@@ -182,6 +300,24 @@ fn a_revisions_paths_are_read_as_git_stores_them() {
     });
     let tree = cjin_repo_git::read_tree(top, "HEAD").unwrap();
     assert!(odd.iter().all(|name| tree.states.contains_key(*name)), "{:?}", tree.states.keys());
+}
+
+#[test]
+fn a_revisions_top_folder_members_are_keyed_dot() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    std::fs::create_dir_all(top.join("zone/sub")).unwrap();
+    for name in ["top", "zone/file", "zone/sub/deep"] {
+        std::fs::write(top.join(name), "data").unwrap();
+    }
+    git(top, &["init", "-q"]);
+    git(top, &["add", "."]);
+    git(top, &["commit", "-q", "-m", "one"]);
+    let tree = cjin_repo_git::read_tree(top, "HEAD").unwrap();
+    assert_eq!(tree.members.get("."), Some(&["top".into(), "zone".into()].into()));
+    assert!(!tree.members.contains_key(""));
+    assert_eq!(tree.members.get("zone"), Some(&["file".into(), "sub".into()].into()));
+    assert_eq!(tree.members.get("zone/sub"), Some(&["deep".into()].into()));
 }
 
 #[test]

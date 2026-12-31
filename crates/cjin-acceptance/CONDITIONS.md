@@ -1,6 +1,6 @@
 # §15 acceptance conditions
 
-Each row for both languages names a module under `tests/acceptance`.
+Each row for both languages names a module under `tests/validation`.
 Append `::rust` or `::python` to get the individual case. Each case creates
 its own Git repository, indexed by Ting, and exercises the public command at level zut. A fixture's test files
 declare their level; `record` is the first proof, a full run, after which each proof runs only what the change needs.
@@ -10,19 +10,18 @@ declare their level; `record` is the first proof, a full run, after which each p
 | One changed source selects only its reader | `selection::one_file_selects_only_its_reader` |
 | An unchanged proof runs nothing | `selection::unchanged_proof_runs_nothing` |
 | Returning to either branch is answered by its receipt | `selection::returning_to_either_branch_is_answered_by_its_receipt` |
-| A failure is reused until its input changes; setting the code back reruns the test rather than answering from the older pass | `selection::failure_stays_failed_without_rerunning` |
+| Failure is reused until its input changes | `selection::failure_stays_failed_without_rerunning` |
 | Adding a test runs it once and registers it | `selection::new_test_runs_once_and_registers` |
 | Deleting production source names the stranded test and file | `selection::deleted_source_names_the_stranded_test` |
 | Removing a test drops its ID | `selection::removed_test_leaves_the_inventory` |
 | A runtime data edit selects the reader | `runtime::changed_data_reruns_only_its_reader` |
 | 61 new tests all run in one proof (no cap, ruling 47) | `no_cap::sixty_one_new_tests_run_in_one_proof` |
-| A tracer that cannot start runs the test untraced and names the fault | `runtime::a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault` |
-| An edit during a run is not kept, exits 5 and leaves the test to run | `runtime::editing_an_input_during_the_run_is_not_kept` |
-| A test that edits its input and fails exits 1. Jin keeps the failure as evidence only. The next call reruns the test, and so does a call after the original input is restored | `runtime::editing_an_input_and_then_failing_keeps_the_failure` |
+| A temporary folder Jin cannot write is no-temp-folder before any run | `runtime::a_temporary_folder_jin_cannot_write_is_no_temp_folder_before_any_run` |
+| An edit during a run keeps no result, exits 5 and leaves the test to run | `runtime::editing_an_input_during_the_run_keeps_no_result` |
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |
 | Two processes produce conflicting outcomes on the same input; `prove` answers the dispute, `proven` holds nothing, `forget` clears it | `concurrency::conflicting_writers_leave_a_dispute` |
 | A file's cases share one registration; a new isolation runs nothing | `file_recording::the_file_union_reopens_both_cases_once_and_a_new_isolation_reruns_nothing` |
-| A run whose input changed while it ran exits 5 and runs again on the next call; a left child keeps the test's own outcome | `outputs::editor_runs_again_until_its_input_settles`, `outputs::left_child_keeps_the_tests_own_outcome` |
+| A test that edits its own input runs again at each call until the input is fixed; a child left running never holds the result | `outputs::an_editor_of_its_input_runs_again_until_the_input_is_fixed`, `outputs::a_child_left_running_never_holds_the_result` |
 
 | Condition | Language-specific case |
 | --- | --- |

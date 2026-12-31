@@ -2,6 +2,7 @@ use crate::cases::{FileKind, Listed};
 use crate::prove::Run;
 use cjin_cases::TestCase;
 use cjin_store::Newest;
+use crate::observed_answer::observed_answer;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Run<'_> {
@@ -15,11 +16,11 @@ impl Run<'_> {
         }
         let ids: Vec<_> = candidates.keys().cloned().collect();
         let latest = self.world.store.latest_keys(&ids)?;
-        for ((test, _), seen) in crate::held_observations::held_observations(self.world.store, &ids)? {
-            if matches!(latest.get(&test), Some(Newest::Unusable)) {
+        for ((test, _), seen) in self.world.store.observations_of(&ids)? {
+            if matches!(latest.get(&test), Some(Newest::Unusable(_))) {
                 continue;
             }
-            if matches!(crate::stored_answer::stored_answer(&seen, |id| self.world.store.output_for(id))?,
+            if matches!(observed_answer(&test, Some(seen.as_slice()), |id| self.world.store.output_for(id))?,
                 crate::stored_result::StoredResult::Answer(_)) {
                 candidates.remove(&test);
             }

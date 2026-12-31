@@ -16,8 +16,13 @@ cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
 cjin-store = { path = "../cjin-store" }
 cjin-ting = { path = "../cjin-ting" }
+plain-path = { path = "../plain-path" }
+read-regular = { path = "../read-regular" }
 
 [dev-dependencies]
+tempfile = "3"
+cjin-runner = { path = "../cjin-runner", features = ["test-support"] }
+cjin-store-contract = { path = "../cjin-store-contract" }
 repo-fake = { path = "../repo-fake" }
 store-memory = { path = "../store-memory" }
 ting-fake = { path = "../ting-fake" }

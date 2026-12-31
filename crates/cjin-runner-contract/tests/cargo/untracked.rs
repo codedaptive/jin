@@ -22,6 +22,7 @@ fn check_dependency(extra: &[&str], input: &str, rounds: usize, sources: impl Fn
     dependency_workspace(extra, |ctx| {
         sources(ctx.evaluator.top());
         generate_lock(ctx.evaluator.top());
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let cfg = JinConfig {
             runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample/app".into()], program: None }],
             ..Default::default()
@@ -33,8 +34,8 @@ fn check_dependency(extra: &[&str], input: &str, rounds: usize, sources: impl Fn
         let case = TestCase::parse(id, config).unwrap();
         for round in 1..=rounds {
             let cargo = Cargo::new(ctx).with_build_reads(&store);
-            cargo.prebuild_cargo(&["sample/app".into()], Instant::now() + Duration::from_secs(3600));
-            let found = cargo.list(&crate::listing_call(config, "sample/app")).unwrap_or_else(|e| panic!("round {round}: {e:?}"));
+            cargo.prebuild_cargo(&["sample/app".into()]);
+            let found = cargo.list(config, "sample/app").unwrap_or_else(|e| panic!("round {round}: {e:?}"));
             assert!(found.tests.iter().any(|test| test == id), "round {round}: {:?}", found.tests);
             assert!(found.rows.iter().any(|row| row.kind == WT && row.name == input), "round {round}: {:?}", found.rows);
             let fresh = Cargo::new(ctx).with_build_reads(&store);
@@ -83,9 +84,9 @@ struct Builds<'a> {
 }
 
 impl cjin_tracer::Tracer for Builds<'_> {
-    fn trace(&self, program: &str, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)],
-        limit: std::time::Duration) -> cjin_tracer::Traced {
-        let trace = self.tracer.trace(program, args, cwd, keep, env, limit);
+    fn trace(&self, program: &std::ffi::OsStr, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)],
+        limit: std::time::Duration, tools: Option<&Path>) -> cjin_tracer::Traced {
+        let trace = self.tracer.trace(program, args, cwd, keep, env, limit, tools);
         if args.first().is_some_and(|arg| arg == "build") {
             let compiled = trace.processes.values().any(|process| process.paths.iter().any(|(path, kind)| {
                 *kind == WT && (path.ends_with("sample/dep/local") || path.ends_with("sample/dep/build.rs"))
@@ -101,6 +102,18 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
     if !isolated("cargo::untracked::a_held_prior_names_its_reader_without_a_rebuild") {
         return;
     }
+    held_prior_after(false, &[true, false], &["sample/Package.resolved", "sample/dep/local"]);
+}
+
+#[test]
+fn an_untracked_lock_file_gone_before_the_call_rebuilds_the_held_build() {
+    if !isolated("cargo::untracked::an_untracked_lock_file_gone_before_the_call_rebuilds_the_held_build") {
+        return;
+    }
+    held_prior_after(true, &[true, false, true], &["sample/dep/local"]);
+}
+
+fn held_prior_after(lock_gone: bool, compiled_dep: &[bool], untracked: &[&str]) {
     dependency_workspace(&["sample/dep/build.rs", "sample/other/Cargo.toml", "sample/other/src/lib.rs"], |ctx| {
         let top = ctx.evaluator.top();
         write(top, "sample/Cargo.toml", "[workspace]\nmembers=['dep','app','other']\nresolver='2'\n");
@@ -120,7 +133,7 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
         for package in ["other", "app"] {
             write(top, &format!("sample/{package}/src/lib.rs"), r#"#[test] fn t() { assert_eq!((dep::G, dep::L), (1, "x")); }"#);
         }
-        generate_lock(top);
+        generate_lock(ctx.evaluator.top());
         let cfg = JinConfig {
             runners: vec![RunnerConfig {
                 name: "r".into(), kind: "cargo".into(), program: None,
@@ -133,22 +146,48 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
         let config = &cfg.runners[0];
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(ctx).with_build_reads(&store);
-        cargo.prebuild_cargo(&["sample/other".into()], Instant::now() + Duration::from_secs(3600));
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
+        cargo.prebuild_cargo(&["sample/other".into()]);
         let other = TestCase::parse("r:sample/other/unit/other::t", config).unwrap();
         let run = cargo.run(&other).unwrap();
         assert_passed(&run);
         assert!(run.untracked.iter().any(|file| file == "sample/dep/local"));
         assert_eq!(*builds.compiled_dep.lock().unwrap(), [true]);
 
-        fs::remove_file(top.join("sample/Package.resolved")).unwrap();
-        cargo.prebuild_cargo(&["sample/app".into()], Instant::now() + Duration::from_secs(3600));
-        let found = cargo.list(&crate::listing_call(config, "sample/app")).unwrap();
+        if lock_gone {
+            fs::remove_file(top.join("sample/Package.resolved")).unwrap();
+        }
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
+        cargo.prebuild_cargo(&["sample/app".into()]);
+        let found = cargo.list(config, "sample/app").unwrap();
+        assert!(found.tests.iter().any(|t| t == "r:sample/app/unit/app::t"), "{:?}", found.tests);
+        assert!(found.uncollected.is_empty(), "{:?}", found.uncollected);
         let app = TestCase::parse("r:sample/app/unit/app::t", config).unwrap();
         let run = cargo.run(&app).unwrap();
         assert_passed(&run);
-        assert_eq!(*builds.compiled_dep.lock().unwrap(), [true, false]);
-        assert_eq!(run.untracked, ["sample/dep/local"]);
+        assert_eq!(*builds.compiled_dep.lock().unwrap(), compiled_dep);
+        let mut named = run.untracked.clone();
+        named.sort();
+        assert_eq!(named.iter().map(String::as_str).collect::<Vec<_>>(), untracked);
         assert!(found.rows.iter().any(|row| row.kind == WT && row.name == "sample/dep/local"), "{:?}", found.rows);
+        if lock_gone {
+            assert!(found.rows.iter().any(|row| row.kind == WT && row.name == "sample/Package.resolved" && row.hash == cjin_rows::ABSENT), "{:?}", found.rows);
+        }
+
+        if lock_gone {
+            write(top, "sample/Package.resolved", "pin");
+            tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
+            cargo.prebuild_cargo(&["sample/app".into()]);
+            let found = cargo.list(config, "sample/app").unwrap();
+            assert!(found.tests.iter().any(|t| t == "r:sample/app/unit/app::t"), "{:?}", found.tests);
+            assert!(found.uncollected.is_empty(), "{:?}", found.uncollected);
+            let run = cargo.run(&app).unwrap();
+            assert_passed(&run);
+            assert_eq!(*builds.compiled_dep.lock().unwrap(), [true, false, true, false, true]);
+            let mut named = run.untracked.clone();
+            named.sort();
+            assert_eq!(named.iter().map(String::as_str).collect::<Vec<_>>(), ["sample/Package.resolved", "sample/dep/local"]);
+        }
     });
 }
 
@@ -171,7 +210,8 @@ fn untracked_build_reads_are_scoped_to_the_package() {
         write(top, "sample/a/src/lib.rs", "#[test] fn t() {}\n");
         write(top, "sample/b/src/lib.rs", "pub const L: &str = include_str!(\"../local\");\n#[test] fn t() { assert!(!L.is_empty()); }\n");
         write(top, "sample/b/local", "local\n");
-        generate_lock(top);
+        generate_lock(ctx.evaluator.top());
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let cfg = JinConfig {
             runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample/a".into(), "sample/b".into()], program: None }],
             ..Default::default()
@@ -180,12 +220,12 @@ fn untracked_build_reads_are_scoped_to_the_package() {
         let config = &cfg.runners[0];
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(ctx).with_build_reads(&store);
-        cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>(), Instant::now() + Duration::from_secs(3600));
+        cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
         for (root, id, has_local) in [
             ("sample/a", "r:sample/a/unit/a::t", false),
             ("sample/b", "r:sample/b/unit/b::t", true),
         ] {
-            let found = cargo.list(&crate::listing_call(config, root)).unwrap_or_else(|e| panic!("{root}: {e:?}"));
+            let found = cargo.list(config, root).unwrap_or_else(|e| panic!("{root}: {e:?}"));
             assert!(found.tests.iter().any(|test| test == id), "{root}: {:?}", found.tests);
             assert_eq!(found.rows.iter().any(|row| row.kind == WT && row.name == "sample/b/local"), has_local, "{root}: {:?}", found.rows);
         }

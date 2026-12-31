@@ -1,36 +1,25 @@
-use crate::{ended, test_tmp, untraced};
-use std::collections::BTreeSet;
-use cjin_tracer::{Traced, Tracer};
-use procio::{CleanRun, Cmd, ReadKind, RunSpec};
-use std::path::Path;
-use std::time::Duration;
+use crate::map_run::map_run;
+use crate::{kept_names, outcome_traced, test_tmp, trace_spec};
+use cjin_tracer::{NoTempFolder, Traced, Tracer};
+use procio::{CleanRun, Cmd};
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 pub struct ProcioIn {
-    pub scratch: std::path::PathBuf,
+    pub scratch: PathBuf,
 }
 
 impl Tracer for ProcioIn {
     fn trace(
         &self,
-        program: &str,
+        program: &OsStr,
         args: &[String],
         cwd: &Path,
         keep: &[String],
         env: &[(String, String)],
         limit: Duration,
-    ) -> Traced {
-        self.trace_quiet(program, args, cwd, keep, env, limit, None)
-    }
-
-    fn trace_quiet(
-        &self,
-        program: &str,
-        args: &[String],
-        cwd: &Path,
-        keep: &[String],
-        env: &[(String, String)],
-        limit: Duration,
-        quiet: Option<Duration>,
+        tools: Option<&Path>,
     ) -> Traced {
         let mut cmd = Cmd::new(program);
         cmd.args = args.iter().map(Into::into).collect();
@@ -39,76 +28,52 @@ impl Tracer for ProcioIn {
             cmd.env.push((k.into(), v.into()));
         }
         cmd.env.extend(env.iter().map(|(k, v)| (k.into(), v.into())));
-        #[cfg(target_os = "macos")]
-        cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
-        let (n, claimed) = test_tmp::test_tmp(&self.scratch);
-        if let Ok((_, tmp)) = &claimed {
-            cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
+        if let Some(tools) = tools {
+            let inherited = std::env::var_os("PATH").unwrap_or_default();
+            let outer = std::env::var_os("JIN_TOOLS").map(PathBuf::from);
+            let dirs = std::env::split_paths(&inherited).filter(|dir| Some(dir) != outer.as_ref());
+            let path = std::env::join_paths(dirs).unwrap_or(inherited);
+            cmd.env.push(("PATH".into(), path));
+            #[cfg(target_os = "macos")]
+            cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
+            cmd.env.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));
         }
-        let log = procio::temp_folder().join(format!("cjin-run-{}-{n}.log", std::process::id()));
-        let spec = RunSpec {
-            cmd,
-            log: log.clone(),
-            stderr_log: None,
-            limit: Some(limit),
-            hang_window: limit,
-            quiet,
-            kill_grace: Duration::from_secs(2),
-            tick: Duration::from_millis(50),
-            alive_every: None,
-            pass_through: false,
+        let no_temp = |failure: NoTempFolder, wall| Traced {
+            why: format!("{} could not start: {}", program.to_string_lossy(), failure.message),
+            no_temp_folder: Some(failure), wall,
+            ..Default::default()
         };
-        let mut kept: Vec<std::ffi::OsString> = vec!["PATH".into()];
-        kept.extend(keep.iter().map(Into::into));
-        let clean = CleanRun { keep_env: Some(kept), scratch_home: true };
+        let (n, claimed) = test_tmp::test_tmp(&self.scratch);
         let (linked, tmp) = match claimed {
             Ok(pair) => pair,
-            Err(error) => {
-                let report = procio::run_clean(&spec, &clean);
-                return untraced::untraced(
-                    program, &format!("could not make the scratch TMPDIR: {error}"),
-                    &report, take_log(&log), limit, quiet,
-                );
-            }
+            Err(error) => return no_temp(NoTempFolder {
+                folder: self.scratch.clone(), kind: error.kind(),
+                message: error.to_string(), met: Instant::now(),
+            }, Duration::ZERO),
+        };
+        cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
+        let log = self.scratch.join(format!("cjin-run-{}-{n}.log", std::process::id()));
+        let spec = trace_spec::trace_spec(cmd, log.clone(), limit);
+        let clean = CleanRun {
+            keep_env: Some(kept_names::kept_names(cfg!(windows), keep)),
+            scratch_home: true,
         };
         let run = procio::run_traced(&spec, &clean);
         let output = take_log(&log);
-        let mut created: std::collections::BTreeSet<_> = run.kinds.iter()
-            .filter(|(_, k)| **k == ReadKind::Create).map(|(p, _)| p.clone()).collect();
-        let _ = std::fs::remove_dir_all(&tmp);
-        created.insert(tmp);
-        created.insert(linked);
-        let unseen = run.unseen.iter().map(|u| format!("{} ({:?})", u.program.display(), u.why)).collect();
-        let mut named = std::collections::BTreeMap::<_, BTreeSet<_>>::new();
-        for process in run.processes.values().filter(|p| p.parent == std::process::id()) {
-            for (name, paths) in &process.named {
-                named.entry(name.clone()).or_default().extend(paths.iter().cloned());
-            }
+        procio::remove_entry(&tmp, true);
+        if let Some(procio::NoTempFolder { folder, kind, message }) = run.report.no_temp_folder {
+            return no_temp(NoTempFolder {
+                folder, kind, message, met: run.report.start_failed.unwrap_or_else(Instant::now),
+            }, run.report.wall);
         }
-        Traced {
-            named,
-            output,
-            wall: run.report.wall,
-            reads: run.read,
-            created,
-            writes: run.kinds.iter().filter(|(_, kind)| **kind >= ReadKind::Write).map(|(path, _)| path.clone()).collect(),
-            kinds: kinds(run.kinds),
-            processes: run.processes.into_iter().map(|(pid, p)| (pid, cjin_tracer::Process {
-                parent: p.parent, image: p.image, paths: kinds(p.paths),
-            })).collect(),
-            unseen,
-            ..ended::ended(&run.report.outcome, program, limit, quiet)
-        }
+        let outcome = outcome_traced::outcome_traced(
+            &run.report.outcome, run.report.start_failed, program, limit,
+        );
+        let mut traced = map_run(run, outcome);
+        traced.output = output;
+        traced.created.extend([tmp, linked]);
+        traced
     }
-}
-
-fn kinds(paths: std::collections::BTreeMap<std::path::PathBuf, ReadKind>)
-    -> std::collections::BTreeMap<std::path::PathBuf, &'static str> {
-    paths.into_iter().map(|(path, kind)| (path, match kind {
-        ReadKind::Probe => cjin_rows::STAT,
-        ReadKind::List => cjin_rows::LIST,
-        ReadKind::Open | ReadKind::Write | ReadKind::Create => cjin_rows::WT,
-    })).collect()
 }
 
 fn take_log(log: &Path) -> String {

@@ -13,7 +13,7 @@ fn holding_root_stops_at_the_closest_configured_folder() {
         (&[], "sample/helper.py", "sample/helper.py"),
     ];
     for &(paths, target, expected) in rows {
-        let roots: Vec<_> = paths.iter().map(|path| TestRoot { path: (*path).into() }).collect();
+        let roots: Vec<_> = paths.iter().map(|path| TestRoot { path: (*path).into(), failed: None }).collect();
         assert_eq!(holding_root(&roots, target), expected, "{paths:?}: {target}");
     }
 }

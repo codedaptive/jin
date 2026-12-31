@@ -1,30 +1,45 @@
-// codechi:test zut
-use crate::{finish::exit_code, Answer, Report};
+use crate::{LateFault, Ran, Report};
 use cjin_cases::{TestCase, TestKind, ToolFault};
+use std::time::Instant;
+
+macro_rules! exit_code_rows {
+    ($($name:ident: ($told:expr, $case:expr, $expected:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut report = Report { told: $told, ..Report::default() };
+            match $case {
+                "late" => report.add_late_fault(LateFault {
+                    fault: ToolFault::new("wait-error", "retry"), met: Instant::now(),
+                }),
+                "early" => report.add_fault(ToolFault::new("wait-error", "retry")),
+                "failed" => report.ran.push(Ran {
+                    case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
+                    outcome: "fail".into(), why_error: String::new(), reason: None, seconds: Some(0.0), result_id: String::new(),
+                    output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
+                    why: vec![], duration_ms: Some(0), file_duration_ms: None,
+                }),
+                "unknown left" => report.bound_left_unknown = true,
+                _ => {}
+            }
+            assert_eq!(crate::finish::exit_code(&report), $expected);
+        })+
+    };
+}
+
+exit_code_rows! {
+    not_told_no_fault: (false, "none", 0),
+    told_no_fault: (true, "none", 5),
+    not_told_late_fault: (false, "late", 4),
+    told_late_fault: (true, "late", 5),
+    not_told_early_fault: (false, "early", 4),
+    told_early_fault: (true, "early", 4),
+    not_told_failed_run: (false, "failed", 1),
+    told_failed_run: (true, "failed", 1),
+    not_told_bound_left_unknown: (false, "unknown left", 5),
+}
 
 #[test]
-fn exit_code_by_condition() {
-    for (name, plan, unknown, stopped, remaining, fault, failed, build_failed, expected) in [
-        ("plain unknown", false, true, false, 0, false, false, false, 5),
-        ("plan unknown", true, true, false, 0, false, false, false, 0),
-        ("plan stopped unknown", true, true, true, 0, false, false, false, 5),
-        ("plain stopped", false, false, true, 0, false, false, false, 5),
-        ("plan remaining", true, false, false, 1, false, false, false, 5),
-        ("plan unknown fault", true, true, false, 0, true, false, false, 4),
-        ("plan unknown failed answer", true, true, false, 0, false, true, false, 1),
-        ("build fails over fault and unknown", false, true, false, 0, true, false, true, 1),
-        ("build fails with stop", false, false, true, 0, false, false, true, 1),
-    ] {
-        let mut report = Report { plan, total_unknown: unknown, stopped, remaining, build_failed, ..Default::default() };
-        if fault {
-            report.add_fault(ToolFault::new("git", "run git"));
-        }
-        if failed {
-            report.answered.push((
-                TestCase { id: "p:x".into(), runner: "p".into(), kind: TestKind::Pytest { node: "x".into() } },
-                Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() },
-            ));
-        }
-        assert_eq!(exit_code(&report), expected, "{name}");
-    }
+fn a_refusal_that_is_only_a_held_line_exits_4() {
+    let report = Report { refusal_endings: vec![(None, "the bound passed. cut".into())], ..Report::default() };
+    assert_eq!(crate::finish::exit_code(&report), 4);
 }

@@ -18,9 +18,8 @@ use crate::sys::unlink;
 use crate::trace_env::INTACT;
 
 pub(crate) struct Report {
-    arguments_only: bool,
     pub(crate) folder: PathBuf,
-    marker: CString,
+    pub(crate) marker: CString,
     fd: AtomicI32,
     pid: AtomicU32,
     dev: AtomicU64,
@@ -28,9 +27,10 @@ pub(crate) struct Report {
 }
 
 impl Report {
-    pub(crate) fn start(folder: PathBuf, arguments_only: bool) -> Self {
+    /// Opens this layer's report as soon as the library loads, even if the program reads nothing.
+    pub(crate) fn start(folder: PathBuf) -> Self {
         let report = Self {
-            arguments_only,
+            // The folder came from the environment, so it cannot contain a NUL.
             marker: CString::new(folder.join(INTACT).as_os_str().as_bytes()).unwrap_or_default(),
             folder,
             fd: AtomicI32::new(-1),
@@ -80,6 +80,7 @@ impl Report {
             .then_some((file, meta.nlink() != 0))
     }
 
+    /// Reopens after a fork or a close. Each opening writes a complete start record first.
     fn file(&self) -> io::Result<ManuallyDrop<File>> {
         let pid = process::id();
         if self.pid.load(Relaxed) == pid {
@@ -89,10 +90,7 @@ impl Report {
                 None => {}
             }
         }
-        let mut start = record_bytes(b'S', &[parent_id().to_string().as_bytes(), &executable_path().unwrap_or_default()]);
-        if self.arguments_only {
-            start.push(b'O');
-        }
+        let start = record_bytes(b'S', &[parent_id().to_string().as_bytes(), &executable_path().unwrap_or_default()]);
         let file = self.started_file(pid, &start)?;
         let meta = file.metadata()?;
         self.dev.store(meta.dev(), Relaxed);

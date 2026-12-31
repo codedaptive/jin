@@ -1,20 +1,14 @@
-use crate::scope::Scope;
-use crate::select::Selection;
-use cjin_cases::RunnerConfig;
-use std::collections::BTreeSet;
-
-pub(crate) fn left_out_roots(
-    scope: &Scope, runners: &[RunnerConfig], id: &str, level: &str, picked: &Selection, left: &mut BTreeSet<String>, findings: &mut Vec<String>,
-) {
-    for runner in runners {
-        for root in &runner.roots {
-            for target in crate::targets::targets(scope, id, runner, &root.path, picked).1 {
-                left.insert(format!("{}:{target}", runner.name));
-                let line = format!("{}:{target} was not listed: this folder leaves it out, so {id} {level} gets no receipt.", runner.name);
-                if !findings.contains(&line) {
-                    findings.push(line);
-                }
-            }
+pub(crate) fn left_out_roots<'a>(
+    omitted: impl IntoIterator<Item = (&'a str, String)>, id: &str, level: &str, findings: &mut Vec<String>,
+) -> bool {
+    let mut any = false;
+    for (runner, target) in omitted {
+        any = true;
+        let prefix = format!("{} was not listed:", cjin_cases::source_key(runner, &target));
+        if !findings.iter().any(|line| line.starts_with(&prefix)) {
+            findings.push(format!("{prefix} this folder leaves it out, so {id} {level} gets no receipt here; \
+                prove in a folder that holds it."));
         }
     }
+    any
 }

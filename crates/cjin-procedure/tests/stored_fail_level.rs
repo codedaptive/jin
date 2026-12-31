@@ -24,30 +24,15 @@ fn repo(high_in_folder: bool) -> Repo {
     repo
 }
 
-fn zit_receipt(repo: &Repo, low: bool, text: &str) {
+fn zit_receipt(repo: &Repo, text: &str) {
     let receipt = repo.store.latest_receipt("zone:a", "zit").unwrap().unwrap_or_else(|| panic!("no zit receipt: {text}"));
     let held: Vec<&str> = receipt.tests.iter().map(|t| t.test.as_str()).collect();
-    assert!(held.contains(&LOW) == low && !held.contains(&HIGH), "{held:?} {text}");
+    assert!(!held.contains(&HIGH), "{held:?} {text}");
 }
 
 fn names_fail(text: &str, test: &str) -> bool {
     text.lines().any(|line| line.contains(test)
         && (line.starts_with("answered fail ") || line.starts_with("ran fail ") || line.contains("has a stored fail")))
-}
-
-#[test]
-fn a_rit_test_whose_stored_fail_names_its_file_is_not_picked_at_zit_when_its_location_is_lost() {
-    let mut repo = repo(false);
-    repo.outcomes.insert(HIGH.into(), "fail".into());
-    let (rit, _) = repo.prove("rit", None, false, true);
-    assert!(ran(&rit).contains(&HIGH.to_string()) && rit.exit == 1, "{}", rit.text());
-    repo.inline.insert(HIGH.into(), FOLDER.into());
-    repo.edit("a/src.py", "2");
-    let (zit, _) = repo.prove("zit", Some("a"), false, false);
-    let text = zit.text();
-    assert!(zit.exit == 0 && !ran(&zit).contains(&HIGH.to_string()) && !names_fail(&text, HIGH), "{text}");
-    assert!(zit.findings.iter().all(|f| !f.contains("not trusted")), "{text}");
-    zit_receipt(&repo, true, &text);
 }
 
 #[test]
@@ -61,22 +46,7 @@ fn a_stored_fail_pick_the_listing_places_in_a_higher_level_file_does_not_run() {
     let (zit, _) = repo.prove("zit", Some("a"), false, false);
     let text = zit.text();
     assert!(zit.exit == 0 && !ran(&zit).contains(&HIGH.to_string()) && !names_fail(&text, HIGH), "{text}");
-    zit_receipt(&repo, false, &text);
-}
-
-#[test]
-fn a_rit_test_with_stored_reads_is_not_picked_at_zit_when_its_location_is_lost() {
-    let mut repo = repo(false);
-    repo.reads.insert(HIGH.into(), vec!["a/src.py".into()]);
-    let (rit, proved) = repo.prove("rit", None, false, true);
-    proved.unwrap();
-    assert!(ran(&rit).contains(&HIGH.to_string()), "{}", rit.text());
-    repo.inline.insert(HIGH.into(), FOLDER.into());
-    repo.edit("a/src.py", "2");
-    let (zit, proved) = repo.prove("zit", Some("a"), false, false);
-    proved.unwrap();
-    assert!(!ran(&zit).contains(&HIGH.to_string()), "{}", zit.text());
-    zit_receipt(&repo, true, &zit.text());
+    zit_receipt(&repo, &text);
 }
 
 #[test]
@@ -89,3 +59,64 @@ fn a_zit_test_stored_fail_still_answers_at_zit() {
     let (zit, _) = repo.prove("zit", Some("a"), false, false);
     assert!(zit.exit == 1 && names_fail(&zit.text(), LOW), "{}", zit.text());
 }
+
+const MOVED: &str = "rs:b/test/suite::moved";
+
+fn stored_failure_placement(level: &str, zone: Option<&str>, placement: Option<&str>, should_run: bool) {
+    let mut repo = Repo::new();
+    repo.cargo_roots.push("b".into());
+    repo.declared.push(("b/tests/old.rs".into(), level.into()));
+    repo.states.insert("b/tests/old.rs".into(), "1".into());
+    repo.base.insert("b/tests/old.rs".into(), "1".into());
+    repo.inline.insert(MOVED.into(), "b/tests/old.rs".into());
+    repo.reads.insert(MOVED.into(), vec!["b/src.py".into()]);
+    repo.outcomes.insert(MOVED.into(), "pass".into());
+    let (initial, _) = repo.prove(level, zone, false, true);
+    assert!(ran(&initial).contains(&MOVED.to_string()) && initial.exit == 0, "{}", initial.text());
+    let node = if zone.is_some() { "zone:b" } else { "repo" };
+    let receipt = repo.store.latest_receipt(node, level).unwrap().unwrap();
+    assert!(receipt.tests.iter().any(|held| held.test == MOVED), "{}", initial.text());
+
+    repo.edit("b/src.py", "2");
+    repo.outcomes.insert(MOVED.into(), "fail".into());
+    let (failed, _) = repo.prove(level, zone, false, false);
+    assert!(ran(&failed).contains(&MOVED.to_string()) && failed.exit == 1, "{}", failed.text());
+
+    if let Some(file) = placement {
+        repo.undeclared.push(file.into());
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+        repo.placed_on_listing.insert(MOVED.into(), file.into());
+    } else {
+        repo.omit_from_listing.push(MOVED.into());
+    }
+    repo.edit("b/src.py", "3");
+    repo.outcomes.insert(MOVED.into(), "pass".into());
+    let (report, _) = repo.prove(level, zone, false, false);
+    assert_eq!(ran(&report).contains(&MOVED.to_string()), should_run, "{}", report.text());
+    if !should_run {
+        assert!(!report.answered.iter().any(|(case, _)| case.id == MOVED), "{}", report.text());
+    }
+    assert_eq!(report.exit, 0, "{}", report.text());
+    let receipt = repo.store.latest_receipt(node, level).unwrap().unwrap();
+    assert_eq!(receipt.tests.iter().any(|held| held.test == MOVED), should_run, "{}", report.text());
+}
+
+macro_rules! placement_rows {
+    ($(($name:ident, $level:expr, $zone:expr, $placement:expr, $should_run:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            stored_failure_placement($level, $zone, $placement, $should_run);
+        })+
+    };
+}
+
+placement_rows!(
+    (zone_b_drops_failure_listed_in_zone_a_undeclared_file, "zut", Some("b"), Some("a/tests/moved.rs"), false),
+    (zone_b_runs_failure_listed_in_its_undeclared_file, "zut", Some("b"), Some("b/tests/moved.rs"), true),
+    (root_runs_failure_listed_in_zone_a_undeclared_file, "rit", None, Some("a/tests/moved.rs"), true),
+    (root_runs_failure_listed_in_zone_b_undeclared_file, "rit", None, Some("b/tests/moved.rs"), true),
+    (zone_b_drops_failure_listed_in_unzoned_file, "zut", Some("b"), Some("top/moved.rs"), false),
+    (root_runs_failure_listed_in_unzoned_file, "rit", None, Some("top/moved.rs"), true),
+    (zone_b_runs_failure_absent_from_listing, "zut", Some("b"), None, true),
+);

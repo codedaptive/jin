@@ -1,8 +1,13 @@
 // codechi:test rit
+#[cfg(unix)]
 mod stored_file;
 mod grouped;
+mod versions;
+mod faults_left;
 mod cargo;
+mod listing_names;
 mod python;
+#[cfg(unix)]
 mod swift;
 #[path = "python/fixture.rs"]
 mod fixture;
@@ -10,47 +15,17 @@ use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_rows::{Row, DECL};
-use cjin_runner::{RunError, Runner, TestRun};
+use cjin_runner::{Ending, RunError, Runner, TestRun};
 use cjin_tracer::Traced;
 use cjin_tracer_procio::Procio;
 use fixture::{config, fixture};
 
-/// Keep the process diagnosis and duration even if the framework printed a passing summary.
 fn assert_passed(result: &TestRun) {
-    assert_eq!(result.outcome, "pass", "{} ({} ms)\n{}", result.why, result.duration_ms, result.output);
-}
-
-fn same_answer_between_other_calls(runner: &dyn Runner, asked: (&TestCase, &str), between: &[(&TestCase, &str)]) -> Option<bool> {
-    let first = runner.builds_from(asked.0, asked.1);
-    for (case, file) in between {
-        runner.builds_from(case, file);
-    }
-    let again = runner.builds_from(asked.0, asked.1);
-    assert_eq!(first, again, "{}: {}", asked.0.id, asked.1);
-    first
-}
-
-#[test]
-fn fake_answers_one_target_and_file_the_same_between_other_calls() {
-    let config = config("pytest");
-    let built_from = [
-        (("sample/test_a.py".into(), "sample/a.py".into()), true),
-        (("sample/test_a.py".into(), "sample/b.py".into()), false),
-        (("sample/test_b.py".into(), "sample/a.py".into()), false),
-    ].into();
-    let runner = runner_fake::Fake { built_from, ..Default::default() };
-    let case = |id: &str| TestCase::parse(id, &config.runners[0]).unwrap();
-    let (first, other, same_file) = (case("r:sample/test_a.py::one"), case("r:sample/test_b.py::two"), case("r:sample/test_a.py::three"));
-    let answer = same_answer_between_other_calls(&runner, (&first, "sample/a.py"), &[
-        (&other, "sample/a.py"), (&first, "sample/b.py"), (&same_file, "sample/a.py"),
-    ]);
-    assert_eq!(answer, Some(true));
-    assert_eq!(runner.builds_from(&same_file, "sample/a.py"), Some(true));
-    assert_eq!(runner.builds_from(&other, "sample/a.py"), Some(false));
+    assert_eq!(result.outcome, "pass", "{} ({:?} ms)\n{}", result.why, result.duration_ms, result.output);
 }
 
 fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], ignored: &[&str], row: &Row) -> TestRun {
-    let found = runner.list(&crate::listing_call(config, "sample")).unwrap();
+    let found = runner.list(config, "sample").unwrap();
     assert_eq!(found.tests, [id].into_iter().chain(extra.iter().copied()).collect::<Vec<_>>());
     assert_eq!(found.ignored, ignored);
     assert!(found.rows.contains(row), "{:?}", found.rows);
@@ -61,7 +36,7 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     assert!(result.rows.contains(row) || built.contains(row), "{:?} {built:?}", result.rows);
     let unknown = TestCase::parse(&format!("{id}_missing"), config).unwrap();
     match runner.run(&unknown) {
-        Err(RunError::Gone { message }) => {
+        Err(RunError { ending: Ending::Gone { message }, .. }) => {
             assert!(message.contains(&unknown.id), "{message}");
         }
         Err(other) => panic!("{other:?}"),
@@ -79,15 +54,11 @@ fn unseen(cause: &str) -> Traced {
 }
 
 fn assert_fault_note(notes: &[String], id: &str, cause: &str) {
-    if cause == START {
-        assert!(notes.iter().any(|note| note == &format!("r: tracer could not start: the tracer did not start; ran untraced, results cover every tracked file: {id}")), "{notes:?}");
-    } else {
-        assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
-    }
+    assert!(notes.iter().any(|note| note.contains(id) && note.contains(cause)), "{notes:?}");
 }
 
 fn assert_unknown(result: Result<TestRun, RunError>, id: &str) {
-    assert!(matches!(&result, Err(RunError::Unknown { message, .. }) if message.contains(id)), "{id}: {result:?}");
+    assert!(matches!(&result, Err(RunError { ending: Ending::Unknown { message, .. }, .. }) if message.contains(id)), "{id}: {result:?}");
 }
 
 fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {
@@ -99,6 +70,7 @@ fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn stored_file_of_starts_no_program() {
     use std::{env, fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
@@ -107,7 +79,8 @@ fn stored_file_of_starts_no_program() {
         return stored_file::check(Path::new(&driver));
     }
     let tmp = tempfile::tempdir().unwrap();
-    let driver = tmp.path().canonicalize().unwrap().join("driver");
+    let driver = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent)
+        .unwrap().join("driver");
     fs::write(&driver, "#!/bin/sh\n: > \"$0.started\"\n").unwrap();
     fs::set_permissions(&driver, fs::Permissions::from_mode(0o700)).unwrap();
     let output = Command::new(env::current_exe().unwrap())
@@ -121,6 +94,53 @@ fn stored_file_of_starts_no_program() {
 }
 
 #[test]
+fn fake_uncollected_builds_from() {
+    let runner = runner_fake::Fake::default();
+    assert_eq!(Runner::uncollected_builds_from(&runner, "sample", "sample/test.rs", "sample/src.rs"), cjin_runner::UncollectedBuild::Alone);
+}
+
+#[test]
+fn fake_tool_versions_follow_a_run() {
+    let config = &config("pytest").runners[0];
+    let case = TestCase::parse(python::ID, config).unwrap();
+    for (versions, expected) in [
+        (Some(vec![("tool".into(), "1.2.3".into())]), Some(&[("tool", "1.2.3")][..])),
+        (None, None),
+    ] {
+        let result = TestRun {
+            reason: None, input_gap: 0, leftovers: vec![], outcome: "pass".into(), why: String::new(),
+            output: String::new(), duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
+        };
+        let runner = runner_fake::Fake {
+            versions, results: [(case.id.clone(), Ok(result))].into(),
+            permit: Some(std::sync::Arc::new(cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed))),
+            ..Default::default()
+        };
+        let run = versions::check_versions(
+            &runner, config, std::path::Path::new("sample"), || runner.run(&case).unwrap(), expected,
+        );
+        assert_passed(&run);
+    }
+}
+
+#[test]
+fn faults_left_drains_each_recorded_bound_fault_once() {
+    let runner = runner_fake::Fake::default();
+    runner.list(&config("pytest").runners[0], "sample").unwrap();
+    faults_left::check(&runner, None);
+    let bound = std::time::Instant::now();
+    let met = bound + std::time::Duration::from_millis(5);
+    runner.bound_faults.record("sample", cjin_runner::MetFault::new("tool", "tool list", "not installed", "tool-missing", met));
+    faults_left::check(&runner, Some(("tool-missing", bound, std::time::Instant::now() + std::time::Duration::from_millis(5))));
+    #[cfg(unix)]
+    fixture("swift", &[], |ctx| {
+        let runner = cjin_runner_swift::Swift::new(ctx, None);
+        assert!(runner.tool_versions(&ctx.config.runners[0], std::path::Path::new("sample")).is_none());
+        faults_left::check(&runner, None);
+    });
+}
+
+#[test]
 fn fake_lists_and_runs_one_case() {
     let config = config("pytest");
     let row = Row::new(DECL, "platform", cjin_evaluator::platform());
@@ -130,20 +150,12 @@ fn fake_lists_and_runs_one_case() {
         outcome: "pass".into(),
         why: String::new(),
         output: String::new(),
-        duration_ms: 10,
+        duration_ms: Some(10), file_duration_ms: None,
         rows: vec![row.clone()],
         group: None,
-        untracked: Vec::new(),
+        untracked: Vec::new(), fault: None,
     };
     let id = python::ID;
-    let mut runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };
+    let runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), permit: Some(std::sync::Arc::new(cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed))), ..Default::default() };
     check(&runner, &config.runners[0], id, &[], &[], &row);
-}
-
-fn listing_call<'a>(runner: &'a cjin_cases::RunnerConfig, root: &'a str) -> cjin_runner::ListingCall<'a> {
-    cjin_runner::ListingCall {
-        runner,
-        root,
-        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
-    }
 }

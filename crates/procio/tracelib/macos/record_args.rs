@@ -3,18 +3,29 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
-use crate::caller_args::caller_args;
+use crate::accepted_unseen::accepted_unseen;
 use crate::config::Config;
 use crate::hook_open::open;
+use crate::in_place::in_place;
 use crate::path_base::{descriptor_path, path_base};
+use crate::started_by_test::started_by_test;
+use crate::substitute::{caller_args, Substitute};
 use crate::sys::{AT_FDCWD, O_CLOEXEC, O_EVTONLY};
-use crate::write_record::write_record;
+use crate::write_read::write_read;
 
 pub(crate) fn record_args(
-    config: &Config, argv: *const *const c_char,
+    config: &Config, asked: *const c_char, sub: Option<&Substitute>, argv: *const *const c_char,
     folder: Option<&CStr>,
 ) {
-    if argv.is_null() {
+    if asked.is_null() || argv.is_null() {
+        return;
+    }
+    // SAFETY: a non-null program path given to execve or posix_spawn is a NUL-terminated string, alive for the call.
+    let asked = unsafe { CStr::from_ptr(asked) };
+    let program = sub.and_then(|s| s.original.as_deref()).unwrap_or(asked);
+    let program = Path::new(OsStr::from_bytes(program.to_bytes()));
+    let untraced = sub.is_some_and(|s| s.untraced) || accepted_unseen(config, program);
+    if !untraced && !(started_by_test() && runs_in_place(program)) {
         return;
     }
     let start = match folder {
@@ -31,6 +42,11 @@ pub(crate) fn record_args(
             record_file(config, start.as_deref(), path);
         }
     }
+}
+
+fn runs_in_place(program: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(program) else { return false };
+    descriptor_path(file.as_raw_fd()).is_some_and(|real| in_place(program, Path::new(OsStr::from_bytes(&real))))
 }
 
 fn start_base(folder: &CStr) -> Option<Vec<u8>> {
@@ -55,11 +71,8 @@ fn record_file(config: &Config, start: Option<&[u8]>, path: &[u8]) {
         return;
     }
     let base = match start {
-        Some(start) if !absolute => Some(start.to_vec()),
+        Some(start) if !absolute => start.to_vec(),
         _ => path_base(AT_FDCWD, &path),
     };
-    match base {
-        Some(base) => write_record(config, b'R', &[&base, path.as_bytes()]),
-        None => config.lost(),
-    }
+    write_read(config, b'R', &base, path.as_bytes());
 }

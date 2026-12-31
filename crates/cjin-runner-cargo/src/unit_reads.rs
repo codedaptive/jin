@@ -4,9 +4,9 @@ use std::path::PathBuf;
 
 impl Cargo<'_> {
     pub(super) fn unit_reads(
-        &self, reads: &BTreeSet<PathBuf>, kinds: &BTreeMap<PathBuf, &'static str>,
+        &self, reads: &BTreeSet<PathBuf>, kinds: &BTreeMap<PathBuf, &'static str>, unresolved: &BTreeSet<PathBuf>,
     ) -> cjin_rows::ReadRows {
-        self.ctx.evaluator.rows_from_reads(reads, kinds, self.ctx.tracked, &BTreeSet::new())
+        self.ctx.evaluator.rows_from_reads(reads, kinds, unresolved, self.ctx.tracked, &BTreeSet::new())
     }
 }
 

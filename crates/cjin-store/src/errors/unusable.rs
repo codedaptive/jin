@@ -6,6 +6,7 @@ pub struct Unusable {
 }
 
 impl Unusable {
+    pub const PRUNE_RUNNING: &'static str = "a prune is running";
     pub const TAG: &'static str = "store unusable for this call: ";
 
     pub fn new(reason: impl Into<String>) -> Unusable {

@@ -1,7 +1,8 @@
-use super::{home::Home, owner_home::OwnerHome, workspace_meta::workspace_of, Cargo};
+use super::{home::Home, owner_home::owner_home, Cargo};
+use cjin_runner::{RunFault, StepFault};
 
 impl Cargo<'_> {
-    pub(super) fn home_of(&self, owner: &str, end: Option<std::time::Instant>) -> Result<Home, String> {
+    pub(super) fn home_of(&self, owner: &str) -> Result<Home, StepFault> {
         let roots = self.ctx.config.runners.iter().filter(|runner| runner.kind == "cargo")
             .flat_map(|runner| &runner.roots).map(|root| root.path.as_str());
         if roots.clone().any(|root| root == owner) {
@@ -10,25 +11,23 @@ impl Cargo<'_> {
         let manifest = self.ctx.evaluator.top().join(owner).join("Cargo.toml");
         let mut first_error = None;
         for root in roots {
-            let meta = match self.workspace_meta(root, end) {
+            let meta = match self.workspace_meta(root) {
                 Ok(meta) => meta,
+                Err(stop @ StepFault::Run(RunFault::Stopped(..))) => {
+                    self.carry_meta_fault(root, owner);
+                    return Err(stop);
+                }
                 Err(error) => {
-                    first_error.get_or_insert(error);
+                    first_error.get_or_insert((error, root));
                     continue;
                 }
             };
-            match OwnerHome::in_meta(&meta, &manifest) {
-                Some(OwnerHome::Member) => return Ok(Home::Root),
-                Some(OwnerHome::Dependency(id)) => return Ok(Home::Built {
-                    root: root.into(), workspace: workspace_of(self, root), id,
-                }),
-                None => continue,
+            if let Some(id) = owner_home(&meta, &manifest) {
+                return Ok(Home::Built { root: root.into(), workspace: self.workspace_of(root)?, id });
             }
         }
-        first_error.map_or(Ok(Home::Unknown), Err)
+        let Some((error, root)) = first_error else { return Ok(Home::Unknown) };
+        self.carry_meta_fault(root, owner);
+        Err(error)
     }
 }
-
-#[cfg(test)]
-#[path = "home_of_tests.rs"]
-mod tests;

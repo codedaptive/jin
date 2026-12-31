@@ -1,0 +1,9 @@
+[package]
+name = "deny-access"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+plain-path = { path = "../plain-path" }
+read-regular = { path = "../read-regular" }

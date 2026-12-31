@@ -2,13 +2,29 @@
 //!
 //! One file for all of them, past the charter's one symbol per file: it is the crate's only `extern` block and the
 //! numbers that go with it, declarations with no logic, kept together so the whole foreign surface reads in one
-//! place. No libc crate: four functions do not need one. The numbers are the kernel's uapi headers'
+//! place. The numbers are the kernel's uapi headers'
 //! (`linux/ptrace.h`, `linux/elf.h`, `linux/wait.h`, `asm-generic/signal.h`), the same on x86_64 and aarch64 except
 //! the two register requests, which each name only its own architecture.
 //!
 //! No sibling unit tests: declarations only. They are proved by `tests/trace_linux.rs` on Linux.
 
-use std::ffi::{c_int, c_long, c_void};
+use std::ffi::{c_int, c_long, c_uint, c_void};
+
+#[repr(C)]
+#[derive(Default)]
+pub(crate) struct SigInfo {
+    _head: [c_int; 2],
+    pub(crate) code: c_int,
+    _rest: [c_int; 29],
+}
+
+pub(crate) const P_PID: c_int = 1;
+pub(crate) const WSTOPPED: c_int = 2;
+pub(crate) const WEXITED: c_int = 4;
+pub(crate) const WNOWAIT: c_int = 0x0100_0000;
+pub(crate) const CLD_EXITED: c_int = 1;
+pub(crate) const CLD_KILLED: c_int = 2;
+pub(crate) const CLD_DUMPED: c_int = 3;
 
 extern "C" {
     /// `long ptrace(enum __ptrace_request request, ...)`, variadic as glibc and musl declare it: callers always pass
@@ -16,6 +32,7 @@ extern "C" {
     pub(crate) fn ptrace(request: c_int, ...) -> c_long;
     /// `pid_t waitpid(pid_t pid, int *status, int options)`.
     pub(crate) fn waitpid(pid: c_int, status: *mut c_int, options: c_int) -> c_int;
+    pub(crate) fn waitid(idtype: c_int, id: c_uint, infop: *mut SigInfo, options: c_int) -> c_int;
     /// `int kill(pid_t pid, int sig)`.
     pub(crate) fn kill(pid: c_int, sig: c_int) -> c_int;
     /// `ssize_t write(int fd, const void *buf, size_t count)`: async-signal-safe, for the pre-exec hook.

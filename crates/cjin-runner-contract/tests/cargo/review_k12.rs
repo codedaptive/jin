@@ -40,7 +40,8 @@ pub(super) fn sample_files(top: &Path) -> BTreeSet<String> {
             if path.is_dir() {
                 pending.push(path);
             } else {
-                out.insert(path.strip_prefix(top).unwrap().to_string_lossy().into_owned());
+                let parts: Vec<_> = path.strip_prefix(top).unwrap().iter().map(|part| part.to_string_lossy()).collect();
+                out.insert(parts.join("/"));
             }
         }
     }
@@ -70,11 +71,12 @@ fn a_library_and_a_binary_of_one_name_keep_their_own_test_ids() {
         prepare(top);
         write(top, "sample/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[test]\nfn in_lib() {\n    assert_eq!(one(), 1);\n}\n");
         write(top, "sample/src/main.rs", "fn main() {}\n\n#[test]\nfn in_bin() {\n    assert_eq!(sample::one(), 1);\n}\n");
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let tracked = sample_files(top);
         let ting = declaring(&[("in_lib", "sample/src/lib.rs"), ("in_bin", "sample/src/main.rs")]);
         let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
-        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
         let (lib, bin) = ("r:sample/unit/sample::in_lib", "r:sample/bin/sample::in_bin");
         assert!(found.tests.iter().any(|t| t == lib) && found.tests.iter().any(|t| t == bin), "{:?}", found.tests);
         for (id, file) in [(lib, "sample/src/lib.rs"), (bin, "sample/src/main.rs")] {
@@ -97,11 +99,12 @@ fn a_test_ting_cannot_place_is_listed_with_its_target_folder() {
         write(top, "sample/tests/suite/main.rs", "mod more;\n");
         write(top, "sample/tests/suite/more.rs", "#[test]\nfn in_suite() {\n    assert_eq!(sample::one(), 1);\n}\n");
         write(top, "sample/tests/single.rs", "#[test]\nfn alone() {\n    assert_eq!(sample::one(), 1);\n}\n");
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let tracked = sample_files(top);
         let ting = ting_fake::Fake::default();
         let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
-        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
+        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
         for (id, placed) in [
             ("r:sample/unit/sample::in_lib", "sample/src/"),
             ("r:sample/test/suite::more::in_suite", "sample/tests/suite/"),
@@ -140,12 +143,14 @@ fn a_kept_placement_answers_only_for_the_listing_it_was_made_for() {
     fixture("cargo", &tracked, |ctx| {
         let top = ctx.evaluator.top();
         prepare(top);
+        generate_lock(top);
         let test = "use super::*;\n\n#[test]\nfn checks() {\n    assert_eq!(answer(), 42);\n}\n";
         let state = |mounted: &str, first: &str, second: &str| {
             write(top, "sample/src/lib.rs", &format!("pub fn answer() -> i32 {{\n    42\n}}\n\n#[cfg(test)]\n#[path = \"{mounted}\"]\nmod tests;\n"));
             write(top, "sample/src/first_tests.rs", first);
             write(top, "sample/src/second_tests.rs", second);
             ctx.evaluator.forget();
+            tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         };
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
@@ -154,13 +159,12 @@ fn a_kept_placement_answers_only_for_the_listing_it_was_made_for() {
             let ting = declaring(&[("checks", file)]);
             let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
             if list {
-                let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
+                let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
                 assert!(found.tests.iter().any(|t| t == id), "{:?}", found.tests);
             }
             file_of(&cargo, config, id)
         };
         state("first_tests.rs", test, "// Spare.\n");
-        generate_lock(top);
         assert_eq!(placed("sample/src/first_tests.rs", true), "sample/src/first_tests.rs");
         state("second_tests.rs", "// Spare.\n", test);
         assert_eq!(placed("sample/src/second_tests.rs", true), "sample/src/second_tests.rs");
@@ -182,11 +186,12 @@ fn a_test_module_of_any_name_is_known_by_what_compiled_it() {
         write(top, "sample/src/util.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[test]\nfn one_inline() {\n    assert_eq!(one(), 1);\n}\n");
         write(top, "sample/src/checks.rs", "#[test]\nfn one_apart() {\n    assert_eq!(crate::util::one(), 1);\n}\n");
         write(top, "sample/tests/uses.rs", "#[test]\nfn one_outside() {\n    assert_eq!(sample::util::one(), 1);\n}\n");
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let tracked = sample_files(top);
         let ting = declaring(&[("one_inline", "sample/src/util.rs"), ("one_apart", "sample/src/checks.rs")]);
         let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
-        cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
+        cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
         assert!(cargo.is_test_module("sample/src/checks.rs"));
         assert!(!cargo.is_test_module("sample/src/util.rs") && !cargo.is_test_module("sample/src/lib.rs"));
     });

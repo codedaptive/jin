@@ -1,7 +1,8 @@
 use super::StoreCall;
+use std::sync::atomic::Ordering;
 
 impl StoreCall {
     pub(crate) fn unusable(&self) -> bool {
-        self.reason.get().is_some()
+        self.said.load(Ordering::SeqCst)
     }
 }

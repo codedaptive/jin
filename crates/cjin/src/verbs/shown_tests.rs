@@ -1,61 +1,85 @@
 // codechi:test zut
-use super::shown::shown;
-use crate::store_call::StoreCall;
-use crate::with_store::run_with;
-use cjin_store::{Deadline, History, Observations, OpenError, SavedRun};
-use serde_json::json;
-use std::sync::mpsc;
-use std::time::Duration;
+use super::shown;
+use cjin_cases::RunnerConfig;
+use cjin_procedure::ListingWhy;
+use cjin_store::{CallKind, CallStart, History, Observations, SavedRun};
 use store_memory::Memory;
 
 #[test]
-fn shown_answers_stored_skips_unknown_ids_and_findings() {
+fn shown_selects_findings_or_one_result() {
     let db = Memory::default();
-    db.save_run(&SavedRun {
-        test: "test", key: "error", rows: &[], duration_ms: 1, platform: "p", outcome: "error",
-        output: "the runner did not run exactly one test: 1 skipped in 0.01s", caller: "test", group: None,
-    }).unwrap();
-    db.save_finding("slow", "p:a", &[], "p:a took 40 s").unwrap();
-    db.save_finding("listing", "", &[], "crates/x\tk\tcargo metadata failed").unwrap();
-    db.save_finding("listing", "", &[], "crates/y\tk\t").unwrap();
-    for (name, asked, unusable, expected) in [
-        ("old skip text", Some("1"), None, Ok(("1 is a skip of test: the test did not run, so it has no result.\n".to_string(), None))),
-        ("unknown text", Some("id"), None, Err("4:show knows no result id.\ntool fault: usage; slower path: cjin show --help".to_string())),
-        ("findings", None, None, Ok(("slow: p:a took 40 s\nlisting: the tests of crates/x could not be listed: cargo metadata failed\n".to_string(), None))),
-        ("findings with unusable store", None, Some("locked"), Ok(("slow: p:a took 40 s\nlisting: the tests of crates/x could not be listed: cargo metadata failed\n".to_string(), None))),
+    let run = |test, output| SavedRun {
+        test, key: "k", rows: &[], duration_ms: Some(1), platform: "p", outcome: "fail", reason: None,
+        output, caller: "test", group: None,
+    };
+    let id = db.save_run(&run("p:t", "boom\n"), &[]).unwrap();
+    let cleared = db.save_run(&SavedRun { outcome: "error", ..run("p:cleared", "cleared\n") }, &[]).unwrap();
+    db.forget_test("p:cleared", &["k".into()], None).unwrap();
+    let replaced = db.save_run(&run("p:replaced", "old\n"), &[]).unwrap();
+    let replacement = db.save_runs_replacing(
+        &[run("p:replaced", "new\n")], "", "", &[], &[("p:replaced".into(), vec!["k".into()])], &[], &[],
+    ).unwrap().remove(0);
+    db.save_finding("kind", "p:t", &[], "message").unwrap();
+    let unknown = |id: &str| Err(format!("4:show knows no result {id}.\ntool fault: usage; slower path: cjin show --help"));
+    for (result, expected) in [
+        (Some(id.as_str()), Ok("boom\n".into())),
+        (Some(cleared.as_str()), unknown(&cleared)),
+        (Some(replaced.as_str()), unknown(&replaced)),
+        (Some(replacement.as_str()), Ok("new\n".into())),
+        (None, Ok("kind: message\n".into())),
     ] {
-        assert_eq!(shown(&db, asked, false, unusable), expected, "{name}");
+        assert_eq!(shown(&db, result, &[], &|_| panic!("no configured roots")), expected, "{result:?}");
     }
-    let (text, fault) = shown(&db, Some("id"), true, None).unwrap();
-    assert!(text.ends_with('\n') && !text.strip_suffix('\n').unwrap().ends_with('\n'), "unknown json");
-    assert_eq!(serde_json::from_str::<serde_json::Value>(&text).unwrap(), json!({"kind":"not-found", "id":"id"}), "unknown json");
-    assert_eq!(fault.as_deref(), Some("4:show knows no result id.\ntool fault: usage; slower path: cjin show --help"), "unknown json");
 }
 
 #[test]
-fn shown_names_the_stores_reason_when_the_store_cannot_be_used() {
-    let id = "18f2c3a0b1c2d3e4-f04a-0";
-    let newer = || OpenError::Newer { path: "proof.db".into(), found: 8, ours: 7 };
-    let absent = || OpenError::Missing("proof.db".into());
-    let late = || Memory::default().with_deadline(Deadline::new(Duration::ZERO));
-    for (name, opened, asked, json_mode, expected, object, notices) in [
-        ("newer text", Err(newer()), Some(id), false, Err("the stored output of result 18f2c3a0b1c2d3e4-f04a-0 cannot be read: Jin cannot use its store (the database proof.db has schema 8, newer than this program's 7; install the newer program).".to_string()), None, 1),
-        ("newer json", Err(newer()), Some(id), true, Ok((String::new(), Some("the stored output of result 18f2c3a0b1c2d3e4-f04a-0 cannot be read: Jin cannot use its store (the database proof.db has schema 8, newer than this program's 7; install the newer program).".to_string()))), Some(json!({"kind":"store-unusable", "reason":"the database proof.db has schema 8, newer than this program's 7; install the newer program"})), 1),
-        ("newer findings", Err(newer()), None, false, Ok((String::new(), None)), None, 1),
-        ("absent", Err(absent()), Some(id), false, Err("4:show knows no result 18f2c3a0b1c2d3e4-f04a-0.\ntool fault: usage; slower path: cjin show --help".to_string()), None, 0),
-        ("deadline", Ok(late()), Some(id), false, Err("the stored output of result 18f2c3a0b1c2d3e4-f04a-0 cannot be read: Jin cannot use its store (observation_of: the store's reads passed their 0 s budget).".to_string()), None, 1),
+fn shown_reports_an_open_call_without_changing_result_output() {
+    let db = Memory::default();
+    db.start_call(&CallStart {
+        pid: 7319, started_ms: 1700123456789, folder: "/work".into(), commit: None, kind: CallKind::Prove,
+    }).unwrap();
+    let id = db.save_run(&SavedRun {
+        test: "p:t", key: "k", rows: &[], duration_ms: Some(1), platform: "p", outcome: "fail", reason: None,
+        output: "boom\n", caller: "test", group: None,
+    }, &[]).unwrap();
+    let reader = db.reopen();
+    assert_eq!(shown(&reader, Some(&id), &[], &|_| panic!("no configured roots")), Ok("boom\n".into()));
+    let text = shown(&reader, None, &[], &|_| panic!("no configured roots")).unwrap();
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.len(), 1, "{text:?}");
+    assert!(lines[0].contains("no recorded end"), "{text:?}");
+    let tokens: Vec<_> = lines[0].split(|c: char| !c.is_ascii_alphanumeric()).filter(|s| !s.is_empty()).collect();
+    assert!(tokens.windows(2).any(|pair| pair == ["PID", "7319"]), "{text:?}");
+    assert!(tokens.windows(2).any(|pair| pair == ["1700123456789", "ms"]), "{text:?}");
+}
+
+#[test]
+fn shown_uses_current_listing_answers_for_configured_roots() {
+    let mut failed = Vec::new();
+    for (label, note) in [
+        ("clean without roles", "py:clean\tcode\t"),
+        ("clean with roles", "py:clean\tcode\t\t{\"clean/test_a.py\":\"TestFile\"}\tfree"),
     ] {
-        let (send, lines) = mpsc::channel();
-        let call = StoreCall::saying(crate::store_call::CallKind::Show, move |line| send.send(line.to_owned()).unwrap());
-        let result = run_with(opened, &call, crate::on_unusable::OnUnusable::Empty, &mut |db| shown(db, asked, json_mode, call.unusable_reason()));
-        if let Some(object) = object {
-            let (text, fault) = result.unwrap_or_else(|e| panic!("{name}: {e}"));
-            assert!(text.ends_with('\n') && !text.strip_suffix('\n').unwrap().ends_with('\n'), "{name}");
-            assert_eq!(serde_json::from_str::<serde_json::Value>(&text).unwrap(), object, "{name}");
-            assert_eq!(fault, expected.unwrap().1, "{name}");
-        } else {
-            assert_eq!(result, expected, "{name}");
-        }
-        assert_eq!(lines.try_iter().count(), notices, "{name}");
+        let row = std::panic::catch_unwind(|| {
+            let db = Memory::default();
+            db.save_feedback("listing", &["clean".into()], note).unwrap();
+            db.save_feedback("listing", &["removed".into()], "py:removed\tcode\tremoved failure").unwrap();
+            let runners = [RunnerConfig {
+                name: "py".into(), kind: "pytest".into(), roots: vec!["clean".into(), "failed".into()], program: None,
+            }];
+            let reader = |source: &str| Ok(match source {
+                "py:clean" => Some(ListingWhy::Clean),
+                "py:failed" => Some(ListingWhy::Failed("failed marker".into())),
+                _ => None,
+            });
+            let text = shown(&db, None, &runners, &reader).unwrap();
+            assert!(text.contains("failed marker"), "{label}: {text}");
+            assert!(!text.contains("removed failure"), "{label}: {text}");
+            assert!(!text.contains("TestFile"), "{label}: {text}");
+            assert!(!text.lines().any(|line| line.contains("clean") && line.contains("could not be listed")), "{label}: {text}");
+            assert!(text.find("failed marker").unwrap() < text.find("clean").unwrap(), "{label}: {text}");
+        });
+        if row.is_err() { failed.push(label); }
     }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }

@@ -7,10 +7,10 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
     let mut failures = Vec::new();
     for (body, prefix, detail) in [
         ("echo 'error: cannot convert value of type String to Int' >&2; exit 1\n", "1:", Some("error: cannot convert value of type String to Int")),
-        ("kill -9 $$\n", "4:", None),
+        ("kill -9 $$\n", "1:", Some("signal SIGKILL")),
     ] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let tracked = tree(&top, &[
             ("app/Package.swift", "import PackageDescription\n"),
             ("app/Sources/A/A.swift", "let value: Int = \"bad\"\n"),
@@ -28,11 +28,12 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
         fs::write(top.join("fake-swift/build.sh"), body).unwrap();
         let (config, jin) = config(&["app"], &program);
         let state = top.join("state");
-        let evaluator = Evaluator::new(&top).excluding(state.clone());
-        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
+        let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
+        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let ting = ting_fake::Fake::default();
-        let runner = Swift::new(ctx, Some(&ting), 1);
-        match runner.list(&crate::listing_call(&config, "app")) {
+        tracer_fake::settle(&top, Some(state.as_path()));
+        let runner = Swift::new(ctx, Some(&ting));
+        match runner.list(&config, "app") {
             Err(ListingError::Fatal(message)) => {
                 if let Some(detail) = detail { assert!(message.contains(detail), "{message}"); }
                 if !message.starts_with(prefix) { failures.push(format!("{body:?}: expected {prefix:?}, got {message:?}")); }
@@ -40,10 +41,10 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
             Err(other) => panic!("expected a fatal build error, got {other:?}"),
             Ok(_) => panic!("listing succeeded after a failed build"),
         }
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting));
         let case = TestCase::parse("r:app/Tests/ATests/T.swift::ATests.ATests/testA", &config).unwrap();
         match runner.run(&case) {
-            Err(RunError::Fatal(message)) => {
+            Err(RunError { ending: Ending::Fatal(message), .. }) => {
                 assert!(message.starts_with(prefix), "{body:?}: expected {prefix:?}, got {message:?}");
                 assert!(!message.starts_with("4:1:"), "{message}");
             }

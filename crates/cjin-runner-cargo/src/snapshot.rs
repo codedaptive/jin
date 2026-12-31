@@ -1,5 +1,4 @@
-//! Identify an artifact and its location even across renames.
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::SystemTime;
 
 #[derive(PartialEq, Eq)]
@@ -32,14 +31,3 @@ pub(super) fn stamp(path: &Path) -> Option<Stamp> {
         hash: cjin_rows::blob_id(&bytes),
     })
 }
-
-/// Keep a deleted file under its real target directory even when the trace used an alias.
-pub(super) fn resolved(path: &Path) -> PathBuf {
-    for parent in path.ancestors() {
-        if let Ok(real) = parent.canonicalize() {
-            return if path == parent { real } else { real.join(path.strip_prefix(parent).unwrap()) };
-        }
-    }
-    path.into()
-}
-

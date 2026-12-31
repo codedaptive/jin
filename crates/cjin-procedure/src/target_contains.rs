@@ -5,6 +5,6 @@ use cjin_cases::TestCase;
 
 impl Run<'_> {
     pub(crate) fn target_contains(&self, once: &BuildsFromOnce, case: &TestCase, folder: &[String], file: &str) -> bool {
-        once.ask(case, file).unwrap_or_else(|| within(folder, file))
+        self.target_answer(once, case, file).unwrap_or_else(|| within(folder, file))
     }
 }

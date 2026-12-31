@@ -1,67 +1,24 @@
-use super::Execution;
-use cjin_rows::{Row, LIST, OUT, STAT, WT};
-use std::collections::BTreeSet;
-use std::time::SystemTime;
+#[path = "edited.rs"]
+mod edited;
 
-pub(super) const LOST: &str = "the worktree (a file event was lost)";
+pub(super) use edited::edited;
+use cjin_cases::{ToolFault, NO_TEMP_FOLDER};
+use cjin_rows::WatchedChanges;
+use cjin_runner::{MetFault, Unkept};
+use std::time::Instant;
 
-pub(super) fn edited(
-    ctx: &Execution<'_>,
-    inputs: &[Row],
-    outputs: &BTreeSet<String>,
-    run: &cjin_tracer::Traced,
-    started: SystemTime,
-) -> Vec<String> {
-    let (mut events, lost) = ctx.events.map(|since| since(started)).unwrap_or_default();
-    if lost {
-        return vec![LOST.into()];
-    }
-    let mut parents: BTreeSet<_> = outputs.iter().map(|name| parent(name).to_owned()).collect();
-    for path in run.created.iter().chain(&run.writes) {
-        if let Ok(rel) = path.strip_prefix(ctx.evaluator.top()) {
-            if let Some(dir) = cache_parent(&rel.to_string_lossy()) {
-                parents.insert(dir.to_owned());
-            }
-        }
-    }
-    events.retain(|name| {
-        if let Some(dir) = cache_parent(name) {
-            parents.insert(dir.to_owned());
-            return false;
-        }
-        true
-    });
-    let directory = |name: &str| parents.contains(name) && !ctx.tracked.contains(name)
-        && ctx.evaluator.now(STAT, name).hash == cjin_rows::DIRECTORY;
-    events.retain(|name| !outputs.contains(name) && !directory(name));
-    let mut seen = BTreeSet::new();
-    inputs.iter().filter_map(|row| {
-        match row.kind.as_str() {
-            OUT if ctx.evaluator.declared_outside(std::path::Path::new(&row.name)) => {}
-            WT | STAT if cjin_rows::settled(row) && ctx.tracked.contains(&row.name)
-                && !ctx.evaluator.declared_outside(&ctx.evaluator.top().join(&row.name)) => {
-                return None;
-            }
-            WT | STAT | LIST => {
-                if events.contains(&row.name) || row.kind == LIST && events.iter().any(|event| parent(event) == row.name) {
-                    return Some(row.name.clone());
-                }
-                if directory(&row.name) {
-                    return None;
-                }
-            }
-            _ => return None,
-        }
-        ctx.evaluator.changed_since(std::slice::from_ref(row), started).map(|_| row.name.clone())
-    }).filter(|name| seen.insert(name.clone())).collect()
+pub(super) fn lost_event(changes: &WatchedChanges) -> Option<Unkept> {
+    changes.lost.then(|| Unkept::Changed("the worktree (a file event was lost)".into()))
 }
 
-/// Match a whole path component so that similar package names still count.
-fn cache_parent(name: &str) -> Option<&str> {
-    let cache = std::path::Path::new(name).ancestors().find(|p| p.ends_with(cjin_tree::BYTECODE_CACHE))?;
-    Some(parent(cache.to_str()?))
+pub(super) fn mark_failed(changes: &WatchedChanges) -> Option<MetFault> {
+    changes.mark_error.clone().map(|cause| MetFault {
+        fault: ToolFault::new(NO_TEMP_FOLDER, "The same command once the temporary folder is one Jin can write"),
+        cause,
+        met: Instant::now(),
+    })
 }
 
-fn parent(name: &str) -> &str {
+pub(super) fn parent(name: &str) -> &str {
     name.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }

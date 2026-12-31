@@ -10,7 +10,7 @@ pub(super) struct BinaryListings {
 impl BinaryListings {
     pub(super) fn add(&mut self, prefix: &str, source: String, names: Result<Vec<(String, bool)>, String>) {
         match names {
-            Err(output) => self.uncollected.push(Uncollected { path: source, output }),
+            Err(output) => self.uncollected.push(Uncollected { path: source, output, unreadable: false }),
             Ok(names) => {
                 for (name, skip) in names {
                     let id = format!("{prefix}::{name}");

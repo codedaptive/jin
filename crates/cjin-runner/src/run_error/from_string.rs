@@ -1,12 +1,8 @@
-use super::RunError;
+use crate::{Ending, RunError};
 
 impl From<String> for RunError {
     fn from(message: String) -> Self {
-        if crate::at_bound(&message) || crate::ended_by_stop(&message) {
-            Self::Bounded { message, kept: Vec::new() }
-        } else {
-            Self::Fatal(message)
-        }
+        Self::from(Ending::Fatal(message))
     }
 }
 

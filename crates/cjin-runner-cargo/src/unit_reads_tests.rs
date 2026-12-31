@@ -19,7 +19,7 @@ impl RowSource for Source {
     fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
     fn rows_from_reads(
         &self, reads: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
-        tracked: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
+        _: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
     ) -> ReadRows {
         let mut inputs = ReadRows { rows: vec![], untracked: vec![], outputs: BTreeSet::new() };
         for path in reads {
@@ -32,7 +32,7 @@ impl RowSource for Source {
         }
         inputs
     }
-    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+    fn changed_since(&self, _: &[Row], _: SystemTime, _: Option<&cjin_rows::RunEvidence>) -> Option<String> { None }
 }
 
 #[test]
@@ -40,11 +40,13 @@ fn unit_reads_name_files_outside_the_tracked_set() {
     let ctx = Execution {
         config: &JinConfig::default(), tracked: &BTreeSet::from(["lib.rs".into()]),
         evaluator: &Source, state: Path::new("/repo/state"),
-        tracer: &tracer_fake::Fake::new([]), events: None,
+        tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let runner = Cargo::new(ctx);
     for (path, expected) in [("/repo/new.rs", vec!["new.rs"]), ("/repo/lib.rs", vec![])] {
-        let inputs = runner.unit_reads(&BTreeSet::from([path.into()]), &BTreeMap::from([(path.into(), WT)]));
+        let reads = BTreeSet::from([path.into()]);
+        let inputs = runner.unit_reads(&reads, &BTreeMap::from([(path.into(), WT)]), &BTreeSet::new());
         assert_eq!(inputs.untracked, expected, "{path}");
     }
 }

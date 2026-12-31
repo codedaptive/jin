@@ -14,7 +14,7 @@ jobs:
     name: Create Release
     if: ${{ startsWith(github.ref, 'refs/tags/') && github.event_name == 'push' }}
     # minisign is installable by apt only from Ubuntu 23.10 on.
-    runs-on: ubuntu-24.04
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     environment: release
     permissions:
       contents: write
@@ -51,9 +51,9 @@ jobs:
         working-directory: assets
         run: |
           # The unsigned macOS and Windows hand-offs are not release assets.
-          mkdir -p flat
-          find . -not -path './*-unsigned/*' \( -name 'cjin-*.tar.gz' -o -name 'cjin-*.zip' \) \
-            -exec cp {} flat/ \;
+          mkdir flat
+          find . -not -path './*-unsigned/*' -not -path './flat/*' \
+            \( -name '*.tar.gz' -o -name '*.zip' \) -exec cp {} flat/ \;
           (cd flat && sha256sum -- * > ../checksums.txt)
           echo "hashes=$(base64 -w0 < checksums.txt)" >> "$GITHUB_OUTPUT"
 
@@ -64,8 +64,8 @@ jobs:
           MINISIGN_SECRET_KEY_PASSWORD: ${{ secrets.MINISIGN_SECRET_KEY_PASSWORD }}
         run: |
           if [ -z "${MINISIGN_SECRET_KEY}" ]; then
-            echo "::error::MINISIGN_SECRET_KEY not set: publishing without checksums.txt.minisig; install.sh refuses an unsigned release until it is added and the release re-run." >&2
-            exit 0
+            echo "::error::Minisign signing configuration is incomplete"
+            exit 1
           fi
           sudo apt-get update
           sudo apt-get install -y minisign
@@ -75,19 +75,10 @@ jobs:
           echo "${MINISIGN_SECRET_KEY_PASSWORD}" | minisign -S -s "$KEY_FILE" -m checksums.txt
           rm -f "$KEY_FILE"
 
-      - name: Create release and upload assets
-        uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b # v3.0.1
-        with:
-          files: |
-            assets/checksums.txt
-            assets/checksums.txt.minisig
-            assets/flat/*
-          generate_release_notes: true
-          fail_on_unmatched_files: false
-          # A qualifier makes it a pre-release, so /releases/latest keeps pointing at stable.
-          prerelease: ${{ contains(github.ref_name, '-') }}
+      - name: Publish verified five-platform draft
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/publish.py cjin
 
       - name: Notify the Homebrew tap
         # Stable tags only. Best-effort: the tap's daily run catches up.
@@ -103,5 +94,5 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer $HOMEBREW_TAP_PAT" \
             "https://api.github.com/repos/codedaptive/homebrew-codechi/dispatches" \
-            -d "{\"event_type\":\"release\",\"client_payload\":{\"tool\":\"cjin\",\"tag\":\"$RELEASE_TAG\"}}" \
+            -d "{\"event_type\":\"release\",\"client_payload\":{\"tool\":\"ccjin\",\"tag\":\"$RELEASE_TAG\"}}" \
           || echo "::warning::Homebrew tap dispatch failed; the daily run will catch up"

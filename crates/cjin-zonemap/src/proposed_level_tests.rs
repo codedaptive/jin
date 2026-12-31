@@ -5,7 +5,7 @@ use cjin_cases::ZoneConfig;
 #[test]
 fn a_target_alone_proposes_the_zone_unless_ting_counted_one_file() {
     let survey = Survey {
-        zones: vec![ZoneConfig { name: "Core".into(), paths: vec!["Sources/Core".into(), "Tests/Core".into()] }],
+        zones: vec![ZoneConfig { name: "Core".into(), paths: vec!["Sources/Core".into(), "Tests/Core".into()], shared: false }],
         test_units: ["Tests/Core".into(), "Tests/Loose".into()].into(),
         units: vec![
             ("Sources/Core".into(), Some(vec![])),

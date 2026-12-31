@@ -3,9 +3,6 @@ members = ["crates/*"]
 resolver = "2"
 
 [workspace.package]
-version = "2.0.17"
+version = "2.0.18"
 edition = "2021"
 publish = false
-
-[workspace.dependencies]
-ccvcslib = { git = "https://github.com/codedaptive/ccvcslib", tag = "v1.0.5" }

@@ -6,6 +6,9 @@ mod beside;
 mod draft;
 mod examples;
 mod is_test;
+mod names;
+#[cfg(test)]
+mod names_tests;
 mod proposed_level;
 #[cfg(test)]
 mod proposed_level_tests;
@@ -18,6 +21,7 @@ mod target_zones;
 mod target_zones_tests;
 
 pub use advice::{advice, Advice};
+pub use names::names;
 pub use beside::{add_paths, placements, zones_used};
 pub use draft::draft;
 pub use proposed_level::proposed_level;

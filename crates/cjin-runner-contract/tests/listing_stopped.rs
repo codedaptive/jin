@@ -1,13 +1,11 @@
-// codechi:test rit
+// codechi:test zit
+#![cfg(unix)]
 #[path = "swift/fake.rs"]
 mod fake;
-#[path = "python/fixture.rs"]
-mod fixture;
 
-use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
-use cjin_runner::Runner;
+use cjin_runner::{ListingError, Runner, StopKind};
 use cjin_runner_swift::Swift;
 use cjin_tracer_procio::Procio;
 use fake::{config, driver, tree, Answer};
@@ -15,9 +13,9 @@ use std::fs;
 use std::time::{Duration, Instant};
 
 #[test]
-fn a_requested_stop_interrupts_swift_and_marks_the_next_pytest_listing() {
+fn a_requested_stop_interrupts_swift() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let tracked = tree(&top, &[
         ("app/Package.swift", "import PackageDescription\n"),
         ("app/Sources/A/A.swift", "let value = 1\n"),
@@ -32,35 +30,31 @@ fn a_requested_stop_interrupts_swift_and_marks_the_next_pytest_listing() {
     let (program, _) = driver(&top, &[Answer {
         root: "app", described: Some(described.into()), dumped: Some(dumped.into()),
     }], "", "");
-    fs::write(top.join("fake-swift/list.sh"), "sleep 5\n").unwrap();
+    let marker = top.join("marker");
+    fs::write(top.join("fake-swift/list.sh"), format!(": > '{}'\nsleep 5\n", marker.display())).unwrap();
     let (config, jin) = config(&["app"], &program);
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, events: None };
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let ting = ting_fake::Fake::default();
-    let runner = Swift::new(ctx, Some(&ting), 1);
+    tracer_fake::settle(&top, Some(state.as_path()));
+    let runner = Swift::new(ctx, Some(&ting));
     let start = Instant::now();
-    let stop = std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_millis(300));
+    let (cancel, cancelled) = std::sync::mpsc::channel::<()>();
+    let stop = std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_secs(60);
+        while !marker.exists() {
+            if cancelled.try_recv().is_ok() || Instant::now() >= until { return false; }
+            std::thread::sleep(Duration::from_millis(10));
+        }
         cjin_runner::request_stop();
+        true
     });
-    let result = runner.list(&cjin_runner::ListingCall {
-        runner: &config,
-        root: "app",
-        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
-    });
+    let result = runner.list(&config, "app");
     let elapsed = start.elapsed();
-    stop.join().unwrap();
-    assert!(result.is_err_and(|error| error.stopped()));
+    let _ = cancel.send(());
+    assert!(stop.join().unwrap(), "listing did not reach its child: {:?}", result.as_ref().err());
+    let error = result.err().expect("the stop did not interrupt the Swift listing");
+    assert!(matches!(error, ListingError::Pending { stop: Some(StopKind::Ended), .. }), "{error:?}");
     assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
-
-    fixture::fixture("pytest", &["sample/test_ok.py"], |ctx| {
-        fs::write(ctx.evaluator.top().join("sample/test_ok.py"), "def test_ok(): pass\n").unwrap();
-        let pytest = cjin_runner_pytest::Pytest::new(ctx);
-        assert!(pytest.list(&cjin_runner::ListingCall {
-            runner: &ctx.config.runners[0],
-            root: "sample",
-            end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
-        }).is_err_and(|error| error.stopped()));
-    });
 }

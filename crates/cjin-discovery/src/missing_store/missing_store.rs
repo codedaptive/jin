@@ -1,47 +1,46 @@
 use super::latch_kind::LatchKind;
-use cjin_store::{Observation, Store, Unusable};
-use std::collections::HashMap;
+use cjin_store::{Store, Unusable};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::sync::{Mutex, PoisonError};
-
-const LOOK_CUT: &str = "; the gone-files look was cut short: the tests that read the gone files it named could not all be named.";
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::Duration;
 
 pub struct MissingStore<'a> {
     pub(super) inner: &'a (dyn Store + Sync),
-    pub(super) unusable: Mutex<Option<(String, LatchKind)>>,
-    unread: Mutex<Option<String>>,
-    look_cut: AtomicBool,
+    pub(super) clock: Option<&'a (dyn Fn() -> Duration + Sync)>,
+    pub(super) unusable: Mutex<Option<(String, LatchKind, Option<Duration>)>>,
+    pub(super) saved: Mutex<Vec<String>>,
+    pub(super) save_failed: AtomicBool,
+    pub(super) refused: AtomicBool,
+    first_call: OnceLock<Duration>,
 }
 
 impl<'a> MissingStore<'a> {
     pub fn new(inner: &'a (dyn Store + Sync)) -> Self {
-        Self { inner, unusable: Mutex::new(None), unread: Mutex::new(None), look_cut: AtomicBool::new(false) }
-    }
-
-    fn unanswered<T: Default>(&self) -> T {
-        if super::look::IN_LOOK.with(std::cell::Cell::get) {
-            self.look_cut.store(true, Relaxed);
+        Self {
+            inner, clock: None, unusable: Mutex::new(None), saved: Mutex::new(Vec::new()),
+            save_failed: AtomicBool::new(false), refused: AtomicBool::new(false), first_call: OnceLock::new(),
         }
-        T::default()
     }
 
-    pub fn observations_checked(&self, tests: &[String]) -> Option<HashMap<(String, String), Vec<Observation>>> {
-        self.read(|store| store.observations_of(tests).map(Some))
+    pub(super) fn call<T>(&self, operation: impl FnOnce(&(dyn Store + Sync)) -> T) -> T {
+        if let Some(now) = self.clock {
+            self.first_call.get_or_init(now);
+        }
+        operation(self.inner)
+    }
+
+    pub(super) fn store_window(&self, total: Duration) -> Duration {
+        total.saturating_sub(self.first_call.get().copied().unwrap_or_default())
     }
 
     pub(super) fn read<T: Default>(&self, read: impl FnOnce(&(dyn Store + Sync)) -> Result<T, String>) -> T {
         if self.unusable() {
-            return self.unanswered();
+            return T::default();
         }
-        match read(self.inner) {
+        match self.call(read) {
             Ok(value) => value,
             Err(error) => {
-                if let Some(problem) = Unusable::of(&error) {
-                    self.mark_unusable(problem, false);
-                    return self.unanswered();
-                } else {
-                    self.unread.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(error);
-                }
+                self.mark_unusable(Unusable::of(&error).unwrap_or_else(|| plain_failure(&error)), false);
                 T::default()
             }
         }
@@ -51,16 +50,17 @@ impl<'a> MissingStore<'a> {
         if self.unusable() {
             return Ok(skipped);
         }
-        match write(self.inner) {
-            Err(error) if !error.starts_with(cjin_store::REFUSED_RECEIPT) => {
-                match Unusable::of(&error) {
-                    Some(problem) => self.mark_unusable(problem, false),
-                    None => self.mark_unusable(Unusable::new(error.strip_prefix("4:").unwrap_or(&error)), true),
-                }
-                Ok(skipped)
+        self.unless_refused(skipped, || self.call(write), |error, skipped| {
+            if error.starts_with(cjin_store::REFUSED_RECEIPT) {
+                return Err(error);
             }
-            result => result,
-        }
+            self.save_failed.store(true, Relaxed);
+            match Unusable::of(&error) {
+                Some(problem) => self.mark_unusable(problem, false),
+                None => self.mark_unusable(plain_failure(&error), true),
+            }
+            Ok(skipped)
+        })
     }
 
     pub(super) fn mark_unusable(&self, problem: Unusable, plain_write: bool) {
@@ -70,9 +70,12 @@ impl<'a> MissingStore<'a> {
         } else {
             LatchKind::Fault
         };
-        if latch.is_none() || matches!((&*latch, &kind), (Some((_, LatchKind::Budget)), LatchKind::Fault)) {
-            *latch = Some((problem.reason, kind));
-        }
+        let at = match *latch {
+            None => self.clock.map(|now| now()),
+            Some((_, LatchKind::Budget, at)) if matches!(kind, LatchKind::Fault) => at,
+            _ => return,
+        };
+        *latch = Some((problem.reason, kind, at));
     }
 
     pub fn unusable(&self) -> bool {
@@ -80,16 +83,15 @@ impl<'a> MissingStore<'a> {
     }
 
     pub fn unusable_reason(&self) -> Option<String> {
-        self.unusable.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|(reason, _)| reason.clone())
+        self.unusable.lock().unwrap_or_else(PoisonError::into_inner)
+            .as_ref().map(|(reason, _, _)| reason.clone())
     }
 
     pub fn said(&self) -> Option<String> {
-        if let Some((reason, _)) = self.unusable.lock().unwrap_or_else(PoisonError::into_inner).as_ref() {
-            let clause = if self.look_cut.load(Relaxed) { LOOK_CUT } else { "" };
-            return Some(format!("{}{clause}", Unusable::new(reason)));
-        }
-        self.unread.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|e| {
-            format!("The store could not read a record ({e}): the tests it would have answered ran fresh.")
-        })
+        self.unusable_reason().map(|reason| Unusable::new(reason).to_string())
     }
+}
+
+fn plain_failure(error: &str) -> Unusable {
+    Unusable::new(error.strip_prefix("4:").unwrap_or(error))
 }

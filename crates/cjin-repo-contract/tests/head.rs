@@ -1,18 +1,9 @@
 // codechi:test rit
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_repo_git::Git;
-use std::path::Path;
-use std::process::Command;
-
-fn git(top: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .args(["-c", "user.name=F", "-c", "user.email=f@example.invalid"])
-        .args(args)
-        .current_dir(top)
-        .output().unwrap();
-    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
-    String::from_utf8(output.stdout).unwrap().trim().to_owned()
-}
+use cjin_runner::RunFault;
+mod common;
+use common::git;
 
 #[test]
 fn head_is_the_commit_head_names() {
@@ -43,17 +34,37 @@ fn head_is_the_commit_head_names() {
 fn head_without_a_commit_is_none() {
     let dir = tempfile::tempdir().unwrap();
     let empty = dir.path().join("empty");
-    let plain = dir.path().join("plain");
+    let missing = dir.path().join("missing");
     std::fs::create_dir(&empty).unwrap();
-    std::fs::create_dir(&plain).unwrap();
+    std::fs::create_dir(&missing).unwrap();
     git(&empty, &["init", "-q"]);
+    git(&missing, &["init", "-q", "-b", "main", "--ref-format=files"]);
+    git(&missing, &["commit", "--allow-empty", "-qm", "first"]);
+    std::fs::write(missing.join(".git/refs/heads/main"), "0123456789abcdef0123456789abcdef01234567\n").unwrap();
     let fake = repo_fake::Fake(Files::default(), FileStates::default(), Default::default());
     for (name, repo, folder) in [
         ("Git empty", &Git as &dyn Repository, empty.as_path()),
+        ("Git missing commit", &Git as &dyn Repository, missing.as_path()),
         ("Fake empty", &fake as &dyn Repository, empty.as_path()),
-        ("Git plain", &Git as &dyn Repository, plain.as_path()),
-        ("Fake plain", &fake as &dyn Repository, plain.as_path()),
     ] {
         assert_eq!(repo.head(folder).unwrap(), None, "{name}");
+    }
+}
+
+#[test]
+fn head_read_that_git_fails_is_an_error_naming_git() {
+    const FAULT: &str = "git rev-parse --verify --quiet --end-of-options HEAD^{commit}: fatal: not a git repository (or any of the parent directories): .git";
+    let dir = tempfile::tempdir().unwrap();
+    let fault = RunFault::Failed(FAULT.to_owned());
+    let failed = repo_fake::Fake::failed_read(fault.clone());
+    for (name, repo, folder) in [
+        ("Git plain", &Git as &dyn Repository, dir.path()),
+        ("Fake failed read", &failed, dir.path()),
+    ] {
+        let error = repo.head(folder).expect_err(name);
+        assert!(matches!(&error, RunFault::Failed(text) if text.starts_with("git rev-parse")), "{name}: {error:?}");
+        if name != "Git plain" {
+            assert_eq!(error, fault, "{name}");
+        }
     }
 }

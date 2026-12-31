@@ -1,0 +1,76 @@
+name: Candidate archive checks
+# Public candidates use vX.Y.Z-rcN tags and the signed release workflow.
+on:
+  push:
+    branches: ['candidate-[0-9]+.[0-9]+.x']
+
+permissions:
+  contents: read
+env:
+  RELEASE_TAG: ${{ github.ref_type == 'branch' && format('{0}-{1}', github.ref_name, github.sha) || github.ref_name }}
+  PROGRAM: cjin
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: blacksmith-12vcpu-macos-27, platform: macos-arm64, arch: ARM64}
+          - {runner: blacksmith-16vcpu-ubuntu-2204, platform: linux-x86_64, arch: X64}
+          - {runner: blacksmith-16vcpu-ubuntu-2204-arm, platform: linux-arm64, arch: ARM64}
+          - {runner: blacksmith-16vcpu-windows-2025, platform: windows-x64, arch: X64}
+          - {runner: windows-11-arm, platform: windows-arm64, arch: ARM64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - name: Check native runner
+        shell: bash
+        run: test "$RUNNER_ARCH" = "${{ matrix.arch }}"
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8
+        with:
+          toolchain: stable
+      - name: Select native Windows Perl for OpenSSL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $perl = 'C:\Strawberry\perl\bin\perl.exe'
+          if (!(Test-Path $perl)) {
+            choco install strawberryperl --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          & $perl -MLocale::Maketext::Simple -e 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
+      - name: Build locked release
+        shell: bash
+        run: |
+          set -eu
+          export CJIN_BUILD="${GITHUB_SHA:0:12}"
+          cargo build --release --locked -p cjin --bin "$PROGRAM"
+          mkdir stage
+          binary="$PROGRAM"
+          if [[ "$RUNNER_OS" == Windows ]]; then binary="$binary.exe"; fi
+          cp "target/release/$binary" README.md LICENSE NOTICES stage/
+      - name: Package, unpack and run the installed command
+        shell: bash
+        run: |
+          set -eu
+          name="$PROGRAM-$RELEASE_TAG-${{ matrix.platform }}"
+          mkdir dist smoke
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            (cd stage && 7z a -tzip "../dist/$name.zip" .)
+            7z x "dist/$name.zip" -osmoke
+            PROGRAM="$PROGRAM.exe"
+          else
+            (cd stage && tar -czf "../dist/$name.tar.gz" -- *)
+            tar -xzf "dist/$name.tar.gz" -C smoke
+          fi
+          cd smoke
+          "./$PROGRAM" --version
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error

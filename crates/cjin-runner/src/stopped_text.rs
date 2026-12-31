@@ -2,17 +2,10 @@ use std::time::Duration;
 
 pub fn stopped_text(what: &str, limit: Duration, bounded: bool, reason: &str) -> String {
     if bounded {
-        return format!("{what} was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.");
+        return crate::stop_text(crate::StopKind::Bound, what);
     }
-    let s = limit.as_secs();
-    let slower = if reason == "git" {
-        "the same command once git answers".to_owned()
-    } else {
-        let m = crate::longer_minutes::longer_minutes(limit);
-        format!("[limits] build = \"{m}m\" in jin.toml")
-    };
-    format!("4:{what} was stopped at the {s} s deadline, with every process it started.\n\
-             tool fault: {reason}; slower path: {slower}")
+    let met = crate::own_limit_fault(what, limit, reason, std::time::Instant::now());
+    met.fault.error(&met.cause)
 }
 
 #[cfg(test)]

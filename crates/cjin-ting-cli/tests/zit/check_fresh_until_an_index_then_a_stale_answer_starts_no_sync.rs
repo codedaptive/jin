@@ -1,0 +1,49 @@
+// codechi:test zit
+#![cfg(unix)]
+
+use crate::common;
+
+use cjin_ting::{NotReady, Ting, TingError};
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+fn assert_stale_text(text: &str, max_seconds: u64) {
+    let seconds = text.strip_prefix("stale: 1 file pending in Ting's index; still behind after asking Ting to catch up (ccting sync) for up to ")
+        .and_then(|rest| rest.strip_suffix(" s"))
+        .and_then(|number| number.parse::<u64>().ok())
+        .unwrap_or_else(|| panic!("unexpected stale text: {text}"));
+    assert!((1..=max_seconds).contains(&seconds), "stale duration {seconds} exceeds {max_seconds}");
+}
+
+
+#[test]
+fn an_index_then_a_stale_answer_starts_no_sync() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = common::scripted_ting(dir.path(), r#"
+case "$1" in
+  --version) echo '1.1.6 (abc)' ;;
+  index) echo index >> "$DIR/index-calls"; touch "$DIR/indexed" ;;
+  sync) echo sync >> "$DIR/sync-calls" ;;
+  status)
+    if [ -f "$DIR/listing-started" ]; then added=1; recommended=false; elif [ -f "$DIR/indexed" ]; then added=0; recommended=false; else added=0; recommended=true; fi
+    echo "{\"initialized\":true,\"projectPath\":\"$DIR\",\"version\":\"1.1.6\",\"pendingChanges\":{\"added\":$added,\"modified\":0,\"removed\":0},\"rebuildInProgress\":false,\"index\":{\"state\":\"complete\",\"reindexRecommended\":$recommended,\"filesNeedingReindex\":0},\"layerBuild\":{\"state\":\"built\"}}" ;;
+  checkpoint)
+    if [ -f "$DIR/listing-started" ]; then touch "$DIR/listing-checkpoint"; fi
+    echo '{"pending":1,"fresh":false}'; exit 3 ;;
+  tests) echo '{"tests":[],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"indexing files"}]}}' ;;
+  *) exit 9 ;;
+esac
+"#).with_question_bound(Duration::from_secs(1));
+    assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(5), &BTreeSet::new()), Ok(()));
+    assert_eq!(std::fs::read_to_string(dir.path().join("index-calls")).unwrap(), "index\n");
+    std::fs::write(dir.path().join("listing-started"), "").unwrap();
+    match ting.test_files(&BTreeSet::new()) {
+        Err(TingError::NotReady(NotReady::Stale(text))) => assert_stale_text(&text, 1),
+        answer => panic!("unexpected answer: {answer:?}"),
+    }
+    assert!(dir.path().join("listing-checkpoint").exists());
+    common::settled(dir.path());
+    assert_eq!(std::fs::read_to_string(dir.path().join("index-calls")).unwrap(), "index\n");
+    assert!(!dir.path().join("sync-calls").exists());
+}
+

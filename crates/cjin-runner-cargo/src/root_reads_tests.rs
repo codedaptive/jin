@@ -29,9 +29,10 @@ fn add_classifies_and_deduplicates_reads() {
                 path.to_path_buf()
             }
         };
-        let mut reads = RootReads::new(top, target, &roots, &tracked, &resolve);
+        let read = |path: &Path| Ok(resolve(path));
+        let mut reads = RootReads::new(top, resolve(top), target, &roots, &tracked, &read);
         for _ in 0..adds {
-            reads.add(&[Row::new("wt", name, "hash")]);
+            reads.add(&[Row::new("wt", name, "hash")]).unwrap();
         }
         assert_eq!(reads.contains(Path::new(queried)), contained, "{case}");
         assert_eq!(count.get(), calls, "{case}");
@@ -54,8 +55,9 @@ fn add_relative_root_under_aliased_top() {
             path.to_path_buf()
         }
     };
-    let mut reads = RootReads::new(top, target, &roots, &tracked, &resolve);
-    reads.add(&[Row::new("wt", "services/target/lib/src/lib.rs", "hash")]);
+    let read = |path: &Path| Ok(resolve(path));
+    let mut reads = RootReads::new(top, resolve(top), target, &roots, &tracked, &read);
+    reads.add(&[Row::new("wt", "services/target/lib/src/lib.rs", "hash")]).unwrap();
     assert!(reads.contains(root));
     assert_eq!(count.get(), 1);
 }

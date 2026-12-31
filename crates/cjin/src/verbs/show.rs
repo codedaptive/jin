@@ -1,35 +1,54 @@
-use crate::context::open_context;
-use crate::store_call::{CallKind, StoreCall};
-use crate::on_unusable::OnUnusable;
+use crate::context::{open_context, Context};
+use crate::store_call::StoreCall;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
+use cjin_procedure::ListingWhy;
+use cjin_repo::{FileStates, Repository};
+use cjin_repo_git::Git;
+use cjin_rows::RowSource;
+use cjin_runner::RunFault;
+use cjin_store::Store;
+use std::cell::{Cell, OnceCell};
 
 pub(crate) fn show(args: &[String]) -> i32 {
-    let asked = args.iter().any(|arg| arg == "--json");
-    let (result, json) = match super::show_result::show_result(args) {
-        Ok(result) => result,
-        Err(refused) => return failed(asked, &refused),
-    };
-    let shown = (|| -> Result<(String, Option<String>), String> {
-        let ctx = open_context(false)?;
-        let call = StoreCall::new(CallKind::Show);
-        with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Empty, &mut |db| super::shown::shown(db, result, json, call.unusable_reason()))
-    })();
+    let shown = super::show_result::show_result(args).map_err(RunFault::Failed).and_then(|result| show_in(open_context(false)?, result));
     match shown {
-        Ok((out, None)) => crate::answer::answer(&out, 0),
-        Ok((out, Some(fault))) => {
-            let exit = super::command_error(&fault, false);
-            crate::answer::answer(&out, exit)
-        }
-        Err(e) => failed(asked, &e),
+        Ok(text) => crate::answer::answer(&text, 0),
+        Err(e) => super::command_error(&e),
     }
 }
 
-fn failed(json: bool, error: &str) -> i32 {
-    let exit = super::command_error(error, false);
-    if json {
-        crate::answer::answer(&super::show_fault::show_fault(error), exit)
-    } else {
-        exit
-    }
+fn show_in(ctx: Context, result: Option<&str>) -> Result<String, RunFault> {
+    let call = StoreCall::new();
+    with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| {
+        let states = OnceCell::new();
+        let met = Cell::new(None);
+        let why = |source: &str| {
+            listing_why(&ctx, db, &states, source).map_err(|fault| {
+                let text = fault.message().to_owned();
+                met.set(Some(fault));
+                text
+            })
+        };
+        super::shown::shown(db, result, &ctx.config.runners, &why)
+            .map_err(|text| met.take().unwrap_or(RunFault::Failed(text)))
+    })
 }
+
+fn listing_why(
+    ctx: &Context, db: &dyn Store, states: &OnceCell<FileStates>, source: &str,
+) -> Result<Option<ListingWhy>, RunFault> {
+    let evaluator = ctx.evaluator.set_up()?;
+    let states = match states.get() {
+        Some(read) => read,
+        None => {
+            let read = Git.file_states(&ctx.repo.top).map_err(cjin_procedure::git_fault)?;
+            states.get_or_init(|| read)
+        }
+    };
+    Ok(cjin_procedure::newest_listing_why(db, &Git, &ctx.repo.top, states, &ctx.config.runners, source, &|row| evaluator.current(row))?)
+}
+
+#[cfg(test)]
+#[path = "show_tests.rs"]
+mod tests;

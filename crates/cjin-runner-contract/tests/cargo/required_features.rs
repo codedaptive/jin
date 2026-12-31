@@ -32,6 +32,7 @@ fn a_test_target_whose_features_are_off_by_default_is_never_listed_or_faulted() 
         write(top, "sample/app/Cargo.toml", APP);
         write(top, "sample/app/src/lib.rs", "#[test] fn four() { assert_eq!(kit::two() * 2, 4); }\n");
         generate_lock(top);
+        tracer_fake::settle(top, Some(ctx.state));
         let cfg = JinConfig {
             runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample/kit".into(), "sample/app".into()], program: None }],
             ..Default::default()
@@ -42,15 +43,14 @@ fn a_test_target_whose_features_are_off_by_default_is_never_listed_or_faulted() 
             let store = store_memory::Memory::default();
             let cargo = Cargo::new(ctx).with_build_reads(&store);
             if together {
-                cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>(), Instant::now() + Duration::from_secs(3600));
+                cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
             }
-            let found = cargo.list(&crate::listing_call(config, "sample/kit")).unwrap_or_else(|e| panic!("together {together}: {e:?}"));
+            let found = cargo.list(config, "sample/kit").unwrap_or_else(|e| panic!("together {together}: {e:?}"));
             assert_eq!(found.tests, ["r:sample/kit/test/plain::plain"], "together {together}");
-            assert_eq!(found.needs_features, ["kit::main", "kit::tool"], "together {together}");
             assert_passed(&cargo.run(&TestCase::parse("r:sample/kit/test/plain::plain", config).unwrap()).unwrap());
             for id in ["r:sample/kit/test/main::seam", "r:sample/kit/unit/tool::t"] {
                 let stored = cargo.run(&TestCase::parse(id, config).unwrap());
-                assert!(matches!(&stored, Err(RunError::Gone { message }) if message.contains(id) && message.contains("off by default")),
+                assert!(matches!(&stored, Err(RunError { ending: Ending::Gone { message }, .. }) if message.contains(id) && message.contains("off by default")),
                     "together {together}: {stored:?}");
             }
         }

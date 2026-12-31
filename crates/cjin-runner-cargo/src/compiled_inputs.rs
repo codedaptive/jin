@@ -1,4 +1,4 @@
-use super::rows_from_dep_info::rows_from_dep_info;
+use super::{dep_gap::DepGap, dep_info, dep_rows, DepRows};
 use cjin_rows::{Row, RowSource, WT};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
@@ -16,14 +16,14 @@ pub(super) fn compiled_inputs(out: &str, base: &Path, target: &Path, meta: &Valu
         let Some(package) = message["package_id"].as_str() else { continue };
         let (rows, script) = match message["reason"].as_str() {
             Some("compiler-artifact") if message["profile"]["test"] != true && linked(&message["target"]) => {
-                let rows = artifact_rows(&message, base, target, evaluator, tracked)?;
+                let rows = artifact_rows(&message, base, target, evaluator, tracked);
                 (rows, message["target"]["kind"].as_array().into_iter().flatten().any(|k| k == "custom-build"))
             }
             Some("build-script-executed") => {
                 let Some(out_dir) = message["out_dir"].as_str() else { continue };
                 let output = Path::new(out_dir).parent().map(|p| p.join("output")).unwrap_or_default();
                 let dir = package_dir(meta, package);
-                (rerun_rows(&output, dir.as_deref(), target, evaluator, tracked), true)
+                (rerun_rows(&output, dir.as_deref(), target, evaluator, tracked)?, true)
             }
             _ => continue,
         };
@@ -54,37 +54,16 @@ fn linked(target: &Value) -> bool {
         .any(|k| matches!(k, "lib" | "rlib" | "dylib" | "cdylib" | "staticlib" | "proc-macro" | "custom-build"))
 }
 
-pub(super) fn artifact_rows(message: &Value, base: &Path, target: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>) -> Result<Option<Vec<Row>>, String> {
+fn artifact_rows(message: &Value, base: &Path, target: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>) -> Option<Vec<Row>> {
     let mut rows = None;
     for file in message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-        for info in dep_info(Path::new(file)) {
-            if let Some(read) = rows_from_dep_info(&info, base, target, evaluator, tracked)? {
-                rows.get_or_insert_with(Vec::new).extend(read);
-                break;
-            }
+        match dep_rows(&dep_info(Path::new(file)), base, target, evaluator, tracked) {
+            DepRows::Read(read) => rows.get_or_insert_with(Vec::new).extend(read),
+            DepRows::Unknown(DepGap::Unreadable(_)) => return None,
+            DepRows::Unknown(DepGap::Absent(_)) => continue,
         }
     }
-    Ok(rows)
-}
-
-pub(super) fn dep_info(artifact: &Path) -> Vec<PathBuf> {
-    let mut candidates = vec![artifact.with_extension("d")];
-    if let Some(name) = artifact.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
-        candidates.push(artifact.with_file_name(format!("{name}.d")));
-    }
-    let Some(folder) = artifact.parent() else { return candidates };
-    if folder.parent().and_then(Path::file_name).is_some_and(|n| n == "build") {
-        let Ok(entries) = std::fs::read_dir(folder) else { return candidates };
-        let mut found = entries.filter_map(|entry| match entry {
-            Ok(e) if e.path().extension().is_some_and(|ext| ext == "d") => Some(Ok(e.path())),
-            Ok(_) => None,
-            Err(e) => Some(Err(e)),
-        });
-        if let (Some(Ok(path)), None) = (found.next(), found.next()) {
-            candidates.push(path);
-        }
-    }
-    candidates
+    rows
 }
 
 /// The folder of the package with cargo id `id`.
@@ -93,8 +72,9 @@ fn package_dir(meta: &Value, id: &str) -> Option<PathBuf> {
         .and_then(|p| Path::new(p["manifest_path"].as_str()?).parent().map(Path::to_path_buf))
 }
 
-fn rerun_rows(output: &Path, package: Option<&Path>, target: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>) -> Option<Vec<Row>> {
-    let text = std::fs::read_to_string(output).ok()?;
+fn rerun_rows(output: &Path, package: Option<&Path>, target: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>)
+    -> Result<Option<Vec<Row>>, String> {
+    let Ok(text) = std::fs::read_to_string(output) else { return Ok(None) };
     let mut rows = Vec::new();
     let mut said = false;
     for line in text.lines() {
@@ -105,33 +85,39 @@ fn rerun_rows(output: &Path, package: Option<&Path>, target: &Path, evaluator: &
         }
         let Some(path) = directive.strip_prefix("rerun-if-changed=") else { continue };
         said = true;
-        walk_rerun(package?.join(path), target, evaluator, tracked, &mut rows)?;
+        let Some(package) = package else { return Ok(None) };
+        walk_rerun(package.join(path), target, evaluator, tracked, &mut rows)?;
     }
-    said.then_some(rows)
+    Ok(said.then_some(rows))
 }
 
-fn walk_rerun(path: PathBuf, target: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>, rows: &mut Vec<Row>) -> Option<()> {
-    let top = evaluator.top();
+fn walk_rerun(path: PathBuf, target: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>, rows: &mut Vec<Row>) -> Result<(), String> {
+    let top = crate::cargo_path(evaluator.top(), plain_path::canonical)?;
+    let target = crate::cargo_path(target, plain_path::canonical)?;
     let mut pending = vec![(path, std::rc::Rc::new(Vec::<PathBuf>::new()))];
     while let Some((at, above)) = pending.pop() {
-        if !at.starts_with(top) || super::build_output::build_output(&at, top, target, tracked) {
+        let at = crate::cargo_path(&at, plain_path::key)?;
+        let Ok(rel) = at.strip_prefix(&top) else { continue };
+        if super::build_output::build_output(&at, &top, &target, tracked) {
             continue;
         }
         if !at.is_dir() {
-            let rel = at.strip_prefix(top).ok()?;
             rows.push(evaluator.now(WT, &rel.to_string_lossy().replace('\\', "/")));
             continue;
         }
-        let real = at.canonicalize().ok()?;
+        let real = crate::cargo_path(&at, plain_path::canonical)?;
         if above.contains(&real) {
             continue;
         }
         let mut chain = (*above).clone();
         chain.push(real);
         let chain = std::rc::Rc::new(chain);
-        pending.extend(std::fs::read_dir(&at).ok()?.flatten().map(|entry| (entry.path(), chain.clone())));
+        let unreadable = |error| format!("unreadable {}: {error}", at.display());
+        for entry in std::fs::read_dir(&at).map_err(unreadable)? {
+            pending.push((entry.map_err(unreadable)?.path(), chain.clone()));
+        }
     }
-    Some(())
+    Ok(())
 }
 
 #[cfg(test)]

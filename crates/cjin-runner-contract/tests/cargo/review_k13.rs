@@ -15,11 +15,12 @@ fn two_tests_of_one_name_in_one_harness_are_never_placed_by_the_name() {
             assert_eq!(super::one(), 1);\n    }\n}\n");
         write(top, "sample/src/b.rs", "macro_rules! check {\n    ($name:ident) => {\n        #[test]\n        fn $name() {\n            \
             assert_eq!(super::two(), 2);\n        }\n    };\n}\n\npub fn two() -> i32 {\n    2\n}\n\n#[cfg(test)]\nmod tests {\n    check!(it_works);\n}\n");
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let tracked = sample_files(top);
         let ting = declaring(&[("it_works", "sample/src/a.rs")]);
         let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
-        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
         let (a, b) = ("r:sample/unit/sample::a::tests::it_works", "r:sample/unit/sample::b::tests::it_works");
         assert!(found.tests.iter().any(|t| t == a) && found.tests.iter().any(|t| t == b), "{:?}", found.tests);
         assert_eq!(file_of(&cargo, config, a), "sample/src/a.rs");
@@ -37,12 +38,13 @@ fn a_test_module_of_any_name_is_known_when_tests_are_only_listed() {
         prepare(top);
         write(top, "sample/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[cfg(test)]\nmod checks;\n");
         write(top, "sample/src/checks.rs", "#[test]\nfn one_apart() {\n    assert_eq!(crate::one(), 1);\n}\n");
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let ting = declaring(&[("one_apart", "sample/src/checks.rs"), ("tool_apart", "sample/src/bin/tool/tool_checks.rs")]);
         let listed = |modules: &[&str], code: &[&str]| {
             let tracked = sample_files(top);
             let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).listing_only().with_ting(&ting);
-            cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
+            cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
             for module in modules {
                 assert!(cargo.is_test_module(module), "{module} holds a test module alone, yet is not known as one");
             }
@@ -54,6 +56,7 @@ fn a_test_module_of_any_name_is_known_when_tests_are_only_listed() {
         write(top, "sample/src/bin/tool/main.rs", "fn main() {}\n\n#[cfg(test)]\nmod tool_checks;\n");
         write(top, "sample/src/bin/tool/tool_checks.rs", "#[test]\nfn tool_apart() {\n    assert_eq!(sample::one(), 1);\n}\n");
         ctx.evaluator.forget();
+        tracer_fake::settle(top, Some(ctx.state));
         listed(&["sample/src/checks.rs", "sample/src/bin/tool/tool_checks.rs"], &["sample/src/lib.rs", "sample/src/bin/tool/main.rs"]);
     });
 }
@@ -68,11 +71,12 @@ fn a_program_test_stored_under_its_old_id_is_placed_and_run_as_the_programs() {
         prepare(top);
         write(top, "sample/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[test]\nfn in_lib() {\n    assert_eq!(one(), 1);\n}\n");
         write(top, "sample/src/bin/tool.rs", "fn main() {}\n\n#[test]\nfn in_tool() {\n    assert_eq!(sample::one(), 1);\n}\n");
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let tracked = sample_files(top);
         let ting = declaring(&[("in_lib", "sample/src/lib.rs"), ("in_tool", "sample/src/bin/tool.rs")]);
         let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_ting(&ting);
-        let found = cargo.list(&crate::listing_call(config, "sample")).unwrap_or_else(|e| panic!("{e:?}"));
+        let found = cargo.list(config, "sample").unwrap_or_else(|e| panic!("{e:?}"));
         assert!(found.tests.iter().any(|t| t == "r:sample/bin/tool::in_tool"), "{:?}", found.tests);
         let old = "r:sample/unit/tool::in_tool";
         assert_eq!(file_of(&cargo, config, old), "sample/src/bin/tool.rs", "a program's test under its old id was misplaced");

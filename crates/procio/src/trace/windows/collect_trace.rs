@@ -1,5 +1,3 @@
-//! `collect_trace`: the traced run's answer from the reports of the processes the library saw.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -7,22 +5,18 @@ use super::process_report::ProcessReport;
 use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 
-/// The run's reads and the processes not seen, from `reports` (pid and report, one per process the library was
-/// loaded into), `job` (pid and program of each process the job saw start, `None` when its program could not be
-/// read) and `root` (the run's program's pid and path).
-///
-/// The reads are every report's reads together. Every process known to the run (the root, one in `job`, or a child
-/// or unseen process named in a report) that has no report of its own is one `Unseen` as `NotInjected`, named by the
-/// first that has its
-/// program: its `job` entry, a report's `child` or `unseen` line, the root's path for the root, else
-/// `process <pid>`. One per pid, in pid order: so a root, a child or a process started outside the hooks that the
-/// library is not in is named, never silently absent.
+type Paths = BTreeSet<PathBuf>;
+type Collected = (Paths, Paths, Vec<Unseen>, Paths, BTreeMap<PathBuf, PathBuf>, Paths, Paths, Paths);
+
 pub(crate) fn collect_trace(
     reports: &[(u32, ProcessReport)],
     job: &[(u32, Option<PathBuf>)],
     root: (u32, &Path),
-) -> (BTreeSet<PathBuf>, Vec<Unseen>) {
-    let read = reports.iter().flat_map(|(_, report)| report.read.iter().cloned()).collect();
+) -> Collected {
+    let read = reports.iter().flat_map(|(_, report)| report.read.keys().cloned()).collect();
+    let union = |paths: fn(&ProcessReport) -> &Paths| -> Paths {
+        reports.iter().flat_map(|(_, report)| paths(report).iter().cloned()).collect()
+    };
     let started = || reports.iter().flat_map(|(_, report)| report.children.iter().chain(&report.unseen));
     let mut programs: BTreeMap<u32, PathBuf> = BTreeMap::new();
     for (pid, image) in job {
@@ -40,9 +34,27 @@ pub(crate) fn collect_trace(
         .into_iter()
         .filter(|pid| !reports.iter().any(|(seen, _)| seen == pid))
         .map(|pid| Unseen {
-            program: programs.remove(&pid).unwrap_or_else(|| PathBuf::from(format!("process {pid}"))),
+            program: programs.get(&pid).cloned().unwrap_or_else(|| PathBuf::from(format!("process {pid}"))),
             why: UnseenWhy::NotInjected,
         })
+        .chain(reports.iter().filter_map(|(pid, report)| {
+            Some(Unseen {
+                why: report.read_loss.clone()?,
+                program: report.image.clone().or_else(|| programs.get(pid).cloned())
+                    .unwrap_or_else(|| PathBuf::from(format!("process {pid}"))),
+            })
+        }))
         .collect();
-    (read, unseen)
+    let renamed = reports.iter().flat_map(|(_, report)| &report.renamed)
+        .map(|(to, from)| (to.clone(), from.clone())).collect();
+    (
+        read,
+        union(|p| &p.unresolved),
+        unseen,
+        union(|p| &p.removed),
+        renamed,
+        union(|p| &p.unresolved_removed),
+        union(|p| &p.unresolved_rename_from),
+        union(|p| &p.unresolved_rename_to),
+    )
 }

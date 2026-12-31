@@ -1,39 +1,35 @@
 use super::origin::Origin;
 use super::rebase_dep_info::rebase_dep_info;
-use super::rebuild_bin_exe_users::rebuild_bin_exe_users;
 use super::reserved::reserved;
-use super::reserved_names::RESERVED_NAMES;
 use super::skip::SKIP;
-use super::sources::Sources;
 use super::Cargo;
-use cjin_runner::{cache_choice, caches, is_ancestor};
+use cjin_runner::{cache_choice, caches, commit_exists, is_ancestor};
 use std::{fs, io, path::Path};
 
 impl Cargo<'_> {
-    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str, end: Option<std::time::Instant>) -> Result<Option<(String, Option<Sources>)>, String> {
+    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Result<Option<String>, cjin_runner::StepFault> {
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let top = self.ctx.evaluator.top();
-        let Some((chosen, source, origin)) = (|| {
-            outputs.locks.get(&target.canonicalize().ok()?)?;
-            if has_build(target).ok()? {
-                return None;
-            }
-            let dir = self.cache_dir(workspace);
-            let names: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
-            let chosen = cache_choice(sha, &names, &|a, b| is_ancestor(top, a, b, end))?;
-            let source = dir.join(&chosen);
-            let origin = Origin::read(&source).filter(|origin| origin.commit == chosen)?;
-            Some((chosen, source, origin))
-        })() else {
+        let held = outputs.locks.contains_key(&crate::cargo_path(target, plain_path::canonical)?);
+        if !held || !matches!(has_build(target), Ok(false)) {
+            return Ok(None);
+        }
+        let dir = self.cache_dir(workspace);
+        let names: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();
+        let Some(chosen) = cache_choice(sha, &names, &|name| commit_exists(top, name), &|a, b| is_ancestor(top, a, b))? else {
             return Ok(None);
         };
-        if cjin_runner::fill_marked(target, RESERVED_NAMES, || {
+        let source = dir.join(&chosen);
+        let Some(origin) = Origin::read(&source).filter(|origin| origin.commit == chosen) else { return Ok(None) };
+        if cjin_runner::fill_marked(target, &[], || {
             cjin_runner::clone_folder(&source, target, SKIP).is_ok()
                 && matches!(has_build(target), Ok(true))
                 && matches!(rebase_dep_info(target, &origin.top, &origin.target, top, target), Ok(true))
-                && rebuild_bin_exe_users(target).is_ok()
-        }).map_err(|e| format!("4:{}: {e}", target.display()))? {
-            Ok(Some((chosen, origin.sources)))
+        }).map_err(|e| {
+            let met = std::time::Instant::now();
+            cjin_runner::MetFault { fault: cjin_cases::ToolFault::internal(), cause: format!("{}: {e}", target.display()), met }
+        })? {
+            Ok(Some(chosen))
         } else {
             Ok(None)
         }

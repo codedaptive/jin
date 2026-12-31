@@ -13,7 +13,7 @@ pub enum Known {
 }
 
 impl Run<'_> {
-    pub(crate) fn known(&self, files: &BTreeSet<String>, include_ignored: bool) -> Result<BTreeMap<String, Known>, String> {
+    pub(crate) fn known(&self, files: &BTreeSet<String>, include_ignored: bool) -> Result<BTreeMap<String, Known>, cjin_runner::RunFault> {
         let mut out = BTreeMap::new();
         let mut stored: BTreeMap<String, Vec<cjin_store::StoredInventory>> = BTreeMap::new();
         let mut placed: BTreeMap<String, String> = BTreeMap::new();
@@ -23,18 +23,20 @@ impl Run<'_> {
             let kind = self.world.runners.runner(&runner.kind);
             for root in &runner.roots {
                 for file in files.iter().filter(|f| within(std::slice::from_ref(&root.path), f)) {
-                    let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
-                    for path in between(&root.path, file) {
-                        let source = format!("{}:{path}", runner.name);
+                    let folder = cjin_rows::written_name(file.rsplit_once('/').map_or("", |(folder, _)| folder));
+                    for path in cjin_cases::folders_between(&root.path, file) {
+                        let source = cjin_cases::source_key(&runner.name, &path);
                         if !stored.contains_key(&source) {
-                            stored.insert(source.clone(), self.world.store.inventories_of(&source).map_err(|e| format!("4:{e}"))?);
+                            let mut listings = self.world.store.inventories_of(&source).map_err(|e| format!("4:{e}"))?;
+                            listings.retain(|inventory| inventory.failure.is_none());
+                            stored.insert(source.clone(), listings);
                         }
                         let found = &stored[&source];
                         if found.is_empty() {
                             continue;
                         }
                         if found.iter().flat_map(|i| &i.rows).any(|row| {
-                            (row.kind == cjin_rows::WT && row.name == *file || row.kind == cjin_rows::LIST && row.name == folder) && current(row) == row.hash
+                            (row.kind == cjin_rows::WT && row.name == *file || row.kind == cjin_rows::LIST && row.name == folder) && !cjin_rows::never_equal(&row.hash) && current(row) == row.hash
                         }) {
                             covered.insert(file.clone());
                         }
@@ -63,15 +65,3 @@ impl Run<'_> {
         Ok(out)
     }
 }
-
-fn between(root: &str, file: &str) -> Vec<String> {
-    let rest = if root.is_empty() { file } else { file.strip_prefix(root).map_or(file, |r| r.trim_start_matches('/')) };
-    let mut out = vec![root.to_string()];
-    let mut at = root.to_string();
-    for part in rest.split('/').filter(|p| !p.is_empty()) {
-        at = cjin_cases::path_join(&at, part);
-        out.push(at.clone());
-    }
-    out
-}
-

@@ -1,7 +1,8 @@
-// codechi:test zut
+// codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_discovery::discover_all;
-use cjin_runner::{Discovery, ListingCall, ListingError, RunError, Runner, TestRun};
+use cjin_discovery::discover_picked;
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use store_memory::Memory;
 
@@ -10,9 +11,9 @@ const ERROR: &str = "4:a listing could not run: swift is not installed.\ntool fa
 struct Fake(AtomicUsize);
 
 impl Runner for Fake {
-    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError> {
+    fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        assert_eq!(call.root, "a");
+        assert_eq!(root, "a");
         cjin_runner::bound_invocation(std::time::Instant::now());
         Err(ListingError::Fatal(ERROR.into()))
     }
@@ -24,6 +25,8 @@ impl Runner for Fake {
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> {
         Ok(None)
     }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
+    fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> { None }
 }
 
 #[test]
@@ -31,13 +34,13 @@ fn listing_fault_after_bound_stays_a_fault() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0));
-    let result = discover_all(&configs, &Default::default(), &|_| &runner, &|_, _| {}, &|_| "1".into(), &|_| "1".into(), &db, std::time::Duration::from_secs(360));
+    let result = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| false);
     assert!(result.is_ok(), "expected discovery to preserve the fault, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();
     assert_eq!(refused.faulted, [("s:a".to_string(), ERROR[2..].to_string())]);
-    let (source, text) = refused.stopped.unwrap();
+    let (source, text, kind) = refused.stopped.unwrap();
+    assert_eq!(kind, StopKind::Bound);
     assert_eq!(source, "s:b");
-    assert!(text.contains("s:b"), "{text}");
-    assert!(!text.contains("s:a"), "{text}");
+    assert_eq!(text, "a listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.");
 }

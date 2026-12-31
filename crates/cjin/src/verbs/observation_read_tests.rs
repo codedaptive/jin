@@ -1,20 +1,18 @@
 // codechi:test zut
-use super::observation_read::observation_read;
-use cjin_store::{StoredObservation, StoredOutcome};
-use serde_json::json;
+use super::observation_read;
+use cjin_store::{StoredObservation, StoredOutcome, Unusable};
 
 #[test]
-fn observation_read_distinguishes_present_missing_and_store_errors() {
-    let observation = StoredObservation {
-        id: "id".into(), test: "test".into(), key: "key".into(), time: 1,
-        outcome: StoredOutcome::Result("fail".into()),
+fn observation_read_separates_unknown_ids_from_store_errors() {
+    let record = StoredObservation {
+        id: "r1".into(), test: "p:t".into(), key: "k".into(), time: cjin_store::RecordTime::At(1), outcome: StoredOutcome::Skip, reason: None,
     };
-    for (name, read, expected) in [
-        ("present", Ok(Some(observation.clone())), Ok(Ok(observation.clone()))),
-        ("not found", Ok(None), Ok(Err((json!({"kind":"not-found", "id":"id"}), "4:show knows no result id.\ntool fault: usage; slower path: cjin show --help".into())))),
-        ("unusable", Err("store unusable for this call: locked".into()), Err("store unusable for this call: locked".into())),
-        ("plain error", Err("bad output".into()), Ok(Err((json!({"kind":"store-unusable", "reason":"bad output"}), "the stored output of result id cannot be read (bad output).".into())))),
+    assert_eq!(observation_read("r1", Ok(Some(record.clone()))), Ok(record));
+    for (read, expected) in [
+        (Ok(None), "4:show knows no result r1.\ntool fault: usage; slower path: cjin show --help"),
+        (Err(Unusable::new("offline").into()), "store unusable for this call: offline"),
+        (Err("boom".into()), "4:boom\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"),
     ] {
-        assert_eq!(observation_read("id", read), expected, "{name}");
+        assert_eq!(observation_read("r1", read).unwrap_err(), expected);
     }
 }

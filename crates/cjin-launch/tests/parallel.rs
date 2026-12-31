@@ -1,13 +1,24 @@
 // codechi:test rit
-//! Compare the serial and concurrent paths with identical test responses.
 use cjin_launch::Launch;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun, Unkept};
 use cjin_store::{History, Observations, RegistrationIndex};
 use std::sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Barrier};
 use store_memory::Memory;
+use cjin_runner::{Allowance, ChecksPassed, Permit};
+
+#[path = "support/limit_budget.rs"]
+mod limit_budget;
+use limit_budget::LimitBudget;
+
+#[path = "support/newest_read.rs"]
+mod newest_read;
+use newest_read::newest_read;
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
 
 fn cases() -> Vec<(TestCase, Vec<String>)> {
     (0..6).map(|i| {
@@ -21,14 +32,18 @@ fn response(case: &TestCase) -> Result<TestRun, RunError> {
     if case.id == "p:2" {
         return Err(RunError::unknown(&case.id));
     }
-    Ok(TestRun {
+    Ok(completed(case))
+}
+
+fn completed(case: &TestCase) -> TestRun {
+    TestRun {
         reason: None, input_gap: 0,
         outcome: if case.id == "p:4" { "fail" } else { "pass" }.into(),
-        output: case.id.clone(), why: String::new(), duration_ms: 1,
+        output: case.id.clone(), why: String::new(), duration_ms: Some(1), file_duration_ms: None,
         leftovers: vec![format!("{}.tmp", case.id)],
         rows: vec![Row::new(WT, &case.id, "hash")], group: None,
-        untracked: Vec::new(),
-    })
+        untracked: Vec::new(), fault: None,
+    }
 }
 
 #[test]
@@ -40,7 +55,8 @@ fn concurrent_results_match_serial_even_with_a_pending_test() {
         let barrier = Barrier::new(jobs);
         let active = AtomicUsize::new(0);
         let peak = AtomicUsize::new(0);
-        launch.run(&db, "host", &cases(), &mut report, jobs, |_| true, |unit| {
+        launch.files = files_of(&cases());
+        launch.run(&db, "host", &cases(), &mut report, jobs, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
             let case = unit[0];
             peak.fetch_max(active.fetch_add(1, SeqCst) + 1, SeqCst);
             barrier.wait();
@@ -69,17 +85,17 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
     let db = Memory::default();
     let mut report = Report::default();
     let barrier = Barrier::new(3);
-    Launch::default().run(&db, "host", &cases(), &mut report, 3, |_| true, |unit| {
+    Launch { files: files_of(&cases()), ..Launch::default() }.run(&db, "host", &cases(), &mut report, 3, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         if case.id.as_str() <= "p:2" {
             barrier.wait();
         }
         if case.id == "p:1" {
-            return Err(RunError::Pending {
+            return Err(RunError::from(Ending::Pending {
                 retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
-                message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None,
+                message: "edited".into(), unkept: Some(Unkept::Changed("x".into())), tracer_fault: false, fault: None,
                 reads: Vec::new(),
-            });
+            }));
         }
         response(case).map(|run| vec![run])
     }).unwrap();
@@ -94,20 +110,26 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
     assert_eq!(observations.len(), 5);
     let index = db.registrations_of(&ids).unwrap().latest_key;
     let cjin_store::Newest::Usable(key) = &index["p:2"] else { panic!("p:2: newest unusable") };
-    assert_eq!(observations[&("p:2".into(), key.clone())][0].outcome, "error");
+    assert_eq!(newest_read("p:2", &observations[&("p:2".to_string(), key.clone())]).outcome, "error");
     assert_eq!(db.pending_of(&ids).unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
     assert_eq!(report.findings.len(), 6);
-    assert!(report.findings.iter().any(|f| f == "edited") && report.findings.iter().any(|f| f == "unknown test p:2"));
+    assert!(report.findings.iter().any(|f| f == "x changed while p:1 ran; tests left: p:1 (1)."));
+    assert!(!report.findings.iter().any(|f| f == "edited"));
+    assert!(report.findings.iter().any(|f| f == "unknown test p:2"));
     assert!(report.findings.iter().any(|f| f.contains("p:0.tmp")));
 }
 
 #[test]
 fn the_time_left_is_checked_for_each_launch() {
     let mut report = Report::default();
-    let permits = std::sync::atomic::AtomicI32::new(2);
-    Launch::default().run(&Memory::default(), "host", &cases(), &mut report, 3, |_| {
-        permits.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) > 0
-    }, |unit| response(unit[0]).map(|run| vec![run])).unwrap();
+    let budget = LimitBudget(AtomicUsize::new(2));
+    let permit = Allowance::new(&budget, &ChecksPassed);
+    let result = Launch { files: files_of(&cases()), ..Launch::default() }.run(&Memory::default(), "host", &cases(), &mut report, 3, &permit, |_| (".".to_string(), None), |unit| {
+        permit.start(unit)?;
+        permit.started();
+        Ok(vec![completed(unit[0])])
+    });
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))));
     assert_eq!(report.ran.len(), 2);
     assert_eq!(report.remaining, 4);
 }
@@ -118,17 +140,17 @@ fn only_programs_seen_before_a_stop_are_learned() {
     let db = Memory::default();
     let mut report = Report::default();
     let first = std::sync::atomic::AtomicBool::new(true);
-    let result = Launch::default().run(&db, "host", &cases()[..3], &mut report, 1, |_| true, |unit| {
+    let result = Launch { files: files_of(&cases()[..3]), ..Launch::default() }.run(&db, "host", &cases()[..3], &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         if case.id == "p:1" {
-            return Err(RunError::Fatal("stop".into()));
+            return Err(RunError::from(Ending::Fatal("stop".into())));
         }
         if case.id == "p:2" || first.swap(false, SeqCst) {
-            return Err(RunError::Learned(vec!["app/bin/tool".into()]));
+            return Err(RunError::from(Ending::Learned(vec!["app/bin/tool".into()])));
         }
         response(case).map(|run| vec![run])
     });
-    assert_eq!(result, Err("stop".into()));
+    assert_eq!(result, Err(RunFault::Failed("stop".into())));
     assert_eq!(db.programs("p:0").unwrap(), ["app/bin/tool".into()].into());
     assert!(db.programs("p:2").unwrap().is_empty());
     assert_eq!(report.ran.len(), 1, "{}", report.text());
@@ -139,7 +161,7 @@ fn a_finished_file_run_is_saved_while_an_earlier_one_still_runs() {
     let db = Memory::default();
     let mut report = Report::default();
     let seen = std::sync::atomic::AtomicBool::new(false);
-    Launch::default().run(&db, "host", &cases()[..2], &mut report, 2, |_| true, |unit| {
+    Launch { files: files_of(&cases()[..2]), ..Launch::default() }.run(&db, "host", &cases()[..2], &mut report, 2, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         if case.id == "p:0" {
             let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -166,14 +188,14 @@ fn a_recurring_pending_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
         pending: vec![listing.clone()], refusal: Some("listing refused".into()), ..Default::default()
     };
     let inputs = vec![Row::new(WT, "switch", "on")];
-    Launch::default().run(&db, "host", &cases, &mut report, 3, |_| true, |unit| {
+    Launch { files: files_of(&cases), ..Launch::default() }.run(&db, "host", &cases, &mut report, 3, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         if case.id == "p:2" {
-            return Err(RunError::Pending {
-                message: "left child".into(), tree_changed: false, tracer_fault: false, fault: None,
+            return Err(RunError::from(Ending::Pending {
+                message: "left child".into(), unkept: None, tracer_fault: false, fault: None,
                 retry_on_change: Some(inputs.clone()),
                 reads: Vec::new(),
-            });
+            }));
         }
         response(case).map(|run| vec![run])
     }).unwrap();

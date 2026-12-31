@@ -15,16 +15,18 @@ pub(crate) fn fixture(kind: &str, tracked: &[&str], check: impl FnOnce(Execution
     static PYTEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _cold_start = (kind == "pytest").then(|| PYTEST.lock().unwrap_or_else(|e| e.into_inner()));
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     std::fs::create_dir(top.join("sample")).unwrap();
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     check(Execution {
         config: &config(kind),
         tracked: &tracked.iter().map(|path| path.to_string()).collect(),
         evaluator: &evaluator,
         state: &state,
         tracer: &Procio,
+        tools: None,
         events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     });
 }

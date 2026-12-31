@@ -41,6 +41,58 @@ fn stored_doc_test_error_does_not_answer_after_a_build_input_changes() {
 }
 
 #[test]
+fn holding_keys_rejects_a_changed_read_at_the_repository_place() {
+    let test = "py:a/test_repo.py::test_repo";
+    let mut repo = Repo::new();
+    repo.declared.push(("a/test_repo.py".into(), "rit".into()));
+    repo.states.insert("a/test_repo.py".into(), "1".into());
+    repo.base.insert("a/test_repo.py".into(), "1".into());
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.reads.insert(test.into(), vec!["b/src.py".into()]);
+    let (first, result) = repo.prove("rit", None, false, true);
+    result.unwrap();
+    assert!(first.ran.iter().any(|run| run.case.id == test && run.outcome == "pass"), "{}", first.text());
+
+    repo.edit("b/src.py", "2");
+    let keys = repo.with_world(|world| {
+        let states = world.repo.file_states(world.top).unwrap();
+        cjin_procedure::holding_keys(world.config, world.top, world.repo, &states, world.rows,
+            world.runners, world.store, test).unwrap()
+    });
+    assert!(keys.is_empty(), "holding keys: {keys:?}");
+    let (second, result) = repo.prove("rit", None, false, true);
+    result.unwrap();
+    assert!(ran(&second).iter().any(|id| id == test), "{}", second.text());
+}
+
+#[test]
+fn holding_keys_do_not_place_an_unzoned_product_doc_test_at_the_repository() {
+    let test = "rs:top/doc/top::src/governor.rs - Governor (line 13)";
+    let file = "top/src/governor.rs";
+    let key = format!("{}unzoned-pass", cjin_store::CARGO_EVIDENCE);
+    let mut repo = Repo::new();
+    repo.cargo_roots.push("top".into());
+    repo.inline.insert(test.into(), file.into());
+    repo.states.insert(file.into(), "1".into());
+    repo.base.insert(file.into(), "1".into());
+    repo.texts.insert(file.into(), "plain body\n".into());
+    let rows = [cjin_rows::Row::new(cjin_rows::WT, file, "1")];
+    cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
+        test, key: &key, rows: &rows, duration_ms: Some(1), platform: "",
+        outcome: "pass", output: "", caller: "", group: None, reason: None,
+    }], &[]).unwrap();
+
+    let keys = repo.with_world(|world| {
+        let registrations = world.store.registrations_of(&[test.into()]).unwrap();
+        assert!(registrations.by_test[test].contains_key(&key));
+        let states = world.repo.file_states(world.top).unwrap();
+        cjin_procedure::holding_keys(world.config, world.top, world.repo, &states, world.rows,
+            world.runners, world.store, test).unwrap()
+    });
+    assert!(keys.is_empty(), "unzoned product doc test held keys: {keys:?}");
+}
+
+#[test]
 fn clearable_keys_includes_a_stored_error_on_holding_and_other_code() {
     let mut repo = repo_with_doc_test();
     repo.edit("a/src/governor.rs", "2");
@@ -56,11 +108,11 @@ fn clearable_keys_includes_a_stored_error_on_holding_and_other_code() {
         let (mut holding, clearable) = repo.with_world(|world| {
             let states = world.repo.file_states(world.top).unwrap();
             let registrations = world.store.registrations_of(&[TEST.into()]).unwrap();
-            let groups = cjin_store::groups_for(world.store,
-                registrations.by_test.values().flatten().flat_map(|(_, rows)| rows.iter())).unwrap();
             let observations = world.store.observations_of(&[TEST.into()]).unwrap();
-            (cjin_procedure::holding_keys(world.config, &states, world.rows, TEST, &registrations, &groups),
-                cjin_procedure::clearable_keys(TEST, &observations, &|id| world.store.output_for(id)).unwrap())
+            (cjin_procedure::holding_keys(world.config, world.top, world.repo, &states, world.rows,
+                world.runners, world.store, TEST).unwrap(),
+                cjin_procedure::clearable_keys(TEST, &observations, registrations.unreadable_inputs.get(TEST),
+                    &|id| world.store.output_for(id)).unwrap())
         });
         holding.sort();
         if !edit {
@@ -94,10 +146,8 @@ fn holding_keys_and_prove_agree_on_a_stored_doc_test_error() {
         repo.edit("b/src.py", "2");
         let keys = repo.with_world(|world| {
             let states = world.repo.file_states(world.top).unwrap();
-            let registrations = world.store.registrations_of(&[TEST.into()]).unwrap();
-            let groups = cjin_store::groups_for(world.store,
-                registrations.by_test.values().flatten().flat_map(|(_, rows)| rows.iter())).unwrap();
-            cjin_procedure::holding_keys(world.config, &states, world.rows, TEST, &registrations, &groups)
+            cjin_procedure::holding_keys(world.config, world.top, world.repo, &states, world.rows,
+                world.runners, world.store, TEST).unwrap()
         });
         assert_eq!(!keys.is_empty(), holds, "{label}: holding keys: {keys:?}");
         let (report, proved) = repo.prove("zut", Some("a"), false, false);

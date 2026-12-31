@@ -12,5 +12,6 @@ cjin-runner = { path = "../cjin-runner" }
 cjin-store = { path = "../cjin-store" }
 
 [dev-dependencies]
+cjin-store-contract = { path = "../cjin-store-contract" }
 runner-fake = { path = "../runner-fake" }
 store-memory = { path = "../store-memory" }

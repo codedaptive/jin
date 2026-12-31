@@ -2,18 +2,25 @@ use super::{cargo, Cargo};
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn clean_packages(&self, workspace: &Path, manifest: &str, packages: &[String], reason: &str, end: Option<std::time::Instant>) -> Result<(), String> {
-        let mut clean = std::process::Command::new(cargo());
-        clean.envs(super::no_wrappers::no_wrappers());
-        clean.envs(self.target_env(workspace));
-        clean.current_dir(self.ctx.evaluator.top()).args(["clean", "--profile", "test", "--manifest-path", manifest]);
-        if self.locked(workspace) {
-            clean.arg("--locked");
+    pub(super) fn clean_packages(&self, workspace: &Path, manifest: &str, packages: &[String], reason: &str) -> Result<(), cjin_runner::StepFault> {
+        let mut clean = procio::Cmd::new(cargo());
+        clean.env = super::no_wrappers::no_wrappers().into_iter().chain(self.target_env(workspace))
+            .map(|(k, v)| (k.into(), v.into())).collect();
+        let top = self.ctx.evaluator.top();
+        clean.cwd = Some(top.into());
+        clean.args = ["clean", "--profile", "test", "--manifest-path", manifest].map(Into::into).into();
+        let locked = self.locked(workspace);
+        if locked {
+            clean.args.push("--locked".into());
         }
         for package in packages {
-            clean.args(["-p", package]);
+            clean.args.extend(["-p", package].map(std::ffi::OsString::from));
         }
-        cjin_runner::run_bounded(&mut clean, end)?.output("cargo clean", reason)?;
+        let mut ended = cjin_runner::run_bounded(&clean)?;
+        self.bound_faults.keep(&super::fault_key::fault_key(workspace), &mut ended);
+        let seen = ended.seen;
+        ended.output("cargo clean", reason)
+            .map_err(|e| super::workspace_run_fault::workspace_run_fault(top, locked, e, seen))?;
         Ok(())
     }
 }

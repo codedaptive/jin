@@ -25,7 +25,7 @@ fn report_distinguishes_ran_from_disputed_answers() {
     let ran = Ran {
         case: case("b"),
         outcome: "fail".into(),
-        seconds: 1.,
+        seconds: Some(1.),
         why_error: String::new(), reason: None,
         output: "bad".into(),
         result_id: "2".into(),
@@ -33,7 +33,7 @@ fn report_distinguishes_ran_from_disputed_answers() {
         reads: vec![],
         compiled: Default::default(),
         why: vec!["src/lib.rs".into()],
-        duration_ms: 1000,
+        duration_ms: Some(1000), file_duration_ms: None,
     };
     let r = Report {
         exit: 1,
@@ -42,6 +42,7 @@ fn report_distinguishes_ran_from_disputed_answers() {
             case("a"),
             Answer {
                 outcome: "disputed".into(),
+                reason: None,
                 result_id: "1".into(),
                 message: "child failed".into(),
             },
@@ -84,11 +85,11 @@ fn reports_bound_only_failure_messages_in_both_formats() {
         match source {
             "ran" => report.ran.push(Ran {
                 case: case(source), outcome: outcome.into(), output: output.clone(), result_id: "1".into(),
-                why_error: String::new(), reason: None, seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(),
-                why: vec![], duration_ms: 0,
+                why_error: String::new(), reason: None, seconds: Some(0.), rows: vec![], reads: vec![], compiled: Default::default(),
+                why: vec![], duration_ms: Some(0), file_duration_ms: None,
             }),
             "answered" => report.answered.push((case(source), Answer {
-                outcome: outcome.into(), result_id: "2".into(), message: output.clone(),
+                outcome: outcome.into(), reason: None, result_id: "2".into(), message: output.clone(),
             })),
             _ => report.pending.push((case(source), vec![])),
         }
@@ -126,7 +127,7 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
         report.ran.push(Ran {
             case: TestCase { id: name.into(), runner: "p".into(), kind: TestKind::Pytest { node: name.into() } },
             outcome: "fail".into(), output: input, result_id: "1".into(), why_error: String::new(), reason: None,
-            seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+            seconds: Some(0.), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None,
         });
         let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(json["tests"][0]["message"], format!("{notice}{shown}"), "{name}");
@@ -149,20 +150,28 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
         ("fault", false, false, true, 0, false, 4),
         ("fault outranks work left", false, false, true, 1, true, 4),
         ("refusal outranks work left", false, true, false, 1, true, 4),
+        ("early fault outranks tests not yet known", false, false, true, 0, true, 4),
+        ("late fault with tests not yet known", false, false, true, 0, true, 5),
+        ("late fault with no work left", false, false, true, 0, false, 4),
     ] {
         let mut report = Report { remaining, total_unknown: unknown, ..Default::default() };
         if failure {
             let case = TestCase { id: "p:x".into(), runner: "p".into(), kind: TestKind::Pytest { node: "x".into() } };
             if name == "ran failure" {
-                report.ran.push(Ran { case, outcome: "fail".into(), why_error: String::new(), reason: None, seconds: 0., result_id: "r".into(),
-                    output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0 });
+                report.ran.push(Ran { case, outcome: "fail".into(), why_error: String::new(), reason: None, seconds: Some(0.), result_id: "r".into(),
+                    output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(0), file_duration_ms: None });
             } else {
-                report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
+                report.answered.push((case, Answer { outcome: "fail".into(), reason: None, result_id: "r".into(), message: String::new() }));
             }
         }
         report.refusal = refusal.then(|| "unseen".into());
         if fault {
-            report.add_fault(cjin_cases::ToolFault::new("git", "run git"));
+            let fault = cjin_cases::ToolFault::new("git", "run git");
+            if matches!(name, "late fault with tests not yet known" | "late fault with no work left") {
+                report.add_late_fault(cjin_report::LateFault { fault, met: std::time::Instant::now() });
+            } else {
+                report.add_fault(fault);
+            }
         }
         assert_eq!(exit_code(&report), expected, "{name}");
     }
@@ -180,13 +189,14 @@ fn report_fault_is_last_in_text_and_structured_in_json() {
         ("duplicate", vec![git.clone(), git], vec![git_line], git_json),
         ("none", vec![], vec![], serde_json::Value::Null),
     ] {
-        let mut report = Report::default();
+        let mut report = Report { exit: if name == "none" { 0 } else { 4 }, ..Report::default() };
         for fault in faults {
             report.add_fault(fault);
         }
         let text = report.text();
         let mut lines = text.lines();
-        assert_eq!(lines.next(), Some("0 tests: 0 answered, 0 ran, 0 remaining. exit 0"), "{name}");
+        let summary = if name == "none" { "0 tests: 0 answered, 0 ran, 0 remaining. exit 0" } else { "0 tests: 0 answered, 0 ran, 0 remaining. exit 4" };
+        assert_eq!(lines.next(), Some(summary), "{name}");
         assert_eq!(lines.collect::<Vec<_>>(), expected_lines, "{name}");
         let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(value.get("fault"), Some(&expected_json), "{name}");
@@ -215,10 +225,11 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
         serde_json::json!({
             "exit": 4, "inventory": 1, "answered": 0, "ran": 0, "skipped": [], "remaining": 1,
             "tests": [{"test": "p:t", "outcome": "unproven", "result_id": null, "answered": false,
-                       "disputed": false, "seconds": 0.0, "why": ["new test"]}],
+                       "disputed": false, "seconds": null, "why": ["new test"]}],
             "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
-            "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null,
-            "check_deadline": null
+            "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null,
+            "check_deadline": null, "stop_line": null, "work_stopped": null, "set_aside": null,
+            "default_base": null
         })
     );
 }
@@ -253,6 +264,30 @@ fn sparse_picks_are_named_in_order_without_results_or_an_error() {
 }
 
 #[test]
+fn default_base_in_text_and_json() {
+    let fork = "no upstream: taken against the fork point from develop (abc1234); give --base <rev> to take another";
+    let head = "no upstream and no develop: taken against HEAD; give --base <rev> to prove committed work";
+    let size = "size: this proof runs 3 tests.";
+    let summary = "0 tests: 0 answered, 0 ran, 0 remaining. exit 0";
+    let plan_summary = "plan: nothing was listed, run or written; how many tests would run is the size line's to say. exit 0";
+    let mut fault = Report { exit: 4, size: Some(size.into()), default_base: Some(fork.into()), ..Report::default() };
+    fault.add_fault(cjin_cases::ToolFault::new("git", "run git"));
+    for (name, report, expected, line) in [
+        ("fork", Report { size: Some(size.into()), default_base: Some(fork.into()), ..Report::default() }, vec![size, fork, summary, fork], Some(fork)),
+        ("head", Report { size: Some(size.into()), default_base: Some(head.into()), ..Report::default() }, vec![size, head, summary, head], Some(head)),
+        ("given base or upstream", Report { size: Some(size.into()), ..Report::default() }, vec![size, summary], None),
+        ("fault", fault, vec![size, fork, "0 tests: 0 answered, 0 ran, 0 remaining. exit 4", fork, "tool fault: git; slower path: run git"], Some(fork)),
+        ("stop", Report { exit: 1, size: Some(size.into()), default_base: Some(head.into()), stop_line: Some("x failed".into()), ..Report::default() }, vec![size, head, "0 tests: 0 answered, 0 ran, 0 remaining. exit 1", head, "x failed"], Some(head)),
+        ("no size", Report { default_base: Some(fork.into()), ..Report::default() }, vec![summary, fork], Some(fork)),
+        ("plan", Report { plan: true, size: Some(size.into()), default_base: Some(head.into()), ..Report::default() }, vec![size, head, plan_summary, head], Some(head)),
+    ] {
+        assert_eq!(report.text().lines().collect::<Vec<_>>(), expected, "{name}");
+        let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(json.get("default_base"), Some(&serde_json::json!(line)), "{name}");
+    }
+}
+
+#[test]
 fn the_size_comes_first_in_the_text_and_is_in_the_json() {
     let report = Report { size: Some("size: this proof runs 3 tests.".into()), ..Default::default() };
     assert!(report.text().starts_with("size: this proof runs 3 tests.\n"), "{}", report.text());
@@ -264,10 +299,10 @@ fn the_size_comes_first_in_the_text_and_is_in_the_json() {
 fn text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_what_was_refused() {
     let case = |id: &str| TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } };
     let ran = cjin_report::Ran {
-        case: case("p:ran"), outcome: "pass".into(), why_error: String::new(), reason: None, seconds: 0.1, result_id: "1".into(),
-        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 100,
+        case: case("p:ran"), outcome: "pass".into(), why_error: String::new(), reason: None, seconds: Some(0.1), result_id: "1".into(),
+        output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: Some(100), file_duration_ms: None,
     };
-    let answer = cjin_report::Answer { outcome: "pass".into(), result_id: "2".into(), message: String::new() };
+    let answer = cjin_report::Answer { outcome: "pass".into(), reason: None, result_id: "2".into(), message: String::new() };
     let report = Report {
         ran: vec![ran],
         answered: vec![(case("p:answered"), answer)],
@@ -301,4 +336,12 @@ fn r68_a_plan_report_ends_without_a_count_it_does_not_know() {
     assert!(text.ends_with("plan: nothing was listed, run or written; how many tests would run is the size line's to say. exit 0"), "{text}");
     let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
     assert!(json["inventory"].is_null(), "{json}");
+}
+
+#[test]
+fn wide_reason_in_text_and_json() {
+    let report = Report { wide: Some("full set, Ting not installed".into()), ..Report::default() };
+    assert_eq!(report.text(), "0 tests: 0 answered, 0 ran, 0 remaining. full set, Ting not installed. exit 0");
+    let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+    assert_eq!(json["wide"], "full set, Ting not installed");
 }

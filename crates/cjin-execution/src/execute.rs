@@ -1,7 +1,8 @@
+use super::compiler_tool::{compiler_tool, IN_PLACE};
 use super::{Command, Execution, Refused, Stop};
 use cjin_cases::TestCase;
 use cjin_rows::{session, Row, DECL, ENV};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{MetFault, RunError, StopKind, TestRun};
 
 pub fn execute(
     ctx: &Execution<'_>,
@@ -13,95 +14,92 @@ pub fn execute(
     inputs_not_known: &dyn Fn(&str),
     faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
-    let Command { program, tests, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked } = command;
+    let Command { program, tool_run, cases, ids, file, args, cwd, mut env, mut rows, mut graph, grace, mut untracked, rewrites } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, true);
-    for var in &ctx.config.caller_env {
-        rows.push(ctx.evaluator.now(ENV, var));
-    }
-    let mut early_notes = Vec::new();
-    if cfg!(target_os = "macos") {
-        env.retain(|(name, _)| name != "JIN_SYSTEM_TOOLS" && name != "JIN_BUILT");
-        env.push(("JIN_SYSTEM_TOOLS".into(), "*".into()));
-        match super::built_folders::built_folders(
-            ctx.evaluator.top(), ctx.state, &env, &|key| std::env::var_os(key),
-        ) {
-            Ok(folders) => env.push(("JIN_BUILT".into(), folders)),
-            Err(folder) => early_notes.push(format!(
-                "{} (inputs not known: JIN_BUILT cannot hold this folder): results cover every tracked file for {}",
-                folder.display(), tests.join(", "),
-            )),
-        }
+    rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
+    if cfg!(target_os = "macos") && ctx.tools.is_some() && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
+        env.push(("JIN_SYSTEM_TOOLS".into(), [IN_PLACE, &["*"]].concat().join(":")));
     }
     let (limit, by_bound) = cjin_runner::test_limit(cases);
-    let quiet = quiet.filter(|_| cases > 1);
-    let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet);
-    ctx.register_utilities(&mut run, &mut rows);
-    let (causes, untraced) = unseen::unseen(
-        ctx, &run.unseen, &run.created, &mut rows, &case.runner, &tests,
-        matches!(&case.kind, cjin_cases::TestKind::Cargo { kind, .. } if kind == "doc"), &mut early_notes,
-    );
-    if let Some(line) = &untraced { faulted(line); }
-    let told = run.told;
-    let stopped = (run.over_limit || told) && run.code.is_none();
-    let by_bound = by_bound || told;
-    let bounded = || RunError::Bounded {
-        message: super::verdict::bound_message(&case.id, limit, told), kept: vec![None; cases.max(1)],
-    };
-    if stopped && by_bound && cases < 2 {
-        return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows, output: run.output, changed: Vec::new() }));
+    super::refuse_launch::refuse_launch(&case.id, &rows)?;
+    let begun = std::time::Instant::now();
+    let mut run = ctx.tracer.trace(&program, &args, &cwd, &keep, &env, limit + grace, ctx.tools);
+    if let Some(met) = super::no_temp_folder::no_temp_folder(&run) {
+        return Err(super::not_started_fault::not_started_fault(met));
     }
-    let stop = match () {
-        _ if stopped && by_bound => Some(Stop::Bound),
-        _ if run.quiet && run.code.is_none() => Some(Stop::Quiet),
-        _ => None,
-    };
-    let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
+    let not_started = run.fault.clone().filter(|_| run.code.is_none());
+    if not_started.is_none() && !run.refused {
+        ctx.permit.started();
+    }
+    let (launched, line) = (program.to_string_lossy(), [&[program.to_string_lossy().into_owned()], args.as_slice()].concat().join(" "));
+    let (fault, bound_hit) = super::unfinished_fault::unfinished_fault(
+        &mut run, (!by_bound).then(|| begun + limit), cjin_runner::deadline(), cjin_runner::stop_requested_at(), &launched, &line,
+    );
+    let ended = super::ended_kind::ended_kind(&run, by_bound).or(bound_hit.then_some(StopKind::Bound));
+    let stopped = (run.over_limit || run.told || bound_hit) && run.code.is_none();
+    let cut = ended.filter(|_| stopped && (by_bound || run.told || bound_hit));
+    let late = super::late_start::late_start(not_started.as_ref(), cjin_runner::deadline(), &launched, &line);
+    if let Some(start) = not_started.filter(|_| late.is_none() && !run.told) {
+        return Err(super::not_started_fault::not_started_fault(MetFault::new(&launched, &line, &start.cause, &start.reason, start.met)));
+    }
+    if let Some(stop) = late.as_ref().map(|_| ended.unwrap_or(cjin_runner::StopKind::Bound)).or(cut.filter(|_| cases < 2 || run.refused)) {
+        let error = super::stop_error::stop_error(&case.id, limit, stop, cases, run.refused, late);
+        return Err(Box::new(Refused { error, inputs: ctx.read_rows(&run).rows }));
+    }
+    let stop = cut.map(Stop::Cut);
+    ctx.register_utilities(&mut run, &mut rows);
+    let mut causes = Vec::new();
+    for entry in &run.unseen {
+        match compiler_tool(entry) {
+            Some(path) if ctx.evaluator.private(std::path::Path::new(path))
+                || ctx.evaluator.is_output(std::path::Path::new(path), &run.created, ctx.tracked) => {}
+            Some(path) => rows.push(ctx.evaluator.now(cjin_rows::OUT, path)),
+            None => causes.push(entry.as_str()),
+        }
+    }
+    let interpreters = super::interpreters::interpreters(ctx, &run, program.as_ref(), tool_run, &mut causes);
+    causes.sort_unstable();
+    causes.dedup();
+    let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit, cases < 2);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
+    let lost = super::missing_file::missing_file(case, &file, &run, &outcome);
     ctx.evaluator.forget();
-    let mut shared = std::collections::BTreeSet::new();
-    let mut derived = Vec::new();
-    let mut built = Vec::new();
+    let (mut shared, mut derived, mut built) = (std::collections::BTreeSet::new(), Vec::new(), Vec::new());
     let (mut changed, mut refusal, mut notes) = (None, None, Vec::new());
     let scans = classify(super::TraceInputs {
-        code: run.code, stop, named: &run.named, processes: &run.processes, unseen: &run.unseen, created: &run.created,
-        writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
-        rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
+        code: run.code, stop, ended, output: &run.output, named: &run.named, processes: &run.processes, created: &run.created,
+        writes: &run.writes, reads: &mut run.reads, failed_reads: &mut run.unresolved, kinds: &mut run.kinds, shared: &mut shared,
+        programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,
     });
-    notes.extend(early_notes);
-    if !notes.is_empty() || untraced.is_some() {
-        built.extend(super::widest_cover::widest_cover(ctx));
+    run.unresolved.retain(|path| run.reads.contains(path));
+    let unknown_bases = causes.iter().filter_map(|entry| entry.strip_suffix(" (UnknownBase)").map(std::path::Path::new));
+    notes.extend(interpreters.iter().map(|image| image.as_path()).chain(unknown_bases).map(|image|
+        super::interpreter_note::interpreter_note(image, &ids, &file, &ctx.config.feedback.per_case)));
+    if !notes.is_empty() {
+        built.extend(super::widest_cover::widest_cover(ctx).map_err(super::cover_fault::cover_fault)?);
     }
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&built).chain(&read.rows).cloned().collect();
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
-    let mut changed: Vec<_> = changed.into_iter().collect();
-    for name in super::changes::edited(ctx, &inputs, &read.outputs, &run, started) {
-        if !changed.contains(&name) { changed.push(name); }
+    let (edit, mark) = super::changes::edited(ctx, &inputs, &read.outputs, &run, started, rewrites.as_ref());
+    let unkept = changed.map(cjin_runner::Unkept::Changed).or(edit);
+    let refusal = refusal.or_else(|| mark.as_ref().map(|met| met.cause.clone()));
+    let scan_error = super::scan_error::scan_error(&run, scans);
+    let (untraced, held) = super::check::observations(&case.id, &ids, &launched, &causes, scan_error, unkept, refusal);
+    if let Some(untraced) = untraced {
+        faulted(&untraced);
     }
-    let scan_error = scans.err().map(|error| {
-        if run.code.is_none() && !run.why.is_empty() {
-            format!("{} before pytest could finish recording: {error}", run.why)
-        } else {
-            error
-        }
-    });
-    if !stopped || stop.is_some() {
-        let checked = super::check::observations(&case.id, &causes, scan_error, changed.first().map(String::as_str), refusal);
-        if checked.is_err() && stop == Some(Stop::Bound) {
-            return Err(Box::new(Refused { error: bounded(), inputs, changed, output: run.output }));
-        }
-        match checked {
-            Ok(Some(fault)) => faulted(&fault),
-            Ok(None) => {}
-            Err(error) => return Err(Box::new(Refused { error, inputs, changed, output: run.output })),
-        }
-        for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
-            protected(&program);
-        }
+    for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()).iter()
+        .filter(|program| !interpreters.contains(std::path::Path::new(program))) {
+        protected(program);
+    }
+    if let Some(error) = held.filter(|_| mark.is_some() || !stopped || stop.is_some()) {
+        let error = super::held_error::held_error(&case.id, limit, cases, error, cut, fault, mark);
+        return Err(Box::new(Refused { error, inputs }));
     }
     let leftovers = read.outputs.into_iter()
         .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)
@@ -119,7 +117,7 @@ pub fn execute(
             .cloned().collect();
         startup = members.iter().map(|r| (r.kind.clone(), r.name.clone())).collect();
         if !members.is_empty() {
-            graph = Some((format!("{}:startup", case.runner), members));
+            graph = Some((format!("startup:{}", case.runner), members));
         }
     }
     rows.extend(read.rows.into_iter().filter(|r| !startup.contains(&(r.kind.clone(), r.name.clone()))));
@@ -130,20 +128,21 @@ pub fn execute(
     });
     rows.sort();
     rows.dedup_by(|a, b| a.kind == b.kind && a.name == b.name);
+    if let Some(file) = lost {
+        return Err(Box::new(Refused { error: RunError::file_not_found(&case.id, &file), inputs }));
+    }
     if missing {
-        return Err(Box::new(Refused { error: RunError::gone(&case.id), inputs, changed: Vec::new(), output: run.output }));
+        return Err(Box::new(Refused { error: RunError::gone(&case.id), inputs }));
     }
     for note in notes { inputs_not_known(&note); }
     untracked.extend(read.untracked);
     untracked.sort();
     untracked.dedup();
-    Ok(TestRun { reason, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, untracked })
+    Ok(TestRun {
+        reason, fault, input_gap: 0, leftovers, outcome, why, output: run.output,
+        duration_ms: i64::try_from(run.wall.as_millis()).ok(), file_duration_ms: None, rows, group, untracked,
+    })
 }
-
-const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
-
-#[path = "unseen.rs"]
-mod unseen;
 
 #[cfg(test)]
 #[path = "execute_tests.rs"]

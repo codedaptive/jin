@@ -21,7 +21,6 @@ pub fn find_first_file_ex_w() -> Option<Patch> {
     Some(Patch { ntdll: false, name: c"FindFirstFileExW", hook: hook as *const () as usize })
 }
 
-/// Lists as asked, then records the folder the pattern lists (or the name, for a pattern without a wildcard).
 unsafe extern "system" fn hook(pattern: *const u16, level: i32, information: *mut c_void, search: i32,
     filter: *const c_void, flags: u32) -> Handle {
     let Some(original) = ORIGINAL.get().copied() else { return INVALID_HANDLE_VALUE };
@@ -31,7 +30,9 @@ unsafe extern "system" fn hook(pattern: *const u16, level: i32, information: *mu
         |_| {
             // SAFETY: the caller's NUL-terminated pattern, which the call has just read.
             if let Some(pattern) = unsafe { wide_cstr(pattern) } {
-                record_path(listed_folder(pattern), "path");
+                let folder = listed_folder(pattern.clone());
+                let kind = if folder == pattern { "probe" } else { "list" };
+                record_path(folder, kind);
             }
         },
     )

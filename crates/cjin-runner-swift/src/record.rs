@@ -28,12 +28,8 @@ impl Record {
                 files: serde_json::from_value(built["files"].clone()).ok()?,
             });
         }
-        let products = match value.get("products") {
-            Some(products) => serde_json::from_value(products.clone()).ok()?,
-            None => BTreeMap::new(),
-        };
         Some(Self {
-            products,
+            products: serde_json::from_value(value.get("products")?.clone()).ok()?,
             commit: value["commit"].as_str()?.into(), manifest: value["manifest"].as_str()?.into(),
             resolved: value["resolved"].as_str()?.into(), targets,
         })

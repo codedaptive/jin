@@ -11,6 +11,22 @@ fn stored_kinds_and_path_states_are_stable() {
     assert_eq!((ABSENT, DIRECTORY), ("-", "d"));
 }
 
+macro_rules! build_group_rows {
+    ($( $test:ident: $name:literal => $expected:literal ),+ $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                assert_eq!(is_build_group(&Row::new(GROUP, $name, "hash")), $expected);
+            }
+        )+
+    };
+}
+
+build_group_rows! {
+    build_group_startup: "build:startup" => true,
+    build_group_swift_startup: "swift:startup" => false,
+}
+
 #[test]
 fn hashes_the_git_blob_header_as_well_as_the_bytes() {
     assert_eq!(blob_id(b""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391");

@@ -1,17 +1,20 @@
 use super::Report;
 
 pub fn exit_code(report: &Report) -> i32 {
-    if report.disputed_receipt
-        || report.build_failed
-        || report.ran.iter().any(|r| !matches!(r.outcome.as_str(), "pass" | "skipped"))
-        || report.answered.iter().any(|(_, a)| !matches!(a.outcome.as_str(), "pass" | "skipped"))
-    {
-        1
-    } else if !report.faults.is_empty() || report.refusal.is_some() {
-        4
-    } else if report.remaining > 0 || report.stopped || (report.total_unknown && !report.plan) || report.unkept_receipt {
-        5
-    } else {
-        0
+    if has_failure(report) {
+        return 1;
     }
+    if report.faults_outrank() || report.shown_refusal().is_some() {
+        return 4;
+    }
+    if report.told || report.remaining > 0 || report.total_unknown || report.bound_left_unknown || report.unkept_line.is_some() {
+        return 5;
+    }
+    if report.faults.is_empty() { 0 } else { 4 }
+}
+
+fn has_failure(report: &Report) -> bool {
+    report.disputed_receipt
+        || report.ran.iter().any(|r| crate::failed::failed(&r.outcome))
+        || report.answered.iter().any(|(_, a)| crate::failed::failed(&a.outcome))
 }

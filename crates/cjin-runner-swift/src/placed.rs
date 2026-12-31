@@ -1,9 +1,4 @@
-use super::run_folder::RunFolder;
+use cjin_ting::{Declaration, NotReady};
+use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Default)]
-pub(super) enum Place {
-    #[default]
-    Undecided,
-    Run(RunFolder),
-    State,
-}
+pub(crate) type Placed = BTreeMap<(String, BTreeSet<String>), BTreeMap<String, Result<Vec<Declaration>, NotReady>>>;

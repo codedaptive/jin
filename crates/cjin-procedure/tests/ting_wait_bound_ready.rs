@@ -1,0 +1,11 @@
+// codechi:test zit
+mod stand_ins;
+#[macro_use]
+#[path = "stand_ins/bound_wait.rs"]
+mod bound_wait;
+
+use cjin_ting::NotReady;
+
+bound_wait_case!(ready_at_bound_stops_before_any_test, ["b/src.py", "b/test_b.py"],
+    "roots not listed: py:a, rs:a.", ["left_out_files", "files"],
+    Some(NotReady::Stale("a/src.py".into())), None);
