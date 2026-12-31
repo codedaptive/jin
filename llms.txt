@@ -1,12 +1,12 @@
 # Code Chi Jin
 
 > Run `cjin prove --level <word>` where you would have run tests. Jin runs the tests a change needs, answers the
-> rest from receipts, says what it did not run and why, and exits with a code. It stands on Code Chi Ting. Version
-> 2.0.15, for macOS, Linux and Windows.
+> rest from receipts, says what it did not run and why, and exits with a code. It stands on Code Chi Ting. For
+> macOS, Linux and Windows.
 
 ## Start here
 
-- [README](README.md): install, first success in five minutes, commands, `jin.toml`, exit codes.
+- [README](README.md): first proof, install, reading the result, when Ting is not ready, commands, `jin.toml`.
 - [Agent guide](AI_START_HERE.md): when Jin helps, what not to promise, how to act on the result.
 - [Specification](docs/spec/SPEC-jin.md): every rule, numbered.
 
@@ -15,14 +15,17 @@
 After an edit to code or tests. Jin runs only the tests the change reaches, at the level asked for and below, in the
 zones the change touches or the one `--zone` names, never chosen by the current folder. Untouched code is trusted;
 a test with no stored result that no change reaches is not run. A receipt goes stale only when the code it covers or
-the test is edited, never because a tool or package changed. Without a ready Ting (1.0.1 or later), `prove` runs
-wide: every test of the touched zones whose stored result does not hold, said as `full set, Ting not used: <reason>`.
+the test is edited, never because a tool or package changed. An installed Ting that is not ready makes `prove` wait
+within one bounded wait, then run nothing and end as the tool fault `ting-not-ready` (exit 4). Only with no `ccting`
+installed at all does `prove` run wide: every test of the touched zones whose stored result does not hold, said as
+`full set, Ting not installed`. Index each checkout: in a new worktree or clone, run `ccting sync <checkout>` once
+before its first proof.
 
 ## How to work with it
 
 - Read `jin.toml`: `levels` (lowest first), `[[zone]]` tables (`name`, `paths`), `[[runner]]` tables (`name`, `kind`
-  of `cargo`, `pytest` or `swift`, `roots`), and the optional `outside`, `caller_env`, `[limits]` (`test`, default
-  30 seconds; `build`, default 6 minutes) and `[feedback]`.
+  of `cargo`, `pytest` or `swift`, `roots`), and the optional `outside`, `caller_env`, `[limits]` (`test` and
+  `build`), `watch` (opt-in) and `[feedback]`. The specification, rule 2.8, gives the defaults.
 - `cjin --help` lists every verb and option; each verb answers `--help`. `cjin --version` prints the version.
 - `cjin init` drafts `jin.toml` (levels, a runner table for each Cargo, Python or Swift project at the root, and the
   zone map, a whole folder when all its files go to one zone) and never changes a map or runner tables that exist.
@@ -35,7 +38,9 @@ wide: every test of the touched zones whose stored result does not hold, said as
   line each one needs, for test files only. The line goes on the first lines, before any code (`#![cfg(unix)]` is
   code). Committing declarations selects nothing. For a test Ting cannot place, it gives the line of the one file the
   build says holds it, or says it is left out until Ting's index places it, naming `ccting grep`.
-- Run `cjin prove --level <word>` after an edit. `--plan` says what would run. `cjin proven --level <word>` checks
+- Run `cjin prove --level <word>` after an edit. `--plan` says what would run; a plan is not a pass, and counts it
+  cannot know are "not yet known". `--base <rev>` sets what a zone with no receipt is compared with; when the size
+  line says `taken against HEAD`, committed work was not part of the change. `cjin proven --level <word>` checks
   receipts with nothing run. `--include-ignored` also picks Cargo's `#[ignore]` tests. `--json` gives the report as
   JSON.
 - Accept "held, not run". Never rerun to be sure: a test whose stored result holds is never run again, pass or fail.
@@ -43,7 +48,8 @@ wide: every test of the touched zones whose stored result does not hold, said as
   the call's first file starts even when its earlier durations exceed the time left, later ones that do wait. A
   running test the bound stops runs again on the next call, and leaves nothing running. Tests that finished are
   saved before the call ends. On exit 5, repeat the same command; the tool fault `no-progress` means the bound left
-  no time to make progress. `--jobs <n>` runs test files at once.
+  no time to make progress: give a larger bound or none. After exit 1 or another tool fault, fix what it names
+  first. `--jobs <n>` runs test files at once.
 - Act on the last lines of output.
 
 ## Exit codes

@@ -1,6 +1,6 @@
 # Changelog
 
-## Jin 2.0.18 candidate
+## Jin 2.0.18
 
 - Jin uses ccsrv-db 1.2.0 with the public ccstorlib build of PersistenceKit for the local test cache.
 - Jin checks Swift listings again after a failure. A failed Swift listing cannot establish that a test result still holds.

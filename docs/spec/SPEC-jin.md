@@ -3115,8 +3115,9 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   The records that no run can make again stand wherever Jin can read them as written, and nothing in this rule
   removes them: a stored dispute, failure or error, a finding, and a `forget` reason. [creator]
 - **A store set aside.** This Jin's schema, 22, starts fresh: no step leads into it from an earlier schema, so Jin
-  uses no store an earlier Jin wrote. A store of any schema an earlier Jin wrote is set aside. Jin leaves such a
-  store unchanged except for rule 8.6's protection of secrets: a variable value kept in it is replaced by its digest,
+  uses no store an earlier Jin wrote. A store of any schema an earlier Jin wrote through the storage library is set
+  aside; a store from before the storage library is not, and is refused as above. Jin leaves a store it sets aside
+  unchanged except for rule 8.6's protection of secrets: a variable value kept in it is replaced by its digest,
   since a store never holds the value, and Jin changes nothing else in it. Jin reads nothing from it, keeps its
   results in a new store beside it, and names the store set aside once, by its path. Its derived records are rebuilt
   as work happens. Its disputes, failures and errors, findings and reasons stay in it unchanged and are no longer
