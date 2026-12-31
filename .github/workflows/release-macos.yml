@@ -96,7 +96,7 @@ jobs:
           fi
           ASSET="cjin-${VERSION}-macos-${{ matrix.arch }}.tar.gz"
           cp "$BIN" cjin
-          tar -czf "$ASSET" cjin LICENSE README.md
+          tar -czf "$ASSET" cjin LICENSE NOTICES README.md
           echo "ASSET=$ASSET" >> "$GITHUB_ENV"
 
       - name: Upload asset

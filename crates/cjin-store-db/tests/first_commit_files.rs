@@ -20,7 +20,7 @@ fn raw(path: &Path, version: i32, mode: OpenMode) -> Db {
         table("build_writes", vec![C::text("unit"), C::text("files")], &["unit"]),
         table("holds", vec![C::text("holder"), C::text("name"), C::text("what"), C::text("id"), C::int("serial")], &["holder", "name", "what", "id"]),
     ];
-    Db::open(path, &SchemaDeclaration::new("ccjin", version, tables), mode).unwrap()
+    Db::open(path, &SchemaDeclaration::new("ccjin", version, tables), mode, &cjin_store_db::db_options().unwrap()).unwrap()
 }
 
 fn identity(path: &Path, value: Option<&str>) {

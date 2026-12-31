@@ -1,4 +1,5 @@
-use super::{backend_error::backend_error, open_error::open_error, recorded_first_commit::recorded_first_commit, schema::schema, schema_versions::{FIRST_COMMIT, VERSION}};
+use super::{backend_error::backend_error, recorded_first_commit::recorded_first_commit, schema::schema};
+use super::schema_versions::{FIRST_COMMIT, VERSION};
 use ccsrv_db::{Db, DbError, OpenMode};
 use cjin_store::{check_first_commit, OpenError};
 use std::path::Path;
@@ -8,7 +9,10 @@ pub(super) fn probe_first_commit(path: &Path, name: &str, first_commit: &str) ->
         return Ok(());
     }
     let read = OpenMode::ReadOnly;
-    let recorded_at = |version| Db::open(path, &schema(read, version), read).and_then(|db| db.read(recorded_first_commit));
+    let options = crate::db_options()?;
+    let recorded_at = |version| {
+        Db::open(path, &schema(read, version), read, &options).and_then(|db| db.read(recorded_first_commit))
+    };
     let answer = match recorded_at(VERSION) {
         Err(DbError::Older { found, .. } | DbError::Newer { found, .. }) if found >= FIRST_COMMIT => recorded_at(found),
         answer => answer,
@@ -16,7 +20,6 @@ pub(super) fn probe_first_commit(path: &Path, name: &str, first_commit: &str) ->
     match answer {
         Ok(recorded) => check_first_commit(path, name, first_commit, &recorded).map(|_| ()),
         Err(DbError::Missing(_) | DbError::Older { .. }) => Ok(()),
-        Err(error @ DbError::Backend(_)) => Err(backend_error(path, error)),
-        Err(error) => Err(open_error(error)),
+        Err(error) => Err(backend_error(path, error)),
     }
 }

@@ -1,5 +1,30 @@
 # Changelog
 
+## Jin 2.0.18 candidate
+
+- Jin uses ccsrv-db 1.2.0 with the public ccstorlib build of PersistenceKit for the local test cache.
+- Jin checks Swift listings again after a failure. A failed Swift listing cannot establish that a test result still holds.
+
+## Jin 2.0.17
+
+Finishes 2.0.16: a node whose test root failed to list is never reported as holding. If you used Jin 2.0.16, expect
+these differences:
+
+- A node that overlaps a root whose listing failed is no longer reported as holding from an earlier receipt, even when
+  the failure surfaced after the node was decided. It stays blocked and the run exits 1.
+- A failed listing of a swift root is now remembered with its reason, as the other runners' failed listings are.
+
+## Jin 2.0.16
+
+Two fixes for proofs that could not know a root's tests. If you used Jin 2.0.15, expect these differences:
+
+- A node whose test root could not be listed no longer gets a receipt and is no longer answered as holding from an
+  earlier one. The run names it (`its tests cannot be known: the last listing of <source> failed ...`) and exits 1.
+  Fix what stopped the listing, then prove again.
+- Tests at other roots of the same repository still run beside the unlistable one.
+- A tracer listing failure ends in exit 1, where 2.0.15 ended in exit 5; it is still not a tool fault.
+- A pytest listing that fails now names its exit code and the last line it printed.
+
 ## Jin 2.0.15
 
 Only a failing test or a failing build stops work now; everything else Jin cannot go around is a tool fault that

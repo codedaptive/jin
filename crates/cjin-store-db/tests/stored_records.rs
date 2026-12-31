@@ -24,7 +24,7 @@ fn raw(path: &Path, mode: OpenMode) -> Db {
         TableDeclaration::new("store_identity", vec![C::int("slot"), C::text("first_commit")], vec!["slot".into()]),
         TableDeclaration::new("holds", vec![C::text("holder"), C::text("name"), C::text("what"), C::text("id"), C::int("serial")], vec!["holder".into(), "name".into(), "what".into(), "id".into()]),
     ];
-    Db::open(path, &SchemaDeclaration::new("ccjin", 22, tables), mode).unwrap()
+    Db::open(path, &SchemaDeclaration::new("ccjin", 22, tables), mode, &cjin_store_db::db_options().unwrap()).unwrap()
 }
 
 #[test]

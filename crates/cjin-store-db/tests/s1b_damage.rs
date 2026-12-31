@@ -22,7 +22,7 @@ fn fixture() -> (TempDir, Db) {
         table("input_sets", vec![C::text("digest"), C::text("members")], &["digest"]),
         table("registrations", vec![C::text("test"), C::text("key"), C::int("duration_ms").nullable(), C::text("platform"), C::int("time")], &["test", "key"]),
     ];
-    let raw = Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 22, tables), OpenMode::Write).unwrap();
+    let raw = Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 22, tables), OpenMode::Write, &cjin_store_db::db_options().unwrap()).unwrap();
     (dir, raw)
 }
 

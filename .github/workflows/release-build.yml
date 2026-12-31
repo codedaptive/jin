@@ -70,7 +70,7 @@ jobs:
             exit 1
           fi
           asset="cjin-$RELEASE_TAG-linux-$ARCH.tar.gz"
-          tar -czf "$asset" cjin -C jin LICENSE README.md
+          tar -czf "$asset" cjin -C jin LICENSE NOTICES README.md
           echo "ASSET=$asset" >> "$GITHUB_ENV"
 
       - name: Upload Linux archive

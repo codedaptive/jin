@@ -18,11 +18,11 @@ fn future_jin_schema_is_refused() {
     let id = "future";
     drop(open_store(dir.path(), "current", "current", OpenMode::Write).unwrap());
     let oldest = SchemaDeclaration::new("ccjin", 1, vec![]);
-    let Err(DbError::Newer { found: current, .. }) = Db::open(&store_path(dir.path(), "current"), &oldest, OpenMode::ReadOnly) else {
+    let Err(DbError::Newer { found: current, .. }) = Db::open(&store_path(dir.path(), "current"), &oldest, OpenMode::ReadOnly, &cjin_store_db::db_options().unwrap()) else {
         panic!("a store this Jin writes reads as newer than schema 1");
     };
     let schema = SchemaDeclaration::new("ccjin", current + 1, vec![]);
-    drop(Db::open(&store_path(dir.path(), id), &schema, OpenMode::Write).unwrap());
+    drop(Db::open(&store_path(dir.path(), id), &schema, OpenMode::Write, &cjin_store_db::db_options().unwrap()).unwrap());
     for mode in [OpenMode::Write, OpenMode::ReadOnly] {
         let message = open_store(dir.path(), id, id, mode).err().expect("future schema").to_string();
         assert!(message.contains("newer"), "{message}");

@@ -39,7 +39,7 @@ jobs:
           mkdir stage
           binary="$PROGRAM"
           if [[ "$RUNNER_OS" == Windows ]]; then binary="$binary.exe"; fi
-          cp "target/release/$binary" README.md LICENSE stage/
+          cp "target/release/$binary" README.md LICENSE NOTICES stage/
       - name: Package, unpack and run the installed command
         shell: bash
         run: |

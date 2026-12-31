@@ -3,7 +3,7 @@ use crate::line::{create_store, holds_table};
 use super::{open_error::open_error, schema_versions::ENV_DIGEST};
 use crate::calls::unmet::Unmet;
 use ccsrv_db::persistence_kit::{Column, RowStore, SchemaDeclaration, StoragePredicate, TableDeclaration};
-use ccsrv_db::{Db, DbError, OpenMode};
+use ccsrv_db::{Db, DbError, DbOptions, OpenMode};
 use cjin_store::{OpenError, SetAside};
 use std::fs::File;
 use std::path::Path;
@@ -18,7 +18,7 @@ pub(super) fn digest_set_aside(
     if holds_table(new)? {
         return Ok(());
     }
-    let (written, committed) = digest_values(old, version).map_err(open_error)?;
+    let (written, committed) = digest_values(old, version, &crate::db_options()?).map_err(open_error)?;
     notices.extend(committed);
     *set_aside = Some(SetAside { old: old.into(), new: new.into() });
     if let Some(db) = written {
@@ -27,15 +27,15 @@ pub(super) fn digest_set_aside(
     create_store(new)
 }
 
-fn digest_values(old: &Path, version: i32) -> Result<(Option<Db>, Vec<Unmet>), DbError> {
-    if version >= ENV_DIGEST && !rewrite_unfinished(old, version)? {
+fn digest_values(old: &Path, version: i32, options: &DbOptions) -> Result<(Option<Db>, Vec<Unmet>), DbError> {
+    if version >= ENV_DIGEST && !rewrite_unfinished(old, version, options)? {
         return Ok((None, Vec::new()));
     }
     let mut tables = value_tables(version);
     let lookups = schema(OpenMode::ReadOnly, version).tables.into_iter()
         .filter(|table| matches!(table.name.as_str(), "input_members" | "input_links"));
     let declared = tables.iter().map(|(table, _)| table.clone()).chain(lookups);
-    let (holding, notices) = open(old, version, declared, OpenMode::ReadOnly)?.read(|store| {
+    let (holding, notices) = open(old, version, declared, OpenMode::ReadOnly, options)?.read(|store| {
         let mut holding = Vec::new();
         let mut notices = Vec::new();
         for (table, column) in &tables {
@@ -50,21 +50,21 @@ fn digest_values(old: &Path, version: i32) -> Result<(Option<Db>, Vec<Unmet>), D
     }
     tables.retain(|(table, _)| holding.contains(&table.name));
     let written = tables.iter().map(|(table, _)| table.clone());
-    let db = open(old, version, written, OpenMode::Write)?;
+    let db = open(old, version, written, OpenMode::Write, options)?;
     db.write(|store| tables.iter().try_for_each(|(table, column)| replace(store, table, column)))?;
     Ok((Some(db), notices))
 }
 
-fn rewrite_unfinished(old: &Path, version: i32) -> Result<bool, DbError> {
+fn rewrite_unfinished(old: &Path, version: i32, options: &DbOptions) -> Result<bool, DbError> {
     let tables = schema(OpenMode::ReadOnly, version).tables.into_iter()
         .filter(|table| table.name == "env_digest_pending");
-    Ok(open(old, version, tables, OpenMode::ReadOnly)?.read(env_digest_pending)?.is_some())
+    Ok(open(old, version, tables, OpenMode::ReadOnly, options)?.read(env_digest_pending)?.is_some())
 }
 
 fn open(
-    old: &Path, version: i32, tables: impl Iterator<Item = TableDeclaration>, mode: OpenMode,
+    old: &Path, version: i32, tables: impl Iterator<Item = TableDeclaration>, mode: OpenMode, options: &DbOptions,
 ) -> Result<Db, DbError> {
-    Db::open(old, &SchemaDeclaration::new("ccjin", version, tables.collect()), mode)
+    Db::open(old, &SchemaDeclaration::new("ccjin", version, tables.collect()), mode, options)
 }
 
 fn replace(store: &dyn RowStore, table: &TableDeclaration, column: &str) -> Result<(), DbError> {

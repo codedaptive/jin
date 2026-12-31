@@ -31,7 +31,7 @@ fn raw(dir: &Path, name: &str) -> Db {
         table("registrations", vec![C::text("test"), C::text("key"), C::int("duration_ms").nullable(), C::text("platform"), C::int("time")], &["test", "key"]),
         table("observations", vec![C::text("id"), C::text("test"), C::text("key"), C::text("outcome"), C::int("forgotten"), C::int("time"), C::text("caller"), C::int("versions"), C::text("build").nullable(), C::text("reason").nullable(), C::int("duration_ms").nullable(), C::int("serial")], &["id"]),
     ];
-    Db::open(&store_path(dir, name), &SchemaDeclaration::new("ccjin", 22, tables), OpenMode::Write).unwrap()
+    Db::open(&store_path(dir, name), &SchemaDeclaration::new("ccjin", 22, tables), OpenMode::Write, &cjin_store_db::db_options().unwrap()).unwrap()
 }
 
 #[test]

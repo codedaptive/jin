@@ -1,5 +1,5 @@
 use ccsrv_db::{
-    persistence_kit::{Column, ColumnDeclaration as C, SchemaDeclaration, StoragePredicate, TableDeclaration, TypedValue},
+    persistence_kit::{Column, ColumnDeclaration as C, StoragePredicate, TypedValue},
     Db, OpenMode,
 };
 use cjin_store::{BuildReads, CallKind, CallStart, History, HeldTest, Inventories, Live, Newest, Observations, Paths, Prune, Receipt, Receipts, RegistrationIndex, SavedRun, UnreadKind, REPEATED_FAULT};
@@ -19,45 +19,9 @@ fn fixture() -> (TempDir, Db) {
 
 fn fixture_with_relaxed(relaxed: Option<(&str, Option<&str>)>) -> (TempDir, Db) {
     let dir = tempfile::tempdir().unwrap();
-    let table = |name: &str, columns: Vec<C>, key: &[&str]| {
-        TableDeclaration::new(name, columns, key.iter().map(|s| s.to_string()).collect())
-    };
-    let tables = vec![
-        table("observations", vec![C::text("id"), C::text("test"), C::text("key"), C::text("outcome"), C::int("forgotten"), C::int("time"), C::text("caller"), C::int("versions"), C::text("build").nullable(), C::text("reason").nullable(), C::int("duration_ms").nullable(), C::int("serial")], &["id"]),
-        table("outputs", vec![C::text("id"), C::text("text"), C::int("serial")], &["id"]),
-        table("holds", vec![C::text("holder"), C::text("name"), C::text("what"), C::text("id"), C::int("serial")], &["holder", "name", "what", "id"]),
-        table("last_faults", vec![C::text("test"), C::text("message")], &["test"]),
-        table("receipt_caller_env", vec![C::text("receipt"), C::text("name"), C::text("value")], &["receipt", "name"]),
-        table("findings", vec![C::text("id"), C::text("kind"), C::text("test"), C::text("files"), C::text("message"), C::int("time")], &["id"]),
-        table("registrations", vec![C::text("test"), C::text("key"), C::int("duration_ms").nullable(), C::text("platform"), C::int("time")], &["test", "key"]),
-        table("registration_rows", vec![C::text("test"), C::text("key"), C::text("kind"), C::text("name"), C::text("hash")], &["test", "key", "kind", "name"]),
-        table("inventory", vec![C::text("source"), C::text("key"), C::text("tests"), C::int("time")], &["source", "key"]),
-        table("inventory_files", vec![C::text("source"), C::text("key"), C::text("files")], &["source", "key"]),
-        table("inventory_rows", vec![C::text("source"), C::text("key"), C::text("kind"), C::text("name"), C::text("hash")], &["source", "key", "kind", "name"]),
-        table("groups", vec![C::text("name"), C::text("hash"), C::text("kind"), C::text("member"), C::text("member_hash")], &["name", "hash", "kind", "member"]),
-        table("paths", vec![C::text("kind"), C::text("name"), C::text("hash"), C::text("test"), C::text("key")], &["kind", "name", "hash", "test", "key"]),
-        table("input_links", vec![C::text("scope"), C::text("owner"), C::text("key"), C::text("digest")], &["scope", "owner", "key"]),
-        table("input_sets", vec![C::text("digest"), C::text("members")], &["digest"]),
-        table("input_members", vec![C::text("digest"), C::int("position")], &["digest", "position"]),
-        table("receipts", vec![C::text("id"), C::text("node"), C::text("level"), C::text("code"), C::text("outcome"), C::text("tests"), C::text("children"), C::int("sequence")], &["id"]),
-        table("receipt_states", vec![C::text("id"), C::text("node"), C::text("level"), C::text("files"), C::text("outside"), C::int("sequence"), C::int("complete")], &["id"]),
-        table("receipt_tests", vec![C::text("test"), C::text("receipt")], &["test", "receipt"]),
-        table("receipt_children", vec![C::text("child"), C::text("receipt")], &["child", "receipt"]),
-        table("test_programs", vec![C::text("test"), C::text("program")], &["test", "program"]),
-        table("crate_builds", vec![C::text("unit"), C::text("artifact"), C::text("reads"), C::text("time").nullable()], &["unit", "artifact"]),
-        table("build_writes", vec![C::text("unit"), C::text("files")], &["unit"]),
-        table("input_rows", vec![C::int("position"), C::text("kind"), C::text("name"), C::text("hash")], &["position"]),
-        table("input_sets", vec![C::text("digest"), C::text("members")], &["digest"]),
-        table("input_links", vec![C::text("scope"), C::text("owner"), C::text("key"), C::text("digest")], &["scope", "owner", "key"]),
-        table("env_digest_pending", vec![C::int("slot")], &["slot"]),
-        table("prune_cursor", vec![C::int("slot"), C::text("cursor").nullable()], &["slot"]),
-        table("input_blocks", vec![C::int("id").nullable(), C::text("data")], &["id"]),
-        table("groups", vec![C::text("name"), C::text("hash"), C::text("kind"), C::text("member"), C::text("member_hash")], &["name", "hash", "kind", "member"]),
-        table("row_hashes", vec![C::text("kind"), C::text("name"), C::text("hash")], &["kind", "name", "hash"]),
-        table("invocations", vec![C::text("id"), C::text("caller"), C::text("kind"), C::text("reason"), C::int("picked"), C::int("answered"), C::int("ran"), C::int("refused"), C::int("seconds")], &["id"]),
-    ];
     if let Some((name, untyped)) = relaxed {
-        let mut table = tables.iter().find(|table| table.name == name).unwrap().clone();
+        let mut schema = cjin_store_db::write_schema();
+        let table = schema.tables.iter_mut().find(|table| table.name == name).unwrap();
         for column in &mut table.columns {
             column.nullable = true;
             if Some(column.name.as_str()) == untyped {
@@ -65,10 +29,18 @@ fn fixture_with_relaxed(relaxed: Option<(&str, Option<&str>)>) -> (TempDir, Db) 
             }
         }
         table.unique_constraints = vec![std::mem::take(&mut table.primary_key)];
-        drop(Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 22, vec![table]), OpenMode::Write).unwrap());
+        drop(Db::open(&store_path(dir.path(), "proof"), &schema, OpenMode::Write, &cjin_store_db::db_options().unwrap()).unwrap());
     }
     drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
-    let db = Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 22, tables), OpenMode::Write).unwrap();
+    let mut schema = cjin_store_db::write_schema();
+    for (name, nullable) in [("input_blocks", "id"), ("prune_cursor", "cursor")] {
+        if relaxed.map(|(target, _)| target) != Some(name) {
+            continue;
+        }
+        let table = schema.tables.iter_mut().find(|table| table.name == name).unwrap();
+        table.columns.iter_mut().find(|column| column.name == nullable).unwrap().nullable = true;
+    }
+    let db = Db::open(&store_path(dir.path(), "proof"), &schema, OpenMode::Write, &cjin_store_db::db_options().unwrap()).unwrap();
     (dir, db)
 }
 

@@ -1,5 +1,7 @@
 mod adopt_first_commit;
 pub(crate) mod backend_error;
+#[cfg(test)]
+mod backend_error_tests;
 mod digest_env;
 mod digest_env_block;
 mod digest_set_aside;
@@ -19,6 +21,8 @@ mod not_a_store;
 pub(crate) mod not_config_digest;
 pub(crate) mod open_at;
 pub(crate) mod open_error;
+#[cfg(test)]
+mod open_error_tests;
 pub(crate) mod open_store;
 mod probe;
 mod probe_first_commit;
@@ -36,3 +40,6 @@ pub(crate) mod store_path;
 mod unread_first_commit;
 mod value_tables;
 pub(crate) mod version_set;
+pub(crate) mod write_schema;
+#[cfg(test)]
+mod write_schema_tests;

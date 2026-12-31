@@ -68,7 +68,7 @@ jobs:
             exit 1
           }
           $asset = "cjin-$version-windows-${{ matrix.arch }}.zip"
-          Compress-Archive -Path cjin.exe, LICENSE, README.md -DestinationPath $asset
+          Compress-Archive -Path cjin.exe, LICENSE, NOTICES, README.md -DestinationPath $asset
           "ASSET=$asset" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Upload asset

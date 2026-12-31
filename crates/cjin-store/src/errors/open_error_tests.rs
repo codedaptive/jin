@@ -7,6 +7,8 @@ use crate::SetAside;
 fn display() {
     for (error, expected, reason) in [
         (Missing("proof.db".into()), "no database at proof.db", None),
+        (UpgradeRequired("/state/abc.2.db".into()),
+         "/state/abc.2.db was written by an earlier Jin, which this Jin cannot open; nothing in it was changed. Its results are not needed: move it aside and run the same command to start a fresh store", None),
         (Newer { path: "proof.db".into(), found: 8, ours: 7 },
          "store unusable for this call: the database proof.db has schema 8, newer than this program's 7; install the newer program",
          Some("the database proof.db has schema 8, newer than this program's 7; install the newer program")),
