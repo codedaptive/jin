@@ -2,7 +2,6 @@
 mod standing_receipts;
 
 use super::*;
-use std::path::PathBuf;
 
 type Settled = (CallOrder, Arc<Holder>);
 type PendingRow = (String, Vec<Row>, (i64, i64));
@@ -23,7 +22,7 @@ pub(super) struct State {
     pub(super) run_keys: HashMap<String, Key>,
     pub(super) unreadable: BTreeMap<String, String>,
     pub(super) versions: HashMap<(String, String, Vec<Key>), i64>,
-    pub(super) folders: HashMap<PathBuf, Settled>,
+    pub(super) folders: HashMap<String, Settled>,
     pub(super) commits: HashMap<String, Settled>,
     pub(super) rows: BTreeMap<Key, SharedRows>,
     pub(super) index: BTreeMap<Key, (Option<i64>, i64)>,

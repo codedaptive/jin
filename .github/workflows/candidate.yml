@@ -1,4 +1,5 @@
-name: Native packages
+name: Candidate archive checks
+# Public candidates use vX.Y.Z-rcN tags and the signed release workflow.
 on:
   push:
     branches: ['candidate-[0-9]+.[0-9]+.x']
@@ -14,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {runner: macos-latest, platform: macos-arm64, arch: ARM64}
-          - {runner: ubuntu-22.04, platform: linux-x86_64, arch: X64}
-          - {runner: ubuntu-22.04-arm, platform: linux-arm64, arch: ARM64}
-          - {runner: windows-latest, platform: windows-x64, arch: X64}
+          - {runner: blacksmith-12vcpu-macos-27, platform: macos-arm64, arch: ARM64}
+          - {runner: blacksmith-16vcpu-ubuntu-2204, platform: linux-x86_64, arch: X64}
+          - {runner: blacksmith-16vcpu-ubuntu-2204-arm, platform: linux-arm64, arch: ARM64}
+          - {runner: blacksmith-16vcpu-windows-2025, platform: windows-x64, arch: X64}
           - {runner: windows-11-arm, platform: windows-arm64, arch: ARM64}
     runs-on: ${{ matrix.runner }}
     steps:
@@ -73,35 +74,3 @@ jobs:
           name: ${{ matrix.platform }}
           path: dist/*
           if-no-files-found: error
-  publish:
-    needs: package
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          path: assets/flat
-          merge-multiple: true
-      - run: cd assets/flat && sha256sum -- * > ../checksums.txt
-      - name: Sign checksums when configured
-        working-directory: assets
-        env:
-          KEY: ${{ secrets.MINISIGN_SECRET_KEY }}
-          PASSWORD: ${{ secrets.MINISIGN_SECRET_KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEY" ]; then
-            sudo apt-get update -qq
-            sudo apt-get install -y minisign
-            keyfile=$(mktemp)
-            trap 'rm -f "$keyfile"' EXIT
-            printf '%s' "$KEY" > "$keyfile"
-            printf '%s\n' "$PASSWORD" | minisign -S -s "$keyfile" -m checksums.txt
-          fi
-      - name: Publish verified draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 .github/scripts/publish.py "$PROGRAM"

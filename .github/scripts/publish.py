@@ -39,16 +39,13 @@ def gh(*args):
 
 
 def publish(program, tag, sha):
-    candidate = tag.startswith('candidate-')
-    if candidate:
-        require(re.fullmatch(r'candidate-\d+\.\d+\.x-' + sha, tag), 'Invalid candidate')
-    else:
-        require(re.fullmatch(r'v\d+\.\d+\.\d+(-[\w.-]+)?', tag), 'Invalid tag')
-        require(gh('api', 'repos/{owner}/{repo}/commits/' + tag, '--jq', '.sha') == sha,
-                'Release tag moved')
-        if '-' not in tag:
-            require(gh('api', 'repos/{owner}/{repo}/compare/' + sha + '...main',
-                       '--jq', '.merge_base_commit.sha') == sha, 'Stable release must be on main')
+    require(re.fullmatch(r'v[0-9]+[.][0-9]+[.][0-9]+(-[A-Za-z0-9.-]+)?', tag), 'Invalid release tag')
+    require(os.environ.get('GITHUB_REF') == 'refs/tags/' + tag, 'Expected a release tag')
+    require(gh('api', 'repos/{owner}/{repo}/commits/' + tag, '--jq', '.sha') == sha,
+            'Release tag moved')
+    if '-' not in tag:
+        require(gh('api', 'repos/{owner}/{repo}/compare/' + sha + '...main',
+                   '--jq', '.merge_base_commit.sha') == sha, 'Stable release must be on main')
 
     flat = Path('assets/flat')
     expected = {f'{program}-{tag}-{target}' + ('.zip' if target.startswith('win') else '.tar.gz')
@@ -59,8 +56,9 @@ def publish(program, tag, sha):
     subprocess.run(['sha256sum', '--check', '../checksums.txt'], cwd=flat, check=True)
     files = [*sorted(flat.iterdir()), Path('assets/checksums.txt')]
     signature = Path('assets/checksums.txt.minisig')
-    if signature.exists():
-        files.append(signature)
+    require(signature.is_file(), 'Missing signed checksums')
+    subprocess.run(['minisign', '-Vm', 'assets/checksums.txt', '-p', 'distribution/minisign.pub'], check=True)
+    files.append(signature)
     hashes = {p.name: 'sha256:' + digest(p) for p in files}
     preview = '-' in tag
     # A retry may repair this draft, never replace live assets.

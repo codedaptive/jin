@@ -69,6 +69,11 @@ jobs:
           }
           $asset = "cjin-$version-windows-${{ matrix.arch }}.zip"
           Compress-Archive -Path cjin.exe, LICENSE, NOTICES, README.md -DestinationPath $asset
+          $check = Join-Path $env:RUNNER_TEMP "signed-archive"
+          Expand-Archive -Path $asset -DestinationPath $check -Force
+          $binary = Join-Path $check "cjin.exe"
+          $signature = Get-AuthenticodeSignature -FilePath $binary
+          if ($signature.Status -ne 'Valid') { throw "Invalid Windows signature on cjin.exe" }
           "ASSET=$asset" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Upload asset

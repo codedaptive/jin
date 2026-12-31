@@ -8,7 +8,7 @@ pub(super) fn live_ids(state: &State, live: &Live) -> (Ids, Ids, BTreeMap<String
     let mut results = Ids::new();
     let mut receipts = Ids::new();
     let mut listings = BTreeMap::new();
-    let settled = live.folders.iter().filter_map(|path| state.folders.get(path))
+    let settled = live.folders.iter().filter_map(|path| state.folders.get(&*path.to_string_lossy()))
         .chain(live.commits.iter().filter_map(|commit| state.commits.get(cjin_store::known_commit(Some(commit))?)))
         .map(|(_, holder)| {
             results.extend(holder.results.iter().cloned());
