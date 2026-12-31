@@ -2793,6 +2793,10 @@ test builds (rule 11.10). The state folder is `ccjin` under
 branches have parted, may keep a store of its own this way. Two stores share nothing: a result recorded in one never
 answers in the other. [design, answer, config, creator]
 
+Jin keeps the database through the storage library Code Chi's tools share (`ccsrvlib`), which knows it by the name
+`ccjin`, the state folder's name. The store is a cache of runs: a store this Jin cannot use as it writes it is rebuilt
+by running tests, never converted (rule 12.3). [Bob, creator]
+
 The database file and the repository's folder are named by the first commit's full id. On Windows, where a path is
 limited to 260 characters, both are named by the first 12 hex digits of that id instead, so the builds below the
 folder leave the build tool room for its own folders.
@@ -2978,7 +2982,8 @@ without the run to learn. The output names the test once, saying that it starts 
 never exit 5 and never an error. [answer]
 
 12.3 Jin never drops or rewrites what an earlier Jin stored to fit its own form (below). A receipt or result it
-cannot read as written is missing, and is rebuilt as work happens.
+cannot read as written is missing, and is rebuilt as work happens. Nothing converts a store: no step leads from one
+schema to another, and neither Jin nor its installer changes the storage library's layout of a store. [Bob, creator]
 
 A record Jin cannot read in its store is missing (rule 4.20), and the slower path is to run its tests fresh. A store
 Jin cannot use as a whole (a database it cannot open, one a newer Jin wrote, one that failed, or reads past their
@@ -3019,6 +3024,15 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   a write-ahead log that held records before Jin opened it, stay byte for byte as they were. The empty write-ahead
   log and shared-memory files the storage library makes beside a database it opens only to read hold no record and
   are no change. [answer]
+- **A store from before the storage library.** A store an earlier Jin wrote before Jin kept its store through the
+  storage library has no mark of the library's layout, and the library opens it only after
+  changing that layout, which nothing does (above). It is a database Jin cannot open, wherever it is in the line
+  (below): it is left as it is, is never set aside and takes no 8.6 write. Every call that opens the store, `--plan`
+  and `proven` included, ends as the tool fault `store-not-ready` (exit 4), writes nothing, and gives the reason
+  `<path> was written by an earlier Jin, which this Jin cannot open; nothing in it was changed. Its results are not
+  needed: move it aside and run the same command to start a fresh store`, with the store's absolute path. Its slower
+  path is to move that store aside, then the same command (rule 13.1). Once a person has moved it, the next writing
+  open makes a fresh store, and its tests run fresh. [Bob, creator, answer]
 - **Reading the store has a deadline.** A call's reads of the store take at most 60 seconds altogether, then one
   more window, up to 300 seconds altogether with the first (rule 7.8). Past that, the store is one Jin cannot use for the rest of the call, and
   `prove` ends `store not ready, nothing run` (rule 7.8). A store that was only too slow to read is still pruned by
@@ -3100,7 +3114,7 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 
   The records that no run can make again stand wherever Jin can read them as written, and nothing in this rule
   removes them: a stored dispute, failure or error, a finding, and a `forget` reason. [creator]
-- **A store set aside.** This Jin's schema, 21, starts fresh: no step leads into it from an earlier schema, so Jin
+- **A store set aside.** This Jin's schema, 22, starts fresh: no step leads into it from an earlier schema, so Jin
   uses no store an earlier Jin wrote. A store of any schema an earlier Jin wrote is set aside. Jin leaves such a
   store unchanged except for rule 8.6's protection of secrets: a variable value kept in it is replaced by its digest,
   since a store never holds the value, and Jin changes nothing else in it. Jin reads nothing from it, keeps its
@@ -3459,7 +3473,7 @@ The tool faults, by their reason word:
 | `no-commit` | A repository with no commit yet, on a call that needs its store, its folder of the state folder or a base | The repository's first commit, then the same command | 12.1 |
 | `no-progress` | `prove --within` that made no progress | A longer `--within`, or none | 10.5 |
 | `ting-not-ready` | `prove` with an installed Ting not ready after its one wait, so nothing ran; or `init` with Ting not ready | The same command once Ting is ready; for `init`, or a `jin.toml` written by hand | 7.7, 7.8 |
-| `store-not-ready` | Jin's store could not be read or written within its deadline, or cannot be used at all (it cannot be opened, a newer Jin wrote it, or it failed), before tests launched or after; the reason says which | The same command once the store is ready; if it stays slow, `cjin prune` first | 7.8, 12.3 |
+| `store-not-ready` | Jin's store could not be read or written within its deadline, or cannot be used at all (it cannot be opened, an earlier Jin wrote it before the storage library, a newer Jin wrote it, or it failed), before tests launched or after; the reason says which | The same command once the store is ready; if it stays slow, `cjin prune` first. For a store an earlier Jin wrote before the storage library: move that store aside, then the same command | 7.8, 12.3 |
 | `left-out` | A picked test whose inputs the sparse folder does not hold, so its node is not proven, the output naming each root or path the folder lacks (4.9); or a changed test file the asked level cannot run (3.10) | Prove in a folder that holds it; or add its path to a zone, or declare a higher level | 4.9, 3.10 |
 | `no-ting` | `init` with Ting unable to answer at all | The command that makes Ting answer, or a `jin.toml` written by hand | 7.7 |
 | `listing-incomplete` | A runner's listing that ended well but did not list its tests whole, such as a list and a count that disagree, or that Jin cannot read whole (rule 11.6); in `init`, also any listing incomplete as rule 9.13 says | The same command once the runner lists its tests whole; for `init`, or the declarations written by hand | 9.13, 11.6 |
