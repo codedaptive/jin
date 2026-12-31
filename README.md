@@ -180,11 +180,23 @@ A change is what differs from a zone's receipt. A zone with no receipt is compar
   that, such as a data file or fixture: an edit to it picks the test too.
 - **What is reused.** A test whose stored result still holds for what it covers is answered, not run. A record Jin
   cannot read counts as missing, and its tests run fresh.
-- **What never makes a result stale.** A new compiler, tool or package. A receipt goes stale only when the code it
-  covers, or the test, is edited.
-- **What a full run is.** `cjin prove --level <word> --full --because "<reason>"` widens the scope to every zone, and
-  runs tests that have no stored result. It is for a person to ask for; nothing in Jin starts one. It still answers
-  a test whose stored result holds from that result: it widens what is looked at, and forces nothing.
+- **What a full run is.** `--full` includes every zone up to the level you request. Jin still reuses valid results.
+
+### Who decides when a toolchain change requires retesting? You do.
+
+Jin does not automatically invalidate test results when a compiler, tool or package changes. You and your agent
+can assess whether the change affects the code you're testing. As the person running the team, you decide
+whether to trust previous results. Jin shouldn't turn a 10-second check into a 10-hour run without your say-so.
+
+For a complete retest, start with a fresh Jin database and request a full run at your repository's highest test
+level. If that level is `rit`, you can use a new, empty state directory on macOS or Linux.
+
+```sh
+state_dir=$(mktemp -d) && CJIN_STATE_DIR="$state_dir" cjin prove --level rit --full --because "Compiler upgrade"
+```
+
+If your team wants automatic retesting today, you can change that behavior in Jin's source. We plan to make
+it configurable as agent workflows evolve.
 
 ## The cache
 
