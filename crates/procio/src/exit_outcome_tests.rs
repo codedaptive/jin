@@ -4,6 +4,8 @@ use crate::stop_cause::StopCause;
 
 #[test]
 fn a_stop_decides_whatever_the_status() {
+    assert_eq!(exit_outcome(Some(0), None, Some(StopCause::Told)), Outcome::Told);
+    assert_eq!(exit_outcome(None, Some(9), Some(StopCause::Told)), Outcome::Told);
     assert_eq!(exit_outcome(None, Some(15), Some(StopCause::Hung)), Outcome::Hung);
     assert_eq!(exit_outcome(Some(0), None, Some(StopCause::Hung)), Outcome::Hung);
     assert_eq!(exit_outcome(None, Some(9), Some(StopCause::OverLimit)), Outcome::OverLimit);

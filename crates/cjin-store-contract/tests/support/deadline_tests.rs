@@ -12,9 +12,134 @@ fn budgeted(limit: Duration, check: impl Fn(&dyn Store, Deadline)) {
 }
 
 #[test]
-fn reads_and_saves_share_one_budget() {
-    type Case = (&'static str, fn(&dyn Store) -> Option<String>);
-    let cases: &[Case] = &[
+fn hotfix_stop_read_budget_passed_reports_only_a_budget_latch() {
+    for case in ["fresh", "budget", "save"] {
+        budgeted(Duration::ZERO, |store, _| {
+            match case {
+                "budget" => {
+                    let error = store.rows_of("a", "k").unwrap_err();
+                    assert!(Unusable::of(&error).is_some());
+                }
+                "save" => {
+                    store.start_call(1, 1).unwrap();
+                    let error = store.rows_of("a", "k").unwrap_err();
+                    assert_eq!(Unusable::of(&error).map(|u| u.reason), Some("start_call: a save ran past its 0 s bound".into()));
+                }
+                _ => {}
+            }
+            assert_eq!(store.read_budget_passed(), case == "budget", "{case}");
+        });
+    }
+}
+
+#[test]
+fn hotfix_stop_read_budget_passed_is_false_after_database_faults() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let path = store_path(dir.path(), "proof");
+    Connection::open(&path).unwrap().execute_batch("DROP TABLE registration_rows").unwrap();
+    let error = db.rows_of("a", "k").unwrap_err();
+    assert!(Unusable::of(&error).is_some(), "{error}");
+    assert!(!db.read_budget_passed());
+}
+
+#[test]
+fn hotfix_stop_read_window_replaces_only_a_budget_latch() {
+    let hour = Duration::from_secs(3600);
+    let start = Instant::now().checked_sub(hour).expect("the clock reaches one hour back");
+    for total in [hour, Duration::ZERO] {
+        budgeted(hour, |store, deadline| {
+            store.save_run(&run("k", "pass", &[])).unwrap();
+            assert!(store.rows_of("a", "k").is_ok());
+            deadline.spend(start);
+            assert!(Unusable::of(&store.rows_of("a", "k").unwrap_err()).is_some());
+            assert!(store.read_window(total));
+            assert!(!store.read_budget_passed());
+            if total == Duration::ZERO {
+                assert!(Unusable::of(&store.rows_of("a", "k").unwrap_err()).is_some());
+                assert!(store.read_budget_passed());
+            } else {
+                assert_eq!(store.registrations_of(&["a".into()]).unwrap().latest_key["a"], Newest::Usable("k".into()));
+                assert!(!store.read_budget_passed());
+            }
+        });
+    }
+    budgeted(hour, |store, _| {
+        assert!(!store.read_window(hour));
+        assert!(store.rows_of("a", "k").is_ok());
+    });
+    budgeted(Duration::ZERO, |store, _| {
+        store.start_call(1, 1).unwrap();
+        let error = store.rows_of("a", "k").unwrap_err();
+        assert!(Unusable::of(&error).is_some());
+        assert!(!store.read_window(hour));
+        assert_eq!(store.rows_of("a", "k").unwrap_err(), error);
+    });
+}
+
+#[test]
+fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
+    let hour = Duration::from_secs(3600);
+    let start = Instant::now().checked_sub(hour).expect("the clock reaches one hour back");
+    budgeted(hour, |store, deadline| {
+        let id = store.save_run(&run("k1", "pass", &[])).unwrap();
+        store.forget_test("a", &["k1".into()]).unwrap();
+        for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
+            store.save_run(&run(key, "pass", &[])).unwrap();
+        }
+        assert_eq!(store.output_for(&id).unwrap().as_deref(), Some("log"));
+        deadline.spend(start);
+        assert!(Unusable::of(&store.rows_of("a", "k1").unwrap_err()).is_some());
+        assert_eq!(store.prune_after_stop(&cjin_store::Prune { versions: vec![], live: None }), Ok(()));
+        assert!(store.read_budget_passed());
+        assert_eq!(store.prune_after_stop(&support::prune()), Ok(()));
+        assert!(store.read_budget_passed());
+        assert!(store.read_window(hour));
+        assert_eq!(store.output_for(&id).unwrap(), None);
+    });
+    budgeted(Duration::ZERO, |store, _| {
+        store.start_call(1, 1).unwrap();
+        let error = store.rows_of("a", "k").unwrap_err();
+        assert!(Unusable::of(&error).is_some());
+        assert_eq!(store.prune_after_stop(&cjin_store::Prune { versions: vec![], live: None }).unwrap_err(), error);
+        assert_eq!(store.prune_after_stop(&support::prune()).unwrap_err(), error);
+        assert_eq!(store.rows_of("a", "k").unwrap_err(), error);
+    });
+}
+
+#[test]
+fn hotfix_stop_prune_after_stop_does_not_change_a_faulted_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+    db.forget_test("a", &["k1".into()]).unwrap();
+    for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
+        db.save_run(&run(key, "pass", &[])).unwrap();
+    }
+    let stopped = open_store(dir.path(), "proof", Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
+    stopped.start_call(1, 1).unwrap();
+    let error = stopped.rows_of("a", "k").unwrap_err();
+    assert!(Unusable::of(&error).is_some());
+    assert_eq!(stopped.prune_after_stop(&support::prune()).unwrap_err(), error);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let output: String = sql.query_row("SELECT text FROM outputs WHERE id=?1", [&id], |row| row.get(0)).unwrap();
+    assert_eq!(output, "log");
+}
+
+type Attempt = (&'static str, fn(&dyn Store) -> Option<String>);
+
+const SAVES: &[Attempt] = &[
+    ("start_call", |s| s.start_call(1, 1).err()),
+    ("close_call", |s| s.close_call(1, None).err()),
+    ("prune", |s| s.prune(&support::prune()).err()),
+    ("save_runs", |s| s.save_run(&run("k", "pass", &[])).err()),
+    ("update_faults", |s| s.update_faults(&[], &Default::default()).err()),
+];
+
+#[test]
+fn reads_share_one_budget() {
+    let cases: &[Attempt] = &[
+        ("unclosed_calls", |s| s.unclosed_calls().err()),
         ("registrations_of", |s| s.registrations_of(&["a".into()]).err()),
         ("rows_of", |s| s.rows_of("a", "k").err()),
         ("observations_of", |s| s.observations_of(&["a".into()]).err()),
@@ -24,7 +149,6 @@ fn reads_and_saves_share_one_budget() {
         ("receipt_for", |s| s.receipt_for("n", "l", "c").err()),
         ("inventories_of", |s| s.inventories_of("py").err()),
         ("pending_of", |s| s.pending_of(&["a".into()]).err()),
-        ("save_runs", |s| s.save_run(&run("k", "pass", &[])).err()),
     ];
     for &(call, attempt) in cases {
         budgeted(Duration::ZERO, |store, _| {
@@ -42,12 +166,38 @@ fn reads_and_saves_share_one_budget() {
     });
     both(|store| {
         store.save_run(&run("k", "pass", &[])).unwrap();
-        assert_eq!(store.registrations_of(&["a".into()]).unwrap().latest_key["a"], "k");
+        assert_eq!(store.registrations_of(&["a".into()]).unwrap().latest_key["a"], Newest::Usable("k".into()));
     });
 }
 
 #[test]
-fn a_broken_set_is_passed_over_and_unrelated_reads_and_writes_go_on() {
+fn a_save_after_spent_reads_succeeds() {
+    let hour = Duration::from_secs(3600);
+    let Some(start) = Instant::now().checked_sub(hour) else { return };
+    for &(call, attempt) in SAVES {
+        budgeted(hour, |store, clone| {
+            clone.spend(start);
+            assert_eq!(attempt(store), None, "{call}");
+            assert!(Unusable::of(&store.rows_of("a", "k").unwrap_err()).is_some(), "{call}");
+        });
+    }
+}
+
+#[test]
+fn a_save_past_its_bound_marks_the_handle() {
+    for &(call, attempt) in SAVES {
+        budgeted(Duration::ZERO, |store, _| {
+            assert_eq!(attempt(store), None, "{call}");
+            let next = store.save_run(&run("k", "pass", &[])).unwrap_err();
+            let expected = format!("{call}: a save ran past its 0 s bound");
+            assert_eq!(Unusable::of(&next).map(|u| u.reason), Some(expected));
+            assert_eq!(store.rows_of("a", "k").unwrap_err(), next, "{call}");
+        });
+    }
+}
+
+#[test]
+fn a_broken_newest_set_answers_unusable_and_unrelated_reads_and_writes_go_on() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
     let rows = [Row::new(WT, "data", "old")];
@@ -57,8 +207,8 @@ fn a_broken_set_is_passed_over_and_unrelated_reads_and_writes_go_on() {
     assert!(db.rows_of("a", "k").unwrap().is_empty());
     let regs = db.registrations_of(&["a".into()]).unwrap();
     assert!(regs.by_test.is_empty());
-    assert!(regs.latest_key.is_empty());
-    assert!(regs.duration_ms.is_empty());
+    assert_eq!(regs.latest_key, [("a".into(), Newest::Unusable)].into());
+    assert_eq!(regs.duration_ms, [("a".into(), 42)].into());
     assert!(db.observations_of(&["other".into()]).unwrap().is_empty());
     db.save_run(&SavedRun { test: "other", ..run("new", "pass", &[]) }).unwrap();
     db.save_run(&run("k", "pass", &rows)).unwrap();

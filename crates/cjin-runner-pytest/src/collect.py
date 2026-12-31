@@ -1,8 +1,15 @@
 """Collect with pytest's normal search path, even when test folders reuse a filename."""
 
 import json
-import pytest
-from _pytest.pathlib import fnmatch_ex
+
+try:
+    import pytest
+    from _pytest.pathlib import fnmatch_ex
+except ModuleNotFoundError as error:
+    if not (error.name or "").startswith(("pytest", "_pytest")):
+        raise
+    print("CJIN_TOOL_MISSING pytest")
+    sys.exit(1)
 
 warm_environment()
 

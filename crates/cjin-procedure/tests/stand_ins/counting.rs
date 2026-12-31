@@ -1,0 +1,113 @@
+// codechi:test rit
+use cjin_rows::Row;
+use cjin_store::*;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Mutex;
+use store_memory::Memory;
+
+pub struct Counting<'a> {
+    memory: &'a Memory,
+    writes: Mutex<Vec<String>>,
+}
+
+impl<'a> Counting<'a> {
+    #[allow(dead_code)]
+    pub fn new(memory: &'a Memory) -> Self {
+        Self { memory, writes: Mutex::default() }
+    }
+
+    #[allow(dead_code)]
+    pub fn into_writes(self) -> Vec<String> {
+        self.writes.into_inner().unwrap()
+    }
+}
+
+macro_rules! read {
+    ($name:ident($($arg:ident: $ty:ty),*) -> $output:ty) => {
+        fn $name(&self, $($arg: $ty),*) -> Result<$output, String> {
+            self.memory.$name($($arg),*)
+        }
+    };
+}
+
+macro_rules! record {
+    ($name:ident($($arg:ident: $ty:ty),*) -> $output:ty) => {
+        fn $name(&self, $($arg: $ty),*) -> Result<$output, String> {
+            self.writes.lock().unwrap().push(stringify!($name).into());
+            self.memory.$name($($arg),*)
+        }
+    };
+}
+
+impl Store for Counting<'_> {}
+
+impl Receipts for Counting<'_> {
+    read!(receipt(id: &str) -> Option<Receipt>);
+    read!(receipt_for(node: &str, level: &str, code: &str) -> Option<Receipt>);
+    read!(latest_receipt(node: &str, level: &str) -> Option<Receipt>);
+    read!(latest_states(node: &str, level: &str) -> Option<States>);
+    read!(caller_env_of_receipt(id: &str) -> Option<CallerEnv>);
+    read!(config_digest_of_receipt(id: &str) -> Option<String>);
+    read!(receipt_commits_of(node: &str, level: &str) -> Vec<(String, Option<String>)>);
+    record!(save_receipt(receipt: &Receipt) -> String);
+    record!(save_receipt_with_caller_env(receipt: &Receipt, env: &CallerEnv) -> String);
+    record!(save_receipt_with_config(receipt: &Receipt, env: &CallerEnv, digest: &str) -> String);
+    record!(save_receipt_with_commit(receipt: &Receipt, env: &CallerEnv, config: Option<&str>, commit: Option<&str>) -> String);
+}
+
+impl BuildReads for Counting<'_> {
+    read!(programs(test: &str) -> BTreeSet<String>);
+    read!(build_reads(unit: &str, artifact: &str) -> Option<Vec<Row>>);
+    record!(learn_program(test: &str, program: &str) -> ());
+    record!(save_build_reads(unit: &str, artifact: &str, rows: &[Row]) -> ());
+}
+
+impl Observations for Counting<'_> {
+    read!(observations_of(tests: &[String]) -> HashMap<(String, String), Vec<Observation>>);
+    read!(unsettled_among(prefixes: &[String]) -> BTreeSet<String>);
+    read!(output_for(id: &str) -> Option<String>);
+    read!(observation_of(id: &str) -> Option<StoredObservation>);
+    record!(save_runs(runs: &[SavedRun]) -> Vec<String>);
+    record!(save_runs_made_with(runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Vec<String>);
+    record!(save_run(run: &SavedRun) -> String);
+    record!(save_runs_replacing(runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String]) -> Vec<String>);
+    record!(forget_test(test: &str, keys: &[String]) -> usize);
+    record!(forget_passes(tests: &[(String, Vec<String>)]) -> usize);
+}
+
+impl RegistrationIndex for Counting<'_> {
+    read!(registrations_of(tests: &[String]) -> Registrations);
+    read!(latest_keys(tests: &[String]) -> HashMap<String, Newest>);
+    read!(rows_of(test: &str, key: &str) -> Vec<Row>);
+}
+
+impl Paths for Counting<'_> {
+    read!(groups_of(wanted: &[(String, String)]) -> HashMap<(String, String), Vec<Row>>);
+    read!(tests_for_paths(name: &str, hash: Option<&str>) -> BTreeSet<(String, String)>);
+    read!(readers(kind: &str, name: &str) -> BTreeSet<(String, String)>);
+    read!(built_from(kind: &str, name: &str, hash: Option<&str>) -> BTreeSet<(String, String)>);
+}
+
+impl Inventories for Counting<'_> {
+    read!(inventories_of(source: &str) -> Vec<StoredInventory>);
+    record!(save_inventory(source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> ());
+    record!(save_inventory_needing(
+        source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&BTreeMap<String, String>>
+    ) -> ());
+}
+
+impl History for Counting<'_> {
+    read!(pending_of(tests: &[String]) -> PendingTests);
+    read!(findings() -> Vec<(String, String)>);
+    read!(unclosed_calls() -> Vec<OpenCall>);
+    record!(save_pending(test: &str, reason: &str, inputs: &[Row]) -> ());
+    record!(clear_pending(tests: &[&str]) -> ());
+    record!(update_faults(completed: &[&str], faults: &Faults) -> Faults);
+    record!(save_findings(findings: &[Finding]) -> ());
+    record!(save_feedback(kind: &str, tests: &[String], message: &str) -> ());
+    record!(save_finding(kind: &str, test: &str, files: &[String], message: &str) -> ());
+    record!(save_invocation(call: &Invocation) -> ());
+    record!(start_call(pid: u32, started_ms: i64) -> i64);
+    record!(close_call(id: i64, holder: Option<&Holder>) -> ());
+    record!(prune(request: &Prune) -> ());
+}

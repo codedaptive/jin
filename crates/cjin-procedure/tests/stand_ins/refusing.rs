@@ -4,8 +4,20 @@ use cjin_store::*;
 use std::collections::{BTreeSet, HashMap};
 use store_memory::Memory;
 
-pub struct Refusing<'a>(pub &'a Memory, pub bool, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
-    pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>);
+pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
+    pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
+    pub &'a Option<String>, pub &'a ReadWindow);
+
+#[derive(Default)]
+pub struct ReadWindow {
+    pub recovers: Option<bool>,
+    pub after_listing: bool,
+    pub listed: std::sync::atomic::AtomicBool,
+    pub totals: std::sync::Mutex<Vec<std::time::Duration>>,
+    pub prunes: std::sync::atomic::AtomicUsize,
+    pub after_save: bool,
+    pub saved: std::sync::atomic::AtomicBool,
+}
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
@@ -16,6 +28,10 @@ impl Refusing<'_> {
         if let Some((_, reason)) = self.5.as_ref().filter(|(target, _)| *target == method) {
             *latched = Some(reason.clone());
             return Err(Unusable::new(reason).to_string());
+        }
+        if (self.11.after_save && self.11.saved.load(std::sync::atomic::Ordering::Relaxed))
+            || self.11.recovers.is_some_and(|recovers| (!self.11.after_listing || self.11.listed.load(std::sync::atomic::Ordering::Relaxed)) && (!recovers || self.11.totals.lock().unwrap().is_empty())) {
+            return Err(Unusable::new("read budget passed").to_string());
         }
         Ok(())
     }
@@ -28,19 +44,37 @@ macro_rules! check_unusable {
 
 impl Store for Refusing<'_> {}
 
-impl Receipts for Refusing<'_> {
-    fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
-        check_unusable!(self, "save_receipt");
+impl Refusing<'_> {
+    fn saving(&self, method: &str, save: impl FnOnce(&Memory) -> Result<String, String>) -> Result<String, String> {
+        check_unusable!(self, method);
         if let Some(error) = self.6 {
             *self.7.lock().unwrap() = Some(error.clone());
             return Err(error.clone());
         }
-        if !self.1 {
-            let saved = self.0.save_receipt(receipt);
-            if saved.is_ok() { *self.8.lock().unwrap() = true; }
-            return saved;
+        if let Some(text) = self.1 {
+            return Err(format!("{REFUSED_RECEIPT}{text}"));
         }
-        Err(format!("{REFUSED_RECEIPT}a result it holds is disputed."))
+        let saved = save(self.0);
+        if saved.is_ok() { *self.8.lock().unwrap() = true; }
+        saved
+    }
+}
+
+impl Receipts for Refusing<'_> {
+    fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
+        self.saving("save_receipt", |store| store.save_receipt(receipt))
+    }
+    fn save_receipt_with_commit(&self, receipt: &Receipt, env: &CallerEnv, config: Option<&str>, commit: Option<&str>) -> Result<String, String> {
+        self.saving("save_receipt_with_commit", |store| store.save_receipt_with_commit(receipt, env, config, commit))
+    }
+    fn receipt_commits_of(&self, node: &str, level: &str) -> Result<Vec<(String, Option<String>)>, String> {
+        check_unusable!(self);
+        self.0.receipt_commits_of(node, level)
+    }
+    fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
+        let method = if *self.8.lock().unwrap() { "caller_env_of_receipt" } else { "" };
+        check_unusable!(self, method);
+        self.0.caller_env_of_receipt(id)
     }
     fn receipt(&self, id: &str) -> Result<Option<Receipt>, String> {
         let method = if *self.8.lock().unwrap() { "receipt" } else { "" };
@@ -90,16 +124,28 @@ impl Observations for Refusing<'_> {
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         check_unusable!(self);
-        if let Some(error) = self.3 { return Err(error.clone()); }
+        if let Some(error) = self.3.as_ref().or(self.10.as_ref()) { return Err(error.clone()); }
         self.0.output_for(id)
     }
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        check_unusable!(self);
-        self.0.save_runs(runs)
+        check_unusable!(self, "save_runs");
+        let result = self.0.save_runs(runs);
+        if result.is_ok() && !runs.is_empty() { self.11.saved.store(true, std::sync::atomic::Ordering::Relaxed); }
+        result
+    }
+    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String]) -> Result<Vec<String>, String> {
+        check_unusable!(self, "save_runs_replacing");
+        let result = self.0.save_runs_replacing(runs, replaced, kept);
+        if result.is_ok() && !runs.is_empty() { self.11.saved.store(true, std::sync::atomic::Ordering::Relaxed); }
+        result
     }
     fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
         check_unusable!(self);
         self.0.forget_test(test, keys)
+    }
+    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+        check_unusable!(self);
+        self.0.forget_passes(tests)
     }
 }
 
@@ -107,7 +153,16 @@ impl RegistrationIndex for Refusing<'_> {
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
         check_unusable!(self);
         if let Some(error) = self.3 { return Err(error.clone()); }
-        self.0.registrations_of(tests)
+        let mut registrations = self.0.registrations_of(tests)?;
+        for test in self.9 {
+            if let Some(Newest::Usable(key)) = registrations.latest_key.get_mut(test) {
+                if let Some(rows) = registrations.by_test.get_mut(test) {
+                    rows.remove(key);
+                }
+                registrations.latest_key.insert(test.clone(), Newest::Unusable);
+            }
+        }
+        Ok(registrations)
     }
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
         check_unusable!(self);
@@ -139,13 +194,32 @@ impl Inventories for Refusing<'_> {
         check_unusable!(self);
         self.0.inventories_of(source)
     }
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+    fn save_inventory_needing(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
+        needs_features: Option<&std::collections::BTreeMap<String, String>>) -> Result<(), String> {
         check_unusable!(self);
-        self.0.save_inventory(source, key, rows, tests, ignored)
+        self.0.save_inventory_needing(source, key, rows, tests, ignored, needs_features)
     }
 }
 
 impl History for Refusing<'_> {
+    fn read_budget_passed(&self) -> bool {
+        self.4.is_none() && self.7.lock().unwrap().is_none() && (
+            (self.11.after_save && self.11.saved.load(std::sync::atomic::Ordering::Relaxed))
+            || self.11.recovers.is_some_and(|recovers| (!self.11.after_listing || self.11.listed.load(std::sync::atomic::Ordering::Relaxed)) && (!recovers || self.11.totals.lock().unwrap().is_empty()))
+        )
+    }
+    fn read_window(&self, total: std::time::Duration) -> bool {
+        let passed = self.read_budget_passed();
+        self.11.totals.lock().unwrap().push(total);
+        passed
+    }
+    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
+        self.11.prunes.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if !self.read_budget_passed() {
+            self.check("")?;
+        }
+        self.0.prune_after_stop(prune)
+    }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         check_unusable!(self);
         if let Some(error) = self.3 { return Err(error.clone()); }

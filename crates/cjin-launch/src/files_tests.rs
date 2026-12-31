@@ -12,8 +12,9 @@ fn case(file: &str, i: usize) -> (TestCase, Vec<String>) {
 
 fn passed(_: &&TestCase) -> TestRun {
     TestRun {
-        input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+        reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
+        untracked: Vec::new(),
     }
 }
 
@@ -42,6 +43,29 @@ fn file_runs_are_not_split_at_the_argument_limit() {
             Ok(group.iter().map(passed).collect())
         }).unwrap();
         assert_eq!(calls.into_inner().unwrap(), expected, "a={a}, b={b}, per_case={per_case}, candidate={candidate}");
+    }
+}
+
+#[test]
+fn cheapest_file_moves_up_only_within_its_group() {
+    let files = ["f1.py", "f2.py", "r1.py", "r2.py"];
+    for (first, expected) in [
+        (vec![], ["r2.py", "f1.py", "f2.py", "r1.py"]),
+        (vec!["f1.py", "f2.py"], ["f2.py", "f1.py", "r2.py", "r1.py"]),
+        (vec!["f1.py"], ["f1.py", "r2.py", "f2.py", "r1.py"]),
+    ] {
+        let cases: Vec<_> = files.iter().map(|file| case(file, 0)).collect();
+        let mut launch = Launch::default();
+        for ((case, _), ms) in cases.iter().zip([100_000, 5, 50_000, 1]) {
+            launch.durations.insert(case.id.clone(), ms);
+        }
+        launch.first = cases.iter().filter(|(case, _)| first.contains(&case.file().as_str())).map(|(case, _)| case.id.clone()).collect();
+        let calls = Mutex::new(Vec::new());
+        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, |_| true, |group| {
+            calls.lock().unwrap().push(group[0].file());
+            Ok(group.iter().map(passed).collect())
+        }).unwrap();
+        assert_eq!(calls.into_inner().unwrap(), expected, "first={first:?}");
     }
 }
 

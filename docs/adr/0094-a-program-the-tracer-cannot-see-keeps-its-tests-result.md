@@ -1,7 +1,7 @@
 # 0094: A program the tracer cannot see keeps its test's result
 
 - **Date:** 2026-12-18
-- **Decided by:** the owner, as house rule 3 (an internal document): "Only a
+- **Decided by:** Bob, as house rule 3 (`~/dev_docs/code-chi.ai/work/METHOD-no-false-stops-2026-12-18.md`): "Only a
   failing test or a failing build may stop work", and "Untraceable program: keep the result and label it." Jin's
   creator named this case a fast fix (#11226): "a test the runner can't match runs fresh by name and its own result
   stands; an untraceable helper is named, not refused." Orc-Jin asked for the spec line (#11250). Designer-Jin wrote

@@ -51,7 +51,8 @@ both!(failure_stays_failed_without_rerunning, |lang| {
     assert_eq!(first["ran"], 1);
     assert_eq!(next["ran"], 0);
     lang.value(&repo, 1);
-    repo.prove(&[]);
+    let report = repo.prove(&[&id]);
+    assert_eq!(test(&report, &id)["outcome"], "pass", "{report}");
 });
 
 both!(new_test_runs_once_and_registers, |lang| {
@@ -102,7 +103,6 @@ both!(tests_for_returns_only_the_matching_reader, |lang| {
     assert_eq!(row["result_id"], test(&first, &id)["result_id"]);
 });
 
-// A child writes the exception to stderr. The parent's assertion alone cannot identify the fault.
 both!(child_exception_survives_the_first_proof, |lang| {
     let repo = lang.repo();
     repo.write("child.py", "raise RuntimeError('child failed 36190')\n");
@@ -115,14 +115,18 @@ both!(child_exception_survives_the_first_proof, |lang| {
     );
     repo.commit();
     let first = repo.full(1);
+    let stored = repo.json(&["prove"], 1);
     let cached = repo.full(1);
     let id = lang.id("child");
     let failure = test(&first, &id);
+    let kept = test(&stored, &id);
     let answer = test(&cached, &id);
     assert_eq!(failure["outcome"], "fail", "{first}");
-    assert_eq!(answer["answered"], true, "{cached}");
-    assert_eq!(failure["result_id"], answer["result_id"]);
-    assert_eq!(failure["message"], answer["message"]);
+    assert_eq!(kept["answered"], true, "{stored}");
+    assert_eq!(kept["result_id"], failure["result_id"], "{stored}");
+    assert_eq!(kept["message"], failure["message"], "{stored}");
+    assert_eq!(answer["answered"], false, "{cached}");
+    assert_ne!(failure["result_id"], answer["result_id"]);
     let location = match lang {
         Rust => "child.rs:",
         Python => "test_child.py:",

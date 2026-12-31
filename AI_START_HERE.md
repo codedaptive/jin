@@ -15,8 +15,9 @@ Jin does not help:
   change reaches is not run.
 - to rerun a test whose stored result holds. It never does, pass or fail, and has no option to force it.
 - to decide what a result blocks, who owns a zone, or what to do next across zones. That is the caller's.
-- in a repository Ting has not indexed, or with a Ting older than 1.0.1. Jin refuses and names the command that
-  fixes it.
+- to choose tests narrowly without Ting. With Ting (1.0.1 or later) missing, not indexed or not ready, `prove` still
+  runs, but wide: every test of the zones the change touches whose stored result does not hold, said as
+  `full set, Ting not used: <reason>`. `cjin init` needs Ting and ends as a tool fault without it.
 
 ## What not to promise
 
@@ -33,11 +34,12 @@ Jin does not help:
 
 ## How to work with it
 
-1. Before you start, read `jin.toml`: its `levels` list, lowest first, its `[[zone]]` tables (`name`, `paths`) and
-   its `[[runner]]` tables. `cjin --help` lists every verb and option; each verb answers `--help`.
+1. Before you start, read `jin.toml`: its `levels` list, lowest first, its `[[zone]]` tables (`name`, `paths`), its
+   `[[runner]]` tables, and `outside`, `caller_env` and `[limits]` where present. `cjin --help` lists every verb and
+   option; each verb answers `--help`. `cjin --version` prints the version (2.0.15 at this writing).
 2. When you add a test file, create it with `cjin new-test <path> --level <word>`, so it carries its declaration.
-   An existing test file with no declaration is never run; `cjin init --undeclared` lists each one with the line it
-   needs. It lists only files in which a test tool lists tests, never a helper or fixture. A Rust `tests.rs` or
+   An existing test file with no declaration still runs, at every level its place allows, and each run that selects
+   it names it with the line to add; `cjin init --undeclared` lists each one with the line it needs. It lists only files in which a test tool lists tests, never a helper or fixture. A Rust `tests.rs` or
    `*_tests.rs` mounted with `mod` is a test file and needs the line too. Put the line on the file's first lines,
    before any code; an attribute such as `#![cfg(unix)]` is code. Adding a declaration is not a change to a test:
    committing declarations selects nothing. For tests Ting cannot place, `init --undeclared` gives the line of the
@@ -52,9 +54,10 @@ Jin does not help:
    launches no test after the bound, launches the call's first file even when its earlier durations exceed the time
    left and holds back later ones that do, and stops a running test when the bound leaves it no more time; that test
    runs again on the next call. Tests that finished are saved before the call ends. On exit 5, repeat the same
-   command. Exit 4 under `--within` means the bound left no time to make progress: say so to your caller and ask for
-   a larger bound or none. A stopped test leaves nothing running. `--jobs <n>` runs that many test files at once; the
-   default is 1.
+   command. The tool fault `no-progress` (exit 4) means the bound left no time to make progress: say so to your
+   caller and ask for a larger bound or none. A stopped test leaves nothing running. `--jobs <n>` runs that many test
+   files at once; the default is 1. One test's limit is 30 seconds and a build's 6 minutes unless `jin.toml`'s
+   `[limits]` sets `test` or `build`; do not change them on your own.
 7. Do not change the zone map on your own. With no `jin.toml`, `cjin init` writes one with the levels, a runner table
    for each Cargo, Python or Swift project at the repository root, and the zones. It never changes a map or runner
    tables that exist; it prints the paths to add, a whole folder when all its files go to one zone. It advises a
@@ -65,33 +68,38 @@ Jin does not help:
 
 | Exit | What it means | What to do |
 | --- | --- | --- |
-| `0` | Everything asked for holds. | Report the level, the zones, and how many tests ran and held. |
-| `1` | A test failed, ended in error or is disputed. | Fix the code or the test. Asking again on the same code gives the same answer. |
-| `3` | Refused. | Do what the last lines say, then run the same command. |
-| `4` | Jin could not run or could not read what it needs, or `--within` left no time to make progress. | Report the cause it prints. Do not claim proof. |
-| `5` | `--within` ran out. | Repeat the same command. |
+| `0` | Everything asked for holds, or the verb did what it was asked. | Report the level, the zones, and how many tests ran and held. |
+| `1` | A stop: a test failed, ended in error or is disputed, a build failed, or (`proven`) a node does not hold. | Fix the code or the test. Asking again on the same code gives the same answer. |
+| `4` | A tool fault: its last line is `tool fault: <reason>; slower path: <what to do instead>`. It says nothing about the code. | Report the reason and take the slower path, or pass it to your caller. Do not claim proof. |
+| `5` | The work stopped before it was done: `--within` ran out, Jin was told to stop, or a file changed while a run read it. | Repeat the same command. |
 
-Common refusals and their fixes:
+Jin never exits 3. A stop outranks a tool fault, and both outrank exit 5. `--plan` exits 0 once it has said its plan.
 
-- A test file with no declaration: add the line Jin prints, above any code. If Jin names a line where the text
-  already sits, move it above the code.
-- A declared level not in `levels`: use one of the listed words.
-- A test that declares a zone level but sits in no zone: add its path to a zone in `jin.toml`, or declare a higher
-  level.
-- A declared test file in which the runner finds no test: wire it into the build, make the collector find it, stop
-  ignoring its tests, or remove the declaration line if the file is a helper.
-- A `jin.toml` with no `levels`: add the line Jin prints, `levels = ["zut", "zit", "rit"]`.
-- A `jin.toml` in Jin 1's form: follow the steps Jin prints to move it.
-- `init` says a test tool's listing is incomplete: fix that listing; `init` never guesses from file names. A refused
-  `init` writes nothing, so run it again once the cause is fixed.
-- A root whose tests cannot be listed (its build fails, its tool is missing): fix what Jin names. Jin never reports
-  such a root as having no test.
-- Ting cannot answer, or says its index is incomplete: run the Ting command Jin prints.
+Common tool faults and their slower paths:
 
-Jin also prints feedback that never changes the exit code: a test written inside a product file, a test that reads a
-file in another zone, a slow test, a tool that had to build all its targets, a change that reaches a zone's interface,
-how many tests Ting could not place (a gap in Ting's index, not in the repository). Feedback names only tests selected
-in this run. Pass it on; do not treat it as a failure.
+- `old-config`: a `jin.toml` in Jin 1's form. Follow the steps Jin prints to move it.
+- `unknown-level`: a `--level` or `new-test` level that `levels` does not list. Use a listed word.
+- `usage`: an unknown verb or option, or a `--zone` that `jin.toml` does not declare. Use what `--help` prints.
+- `no-runner`: a changed Rust, Python or Swift file that no runner's roots cover. Tell your caller; the fix is a
+  runner root in `jin.toml`.
+- `build-timeout` or `listing-timeout`: a build or listing past its limit. The fix is a longer `[limits] build`.
+- `no-progress`: `--within` left no time to make progress. Ask for a larger bound or none.
+- `file-exists`, `no-zone`: `new-test` created nothing. Add the declaration by hand, or pick a path in a zone.
+- `not-forgettable`: `forget` on a pass or a plain failure. Prove again after the change instead.
+- `ting-not-ready`, `no-ting`, `listing-incomplete`: `init` could not draft the map and wrote nothing. Fix what it
+  names and run it again; `init` never guesses from file names.
+- `shallow-clone`: run `git fetch --unshallow`, then the same command.
+
+A root whose build fails is a stop (exit 1) with the build's errors; Jin never reports such a root as having no test.
+
+Jin also prints feedback that never changes the exit code: a test file with no declaration (add the line Jin prints,
+above any code; if Jin names a line where the text already sits, move it above the code), a declared level not in
+`levels`, a zone level on a file in no zone, a declared file in which the runner lists no test, a `jin.toml` with no
+`levels`, a test written inside a product file, a test that reads a file in another zone, a slow test, skipped and
+ignored tests, a tool that had to build all its targets, a program run untraced, a change that reaches a zone's
+interface, how many tests Ting could not place (a gap in Ting's index, not in the repository), and
+`full set, Ting not used: <reason>` for a wide run. Feedback names only tests selected in this run. Pass it on; do not
+treat it as a failure.
 
 ## Errors and disputes
 
@@ -101,5 +109,6 @@ use it to turn a failure into a pass.
 
 ## Handing off
 
-Say the command, the exit code, the level and zones proved, and any test named as failed, refused or disputed. See
+Say the command, the exit code, the level and zones proved, any test named as failed or disputed, any tool fault
+with its reason, and whether the run was wide (`full set, Ting not used`). See
 the [README](README.md) for the first run and the [specification](docs/spec/SPEC-jin.md) for every rule.

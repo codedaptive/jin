@@ -7,7 +7,8 @@ impl Inventories for MissingStore<'_> {
         Ok(self.read(|s| s.inventories_of(source)))
     }
 
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
-        self.write((), |s| s.save_inventory(source, key, rows, tests, ignored))
+    fn save_inventory_needing(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
+        needs_features: Option<&std::collections::BTreeMap<String, String>>) -> Result<(), String> {
+        self.write((), |s| s.save_inventory_needing(source, key, rows, tests, ignored, needs_features))
     }
 }

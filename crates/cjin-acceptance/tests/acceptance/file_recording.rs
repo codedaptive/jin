@@ -28,12 +28,14 @@ def test_b(): assert open('b').read()
     repo.write("a", "2");
     repo.prove(&[first, second]);
     repo.write("a", "changed again");
-    repo.prove(&[first]);
+    repo.prove(&[first, second]);
     let mut config = std::fs::read_to_string(repo.root.join("jin.toml")).unwrap();
     if !config.contains("[feedback]") { config.push_str("\n[feedback]\n"); }
     repo.write("jin.toml", &format!("{config}\nper_case = [{file:?}]\n"));
     repo.prove(&[]);
     repo.write("a", "3");
+    repo.prove(&[first, second]);
+    repo.write("a", "4");
     repo.prove(&[first]);
 });
 

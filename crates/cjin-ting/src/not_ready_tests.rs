@@ -11,7 +11,7 @@ fn display() {
         (Stale("lib.rs".into()), "Ting's index is stale: lib.rs"),
         (NotYet(NotYetWhy::Building), "Ting is still building its index"),
         (NotYet(NotYetWhy::Queued(4)), "Ting has the index queued at place 4"),
-        (NotYet(NotYetWhy::Silent), "Ting did not answer"),
+        (NotYet(NotYetWhy::Silent(12)), "Ting did not answer within 12 s"),
         (Silent(60), "Ting did not answer within 60 s"),
         (Failed("busy".into()), "Ting failed: busy"),
         (CutShort("depth".into()), "Ting cut its answer short: depth"),

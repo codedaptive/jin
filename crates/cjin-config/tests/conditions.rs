@@ -7,10 +7,67 @@ fn accepts_known_kinds_with_defaults() {
     assert_eq!(c.runners.len(), 2);
     assert!(c.feedback.recommendations);
 }
+macro_rules! caller_env_rows {
+    ($( $test:ident: $text:literal => $expected:expr ),+ $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                let config = config_from_text($text, "jin.toml".as_ref()).unwrap();
+                assert_eq!(config.caller_env, $expected);
+            }
+        )+
+    };
+}
+
+caller_env_rows! {
+    caller_env_defaults_empty: "" => Vec::<String>::new(),
+    caller_env_keeps_listed_names: "caller_env=['FEATURE','SSH_AUTH_SOCK']" => ["FEATURE", "SSH_AUTH_SOCK"],
+    caller_env_keeps_build_only_names: "caller_env=['CARGO_TARGET_DIR','RUSTC_WRAPPER','RUSTFLAGS']" => ["CARGO_TARGET_DIR", "RUSTC_WRAPPER", "RUSTFLAGS"],
+}
+
+macro_rules! caller_env_refused_rows {
+    ($( $test:ident: $name:literal ),+ $(,)?) => {
+        $(
+            #[test]
+            fn $test() {
+                let text = format!("caller_env=['{}']", $name);
+                let result = config_from_text(&text, "jin.toml".as_ref());
+                assert!(result.is_err(), "{} was accepted", $name);
+                let error = result.unwrap_err();
+                assert!(error.starts_with("jin.toml: caller_env: "), "{error}");
+                assert!(error.contains($name), "{error}");
+            }
+        )+
+    };
+}
+
+caller_env_refused_rows! {
+    caller_env_refuses_tmpdir: "TMPDIR",
+    caller_env_refuses_lowercase_tmpdir: "tmpdir",
+    caller_env_refuses_home: "HOME",
+    caller_env_refuses_xdg_cache_home: "XDG_CACHE_HOME",
+    caller_env_refuses_lang: "LANG",
+    caller_env_refuses_tz: "TZ",
+    caller_env_refuses_jin_tools: "JIN_TOOLS",
+    caller_env_refuses_jin_system_tools: "JIN_SYSTEM_TOOLS",
+    caller_env_refuses_lc_all: "LC_ALL",
+    caller_env_refuses_pythondontwritebytecode: "PYTHONDONTWRITEBYTECODE",
+    caller_env_refuses_pythonpycacheprefix: "PYTHONPYCACHEPREFIX",
+    caller_env_refuses_userprofile: "USERPROFILE",
+}
+
 #[test]
 fn rejects_old_unknown_and_malformed_config() {
-    for text in ["[[check]]", "[[runner]]\nname='x'\nkind='shell'", "unknown=1", "["] {
+    for text in ["[[runner]]\nname='x'\nkind='shell'", "unknown=1", "["] {
         assert!(config_from_text(text, "local.toml".as_ref()).unwrap_err().contains("local.toml"));
+    }
+    for text in ["[[check]]", "  [[check]]\nname='old'"] {
+        let error = config_from_text(text, "local.toml".as_ref()).unwrap_err();
+        assert!(error.starts_with("4:"), "{text}: {error}");
+        assert!(error.contains("local.toml"), "{text}: {error}");
+        let fault = cjin_cases::ToolFault::from_text(&error).unwrap();
+        assert_eq!(fault.reason, "old-config", "{text}");
+        assert_eq!(fault.slower_path, "git mv jin.toml jin1.toml, then a jin.toml written as step 2 shows, then cjin init", "{text}");
     }
 }
 
@@ -69,8 +126,37 @@ fn zones_are_named_and_hold_distinct_plain_paths() {
 #[test]
 fn this_repositorys_jin_toml_files_are_valid_with_levels_and_zones() {
     let config = config_from_text(include_str!("../../../jin.toml"), "jin.toml".as_ref()).unwrap();
-    assert_eq!(config.levels, ["zut", "zit", "rit"]);
+    assert_eq!(config.levels, ["zut", "zit", "rit", "validation"]);
     assert!(config.zones.len() > 1);
     let acceptance = config_from_text(include_str!("../../cjin-acceptance/jin.toml"), "jin.toml".as_ref()).unwrap();
     assert_eq!(acceptance.levels, ["zut", "zit", "rit"]);
+}
+
+#[test]
+fn limits_are_read_with_defaults_and_refused_by_key() {
+    for (text, test, build) in [
+        ("[limits]\ntest = \"1m\"\nbuild = \"20m\"", 60, 1200),
+        ("[limits]\ntest = \"5m\"", 300, 360),
+        ("[limits]\nbuild = \"12m\"", 30, 720),
+        ("", 30, 360),
+        ("[limits]", 30, 360),
+        ("[limits]\ntest = \"150s\"", 150, 360),
+        ("[limits]\ntest = \"1h30m\"", 5400, 360),
+    ] {
+        let config = config_from_text(text, "jin.toml".as_ref()).unwrap_or_else(|error| panic!("{text:?}: {error}"));
+        assert_eq!(config.limits.test, std::time::Duration::from_secs(test), "{text:?}");
+        assert_eq!(config.limits.build, std::time::Duration::from_secs(build), "{text:?}");
+    }
+    for (text, prefix) in [
+        ("[limits]\ntest = \"0s\"", "jin.toml: [limits] test: "),
+        ("[limits]\nbuild = \"0s\"", "jin.toml: [limits] build: "),
+        ("[limits]\ntest = \"5x\"", "jin.toml: [limits] test: "),
+        ("[limits]\nbuild = \"1.5m\"", "jin.toml: [limits] build: "),
+        ("[limits]\ntest = \"\"", "jin.toml: [limits] test: "),
+        ("[limits]\ntest = 30", "jin.toml: [limits] test: "),
+        ("[limits]\ntset = \"1m\"", "jin.toml: [limits] tset: "),
+    ] {
+        let error = config_from_text(text, "jin.toml".as_ref()).unwrap_err();
+        assert!(error.starts_with(prefix), "{text:?}: {error}");
+    }
 }

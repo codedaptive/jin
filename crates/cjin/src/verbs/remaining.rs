@@ -1,17 +1,15 @@
 //! What remains to do after `cjin new-test` creates a file (ruling 44).
 use cjin_cases::JinConfig;
 
-/// The steps left for the new test file `file`: tracking it in git, wiring it into its runner (by language and place), writing tests the
-/// runner lists (or `prove` refuses the file, ruling 45), and adding its folder to a runner's roots when no runner of
-/// `config` looks there.
 pub(crate) fn remaining(config: &JinConfig, file: &str, top: &std::path::Path) -> Vec<String> {
     let (folder, name) = file.rsplit_once('/').unwrap_or(("", file));
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
     let ext = name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()).unwrap_or_default();
     let parts: Vec<&str> = folder.split('/').filter(|p| !p.is_empty()).collect();
     let mut steps = vec![format!(
-        "Track it: git add {file}. Ting indexes, and a runner's traced listing reads, only files git knows; an untracked \
-         file is not found as a test, and a listing that reads it is refused."
+        "Track it: git add {file}. Ting indexes, and a runner finds tests in, only files git tracks, so an untracked \
+         file is not found as a test; a test, build or listing that reads it is used for its own call and its verdict \
+         counts, but nothing that read it is kept, and the next call runs it again."
     )];
     match ext.as_str() {
         "rs" => match parts.iter().rposition(|p| *p == "tests") {

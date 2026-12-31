@@ -10,7 +10,7 @@ fn missing() {
         ("path 4:gone".into(), "path 4:gone"),
     ] {
         let (send, lines) = mpsc::channel();
-        let call = StoreCall::saying(move |line| send.send(line.to_owned()).unwrap());
+        let call = StoreCall::saying(crate::store_call::CallKind::RunsTests, move |line| send.send(line.to_owned()).unwrap());
         call.missing(&why);
         call.missing("later");
         call.missing("last");

@@ -1,7 +1,5 @@
 //! The cargo workspace of a package, and its metadata, read once per invocation.
 
-use super::build_cargo::cargo;
-
 use super::Cargo;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -25,21 +23,7 @@ pub(super) fn workspace_of(runner: &Cargo, root: &str) -> PathBuf {
 }
 
 impl Cargo<'_> {
-    pub fn workspace_meta(&self, root: &str) -> Result<Arc<Value>, String> {
-        let workspace = workspace_of(self, root);
-        if let Some(meta) = self.metadata.lock().unwrap_or_else(|e| e.into_inner()).get(&workspace) {
-            return Ok(meta.clone());
-        }
-        let manifest = workspace.join("Cargo.toml");
-        let host = super::cargo_graph::host_triple();
-        let text = super::run_command::run_command_in(
-            &cargo(),
-            &["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest.to_string_lossy()],
-            self.ctx.evaluator.top(),
-            &self.target_env(&workspace),
-        )?;
-        let meta: Arc<Value> = Arc::new(serde_json::from_str(&text).map_err(|e| format!("4:cargo metadata: {e}"))?);
-        self.metadata.lock().unwrap_or_else(|e| e.into_inner()).insert(workspace, meta.clone());
-        Ok(meta)
+    pub fn workspace_meta(&self, root: &str, end: Option<std::time::Instant>) -> Result<Arc<Value>, String> {
+        self.metadata_of(&workspace_of(self, root), end)
     }
 }

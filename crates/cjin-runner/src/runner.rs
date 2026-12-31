@@ -1,12 +1,11 @@
-use crate::{Discovery, ListingError, RunError, TestRun, Uncollected};
-use cjin_cases::{RunnerConfig, TestCase};
+use crate::{Discovery, ListingCall, ListingError, RunError, TestRun, Uncollected};
+use cjin_cases::TestCase;
 
 pub trait Runner {
-    fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError>;
-    fn list_collected(
-        &self, runner: &RunnerConfig, root: &str,
-    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
-        Ok((self.list(runner, root)?, Vec::new()))
+    fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { None }
+    fn list(&self, call: &ListingCall) -> Result<Discovery, ListingError>;
+    fn list_collected(&self, call: &ListingCall) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        Ok((self.list(call)?, Vec::new()))
     }
     fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
         let mut runs = self.run_file(&[case])?;
@@ -14,9 +13,11 @@ pub trait Runner {
         Ok(runs.remove(0))
     }
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError>;
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String>;
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         Ok(case.file())
     }
+    fn stored_is_test_module(&self, file: &str) -> bool { self.is_test_module(file) }
     fn is_test_module(&self, file: &str) -> bool {
         cjin_cases::is_test_module_file(file)
     }

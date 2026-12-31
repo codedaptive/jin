@@ -18,7 +18,7 @@ both!(changed_data_reruns_only_its_reader, |lang| {
     repo.prove(&[&lang.id("data")]);
 });
 
-both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
+both!(editing_an_input_during_the_run_is_not_kept, |lang| {
     let repo = lang.repo();
     repo.write("data.txt", "before");
     lang.add(
@@ -29,25 +29,57 @@ both!(editing_an_input_during_the_run_refuses_the_result, |lang| {
         "old = open('data.txt').read()\n    open('data.txt', 'w').write(old + '!')",
     );
     repo.commit();
-    let report = repo.full(3);
-    let why = report["refusal"].as_str().unwrap();
-    assert!(why.contains("data.txt") && why.contains("changed while"), "{report}");
+    let report = repo.full(5);
+    super::report::left_to_run(&report, "data.txt", &lang.id("edit"));
     assert_eq!(fs::read_to_string(repo.root.join("data.txt")).unwrap(), "before!");
     let result = repo.json(&["tests-for", "data.txt"], 0);
     assert_eq!(result["tests"], serde_json::json!([]), "{result}");
 });
 
+both!(editing_an_input_and_then_failing_keeps_the_failure, |lang| {
+    let repo = lang.repo();
+    repo.write("data.txt", "before");
+    lang.add(
+        &repo,
+        "edit_fail",
+        r#"let path = "../data.txt"; let old = std::fs::read_to_string(path).unwrap();
+        std::fs::write(path, old + "!").unwrap(); panic!("fails after the edit");"#,
+        "old = open('data.txt').read()\n    open('data.txt', 'w').write(old + '!')\n    assert False",
+    );
+    repo.commit();
+    let id = lang.id("edit_fail");
+    let report = repo.full(1);
+    assert!(report["refusal"].is_null(), "{report}");
+    super::report::counts(&report, 1);
+    assert_eq!(test(&report, &id)["outcome"], "fail", "{report}");
+    assert_eq!(fs::read_to_string(repo.root.join("data.txt")).unwrap(), "before!");
+    let next = repo.full(1);
+    super::report::counts(&next, 1);
+    assert_eq!(test(&next, &id)["answered"], false, "{next}");
+    assert_eq!(test(&next, &id)["outcome"], "fail", "{next}");
+    assert_eq!(fs::read_to_string(repo.root.join("data.txt")).unwrap(), "before!!", "{next}");
+    repo.write("data.txt", "before");
+    let third = repo.full(1);
+    super::report::counts(&third, 1);
+    assert_eq!(test(&third, &id)["answered"], false, "{third}");
+    assert_eq!(test(&third, &id)["outcome"], "fail", "{third}");
+});
+
 #[test]
-fn skipping_is_an_error_and_never_proves() {
+fn a_skip_is_counted_and_is_no_result() {
     let repo = Python.repo();
     Python.add(&repo, "skip", "", "import pytest; pytest.skip('fixture')");
     repo.commit();
-    let report = repo.full(1);
-    assert_eq!(test(&report, &Python.id("skip"))["outcome"], "error", "{report}");
-    repo.json(&["proven"], 1);
+    let id = Python.id("skip");
+    let report = repo.full(0);
+    assert_eq!(test(&report, &id)["outcome"], "skipped", "{report}");
+    assert!(report["skipped"].to_string().contains(id.as_str()), "{report}");
+    let again = repo.full(0);
+    assert_eq!(test(&again, &id)["outcome"], "skipped", "{again}");
+    assert_eq!(again["answered"], 0, "{again}");
 }
 
-both!(tracer_start_failure_refuses_before_test_execution, |lang| {
+both!(a_tracer_that_cannot_start_runs_the_test_untraced_and_names_the_fault, |lang| {
     let repo = lang.repo();
     let scratch = tempfile::tempdir().unwrap();
     let marker = scratch.path().join("ran");
@@ -66,12 +98,13 @@ both!(tracer_start_failure_refuses_before_test_execution, |lang| {
     let mut cmd = repo.cjin(&["prove"]);
     cmd.env("TMPDIR", repo.root.join("not_a_directory"));
     let output = cmd.output().unwrap();
-    let ran = marker.exists();
-    assert!(!ran, "test ran despite tracer failure: {output:?}");
-    let text = fixture::checked(output, 4);
-    assert!(text.to_lowercase().contains("trac"), "{text}");
-    repo.prove(&[&lang.id("marker")]);
-    assert!(marker.exists());
+    let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    assert!(marker.exists(), "the test did not run untraced: {text}");
+    let id = lang.id("marker");
+    let cover = "; ran untraced, results cover every tracked file: ";
+    let named = text.lines().filter(|line| line.contains("tracer could not start: ")
+        && line.split_once(cover).is_some_and(|(_, tests)| tests.contains(&id))).count();
+    assert_eq!(named, 1, "{text}");
 });
 
 #[test]

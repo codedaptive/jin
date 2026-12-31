@@ -23,19 +23,20 @@ impl RowSource for Files {
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
 }
 
-struct Store(Result<Option<Vec<Row>>, String>);
+struct Store;
 
 impl BuildReads for Store {
     fn programs(&self, _: &str) -> Result<BTreeSet<String>, String> { unreachable!() }
     fn learn_program(&self, _: &str, _: &str) -> Result<(), String> { unreachable!() }
-    fn build_reads(&self, _: &str, _: &str) -> Result<Option<Vec<Row>>, String> { self.0.clone() }
+    fn build_reads(&self, _: &str, _: &str) -> Result<Option<Vec<Row>>, String> { unreachable!() }
     fn save_build_reads(&self, _: &str, _: &str, _: &[Row]) -> Result<(), String> { unreachable!() }
 }
 
-pub(crate) fn with_reads<T>(reply: Result<Option<Vec<Row>>, String>, check: impl FnOnce(&Cargo) -> T) -> T {
+pub(crate) fn with_reads<T>(check: impl FnOnce(&Cargo) -> T) -> T {
     let ctx = Execution {
         config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Files,
-        state: Path::new("/tmp"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
+        state: Path::new("/tmp"), tracer: &tracer_fake::Fake::new([]), events: None,
     };
-    check(&Cargo::new(ctx, ctx.tracked).with_build_reads(&Store(reply)))
+    let runner = Cargo::new(ctx).with_build_reads(&Store);
+    check(&runner)
 }

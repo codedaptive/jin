@@ -1,3 +1,4 @@
+use crate::HeldLock;
 use std::{fs, path::Path};
 
 pub fn sweep_unplaced(dir: &Path) {
@@ -12,7 +13,7 @@ pub fn sweep_unplaced(dir: &Path) {
             continue;
         }
         let Ok(lock) = fs::File::open(entry.path().join(".cjin-lock")) else { continue };
-        if lock.try_lock().is_ok() {
+        if let Ok(_held) = HeldLock::try_hold(lock) {
             let _ = fs::remove_dir_all(entry.path());
         }
     }

@@ -73,8 +73,8 @@ fn build_reads() {
     ] {
         let call = CallStore::default();
         let store = Store::new(reply);
-        assert_eq!(call.build_reads(&store, "unit", "artifact"), expected, "{case}");
-        assert_eq!(call.build_reads(&store, "unit", "artifact"), expected, "{case}: second read");
+        assert_eq!(call.build_reads(&store, "unit", "artifact").map(|r| r.to_vec()), expected, "{case}");
+        assert_eq!(call.build_reads(&store, "unit", "artifact").map(|r| r.to_vec()), expected, "{case}: second read");
         assert_eq!(store.calls.get(), calls, "{case}: store reads");
     }
 }
@@ -85,11 +85,32 @@ fn stored_reads_survive_failure() {
         let call = CallStore::default();
         let store = Store::new(Reply::Data);
         let expected = Some(vec![Row::new("wt", "stored.rs", "stored-hash")]);
-        assert_eq!(call.build_reads(&store, "unit", "artifact"), expected, "{case}: initial");
+        assert_eq!(call.build_reads(&store, "unit", "artifact").map(|r| r.to_vec()), expected, "{case}: initial");
         store.reply.set(failure);
-        assert_eq!(call.build_reads(&store, "unit", "other"), None, "{case}: failure");
-        assert_eq!(call.build_reads(&store, "unit", "artifact"), expected, "{case}: retained");
+        assert_eq!(call.build_reads(&store, "unit", "other").map(|r| r.to_vec()), None, "{case}: failure");
+        assert_eq!(call.build_reads(&store, "unit", "artifact").map(|r| r.to_vec()), expected, "{case}: retained");
         assert_eq!(store.calls.get(), 2, "{case}: store reads");
+    }
+}
+
+#[test]
+fn recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let image = dir.path().join("tool");
+    let call = CallStore::default();
+    let rows = vec![Row::new("wt", "local.rs", "local-hash")];
+    let readers = BTreeMap::from([("local.rs".into(), "dep".into())]);
+    for (trace, expected) in [(Trace::Traced, Some((&rows, &readers))), (Trace::Untraced, None)] {
+        call.record(&image, UnitRecord {
+            unit: "unit".into(), artifact: "artifact".into(), trace,
+            rows: rows.clone(), readers: readers.clone(),
+        }).unwrap();
+        let fresh = CallStore::default();
+        for (case, store, path) in [("memory", &call, dir.path()), ("disk", &fresh, &image), ("cached", &fresh, dir.path())] {
+            let actual = store.recorded(path, "unit", "artifact");
+            assert_eq!(actual.as_ref().map(|(r, names)| (r.to_vec(), names)),
+                expected.map(|(r, names)| (r.clone(), names)), "{case}");
+        }
     }
 }
 
@@ -99,7 +120,7 @@ fn save_build_reads() {
         let call = CallStore::default();
         let store = Store::new(reply);
         call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "new.rs", "new-hash")]);
-        assert_eq!(call.build_reads(&store, "unit", "artifact"),
+        assert_eq!(call.build_reads(&store, "unit", "artifact").map(|r| r.to_vec()),
             Some(vec![Row::new("wt", "new.rs", "new-hash")]), "{case}");
         assert_eq!(store.calls.get(), 1, "{case}: read from memory");
     }
@@ -142,14 +163,14 @@ fn unusable_stops_store_access_but_keeps_call_memory() {
         if read_programs {
             assert!(call.programs(&store, "one").is_empty(), "{case}");
         } else {
-            assert_eq!(call.build_reads(&store, "unit", "artifact"), None, "{case}");
+            assert_eq!(call.build_reads(&store, "unit", "artifact").map(|r| r.to_vec()), None, "{case}");
         }
         assert_eq!(store.calls.get(), 1, "{case}: initial read");
         call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "new.rs", "new-hash")]);
         call.learn(&store, "one", &["app/bin/tool".into()].into_iter().collect());
-        assert_eq!(call.build_reads(&store, "unit", "artifact"),
+        assert_eq!(call.build_reads(&store, "unit", "artifact").map(|r| r.to_vec()),
             Some(vec![Row::new("wt", "new.rs", "new-hash")]), "{case}");
-        assert_eq!(call.build_reads(&store, "other", "artifact"), None, "{case}");
+        assert_eq!(call.build_reads(&store, "other", "artifact").map(|r| r.to_vec()), None, "{case}");
         assert_eq!(call.programs(&store, "one"), ["app/bin/tool".into()].into_iter().collect(), "{case}");
         assert_eq!(call.programs(&store, "two"), BTreeSet::new(), "{case}");
         assert_eq!(store.calls.get(), 1, "{case}: no store calls after deadline");

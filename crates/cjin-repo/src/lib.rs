@@ -1,6 +1,8 @@
 //! An open repository.
 mod file_states;
+mod live_set;
 pub use file_states::FileStates;
+pub use live_set::LiveSet;
 
 use std::path::PathBuf;
 
@@ -20,13 +22,22 @@ pub struct Files {
 }
 
 pub trait Repository {
+    fn head(&self, _top: &std::path::Path) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+    fn is_ancestor(&self, _top: &std::path::Path, _commit: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+    fn live_set(&self, _top: &std::path::Path) -> Result<Option<LiveSet>, String> {
+        Ok(None)
+    }
     fn files(&self, top: &std::path::Path) -> Result<Files, String>;
     fn left_out_files(&self, _top: &std::path::Path) -> Result<std::collections::BTreeSet<String>, String> {
         Ok(std::collections::BTreeSet::new())
     }
     fn file_states(&self, top: &std::path::Path) -> Result<FileStates, String>;
     fn file_states_at(&self, top: &std::path::Path, rev: &str) -> Result<FileStates, String>;
-    fn blobs(&self, _top: &std::path::Path, _ids: &[String]) -> std::collections::BTreeMap<String, Vec<u8>> {
-        std::collections::BTreeMap::new()
+    fn blobs(&self, _top: &std::path::Path, _ids: &[String]) -> Result<std::collections::BTreeMap<String, Vec<u8>>, String> {
+        Ok(std::collections::BTreeMap::new())
     }
 }

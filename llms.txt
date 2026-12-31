@@ -1,11 +1,12 @@
 # Code Chi Jin
 
 > Run `cjin prove --level <word>` where you would have run tests. Jin runs the tests a change needs, answers the
-> rest from receipts, says what it did not run and why, and exits with a code. It stands on Code Chi Ting.
+> rest from receipts, says what it did not run and why, and exits with a code. It stands on Code Chi Ting. Version
+> 2.0.15, for macOS, Linux and Windows.
 
 ## Start here
 
-- [README](README.md): install, first success in five minutes, commands, exit codes.
+- [README](README.md): install, first success in five minutes, commands, `jin.toml`, exit codes.
 - [Agent guide](AI_START_HERE.md): when Jin helps, what not to promise, how to act on the result.
 - [Specification](docs/spec/SPEC-jin.md): every rule, numbered.
 
@@ -14,37 +15,43 @@
 After an edit to code or tests. Jin runs only the tests the change reaches, at the level asked for and below, in the
 zones the change touches or the one `--zone` names, never chosen by the current folder. Untouched code is trusted;
 a test with no stored result that no change reaches is not run. A receipt goes stale only when the code it covers or
-the test is edited, never because a tool or package changed.
+the test is edited, never because a tool or package changed. Without a ready Ting (1.0.1 or later), `prove` runs
+wide: every test of the touched zones whose stored result does not hold, said as `full set, Ting not used: <reason>`.
 
 ## How to work with it
 
-- Read `jin.toml`: `levels` (lowest first), `[[zone]]` tables (`name`, `paths`), `outside` and `[[runner]]` tables.
-- `cjin --help` lists every verb and option; each verb answers `--help`.
+- Read `jin.toml`: `levels` (lowest first), `[[zone]]` tables (`name`, `paths`), `[[runner]]` tables (`name`, `kind`
+  of `cargo`, `pytest` or `swift`, `roots`), and the optional `outside`, `caller_env`, `[limits]` (`test`, default
+  30 seconds; `build`, default 6 minutes) and `[feedback]`.
+- `cjin --help` lists every verb and option; each verb answers `--help`. `cjin --version` prints the version.
 - `cjin init` drafts `jin.toml` (levels, a runner table for each Cargo, Python or Swift project at the root, and the
   zone map, a whole folder when all its files go to one zone) and never changes a map or runner tables that exist.
-  A refused `init` writes nothing. It advises a merge
+  It needs Ting. An `init` that ends in a tool fault or a failed build writes nothing. It advises a merge
   only for zones that use each other both ways; for one-way use it names the tests and two fixes: a higher level or
   a stand-in. A test above the zones reruns on any edit in a zone it reaches until Ting can say whether the reach
   goes through the zone's interface.
 - Create test files with `cjin new-test <path> --level <word>`. A test file without its `codechi:test <level>` line
-  is never run; `cjin init --undeclared` lists the line each one needs, for test files only. The line goes on the
-  first lines, before any code (`#![cfg(unix)]` is code). Committing declarations selects nothing. For a test Ting
-  cannot place, it gives the line of the one file the build says holds it, or says it is left out until Ting's
-  index places it, naming `ccting grep`.
+  still runs, at every level its place allows, and is named with the line to add; `cjin init --undeclared` lists the
+  line each one needs, for test files only. The line goes on the first lines, before any code (`#![cfg(unix)]` is
+  code). Committing declarations selects nothing. For a test Ting cannot place, it gives the line of the one file the
+  build says holds it, or says it is left out until Ting's index places it, naming `ccting grep`.
 - Run `cjin prove --level <word>` after an edit. `--plan` says what would run. `cjin proven --level <word>` checks
-  receipts with nothing run.
+  receipts with nothing run. `--include-ignored` also picks Cargo's `#[ignore]` tests. `--json` gives the report as
+  JSON.
 - Accept "held, not run". Never rerun to be sure: a test whose stored result holds is never run again, pass or fail.
 - Pass a time budget with `--within 150s`. A call makes progress or says why not. No test starts after the bound;
   the call's first file starts even when its earlier durations exceed the time left, later ones that do wait. A
   running test the bound stops runs again on the next call, and leaves nothing running. Tests that finished are
-  saved before the call ends. On exit 5, repeat the same command; exit 4 under `--within` means the bound left no
-  time to make progress. `--jobs <n>` runs test files at once.
+  saved before the call ends. On exit 5, repeat the same command; the tool fault `no-progress` means the bound left
+  no time to make progress. `--jobs <n>` runs test files at once.
 - Act on the last lines of output.
 
 ## Exit codes
 
-0 holds. 1 a test failed, ended in error or is disputed. 3 refused: do what the last lines say. 4 Jin could not run
-or read, or `--within` left no time to make progress. 5 `--within` ran out: repeat the same command.
+0 holds. 1 a stop: a test failed, ended in error or is disputed, or a build failed. 4 a tool fault: the last line is
+`tool fault: <reason>; slower path: <what to do instead>`, and it says nothing about the code. 5 the work stopped
+before it was done (`--within`, a stop signal, a file changed while a run read it): repeat the same command. Jin never
+exits 3.
 
 ## What not to promise
 

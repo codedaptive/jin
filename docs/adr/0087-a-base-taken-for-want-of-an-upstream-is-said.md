@@ -3,8 +3,8 @@
 - **Date:** 2026-12-18
 - **Decided by:** Designer-Jin, on Orc-Jin's request, from Coord-core (#11068). It hit moot's coordinator and Jin's
   own request leads the same day.
-- **Amended the same day** by the owner's house rule 3 (Jin's creator, #11184; the full text is
-  an internal document). The owner's words: "No upstream or base: use the
+- **Amended the same day** by Bob's house rule 3 (Jin's creator, #11184; the full text is
+  `~/dev_docs/code-chi.ai/work/METHOD-no-false-stops-2026-12-18.md`). Bob's words: "No upstream or base: use the
   fork point from develop."
 
 ## What changed

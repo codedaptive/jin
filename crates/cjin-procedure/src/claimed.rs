@@ -3,10 +3,15 @@ use cjin_cases::ZoneConfig;
 use cjin_repo::FileStates;
 use cjin_rows::{Row, RowSource, ABSENT, CLAIM, NODE, STAT, WT};
 
-/// What `file` holds now, as a worktree row's state: its bytes on disk, or, for a file a sparse checkout leaves out
-/// (`states` has its index entry), that entry; never its absence on disk.
 pub fn file_now(states: &FileStates, rows: &dyn RowSource, file: &str) -> String {
-    let disk = rows.now(WT, file).hash;
+    file_state(states, file, rows.now(WT, file).hash)
+}
+
+pub(crate) fn file_checked(states: &FileStates, rows: &dyn RowSource, file: &str) -> String {
+    file_state(states, file, rows.checked_now(WT, file))
+}
+
+fn file_state(states: &FileStates, file: &str, disk: String) -> String {
     match states.0.get(file) {
         Some(entry) if disk == ABSENT && entry != ABSENT => entry.clone(),
         _ => disk,

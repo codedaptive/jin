@@ -7,6 +7,7 @@ publish.workspace = true
 [dependencies]
 cjin-cases = { path = "../cjin-cases" }
 cjin-rows = { path = "../cjin-rows" }
+cjin-ting = { path = "../cjin-ting" }
 procio = { path = "../procio" }
 
 [target.'cfg(unix)'.dependencies]

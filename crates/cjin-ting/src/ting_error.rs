@@ -21,7 +21,7 @@ impl fmt::Display for TingError {
             Self::NotYet { folder, why } => match why {
                 NotYetWhy::Building => write!(f, "Ting is still building its index of {}: cannot run yet. Run the same command again once Ting is done.", folder.display()),
                 NotYetWhy::Queued(n) => write!(f, "Ting has the index of {} queued at place {n}: cannot run yet. Run the same command again once Ting is done.", folder.display()),
-                NotYetWhy::Silent => write!(f, "Ting did not answer within 30 s about {}: cannot run yet. Run the same command again once Ting answers.", folder.display()),
+                NotYetWhy::Silent(seconds) => write!(f, "Ting did not answer within {seconds} s about {}: cannot run yet. Run the same command again once Ting answers.", folder.display()),
             },
             Self::NotReady(r) => write!(f, "Ting is not ready: {r}"),
             Self::Other(message) => write!(f, "Ting failed: {message}"),

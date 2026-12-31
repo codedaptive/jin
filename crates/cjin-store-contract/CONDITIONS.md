@@ -19,3 +19,4 @@ Development contract. This test-only package exports no library API. The shared 
 | `Store::save_runs` | Two overlapping sets share the common read, keep distinct outputs and select only readers of the changed version. | `overlapping_sets_keep_their_own_readers_and_outputs` |
 | `Paths::readers` | A registration is found by the kind and name of each row it recorded: a probe, a listing or an opened file. | `readers_are_found_by_the_kind_of_row_they_recorded` |
 | `unsettled_among` | Only tests of the prefixes are read; no prefix, no test. | `unsettled_among_names_each_test_of_the_prefixes_holding_a_result_not_forgotten_that_is_not_a_pass` |
+| `unsettled_among` | A test of the prefixes whose newest record is unusable is named even when every stored result passed; one whose results are all forgotten is not (SPEC 6.7, 12.3). | `unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_passed` |

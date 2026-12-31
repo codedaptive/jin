@@ -7,52 +7,40 @@ use cjin_rows::{RowSource, OUT, WT};
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
 use serde_json::json;
-use std::{env, fs, os::unix::fs::PermissionsExt, path::Path};
+use std::time::{Duration, Instant};
+use std::{fs, path::Path};
 
-fn script(path: &Path, body: &str) {
-    let shell = if cfg!(target_os = "macos") { "/opt/homebrew/bin/bash" } else { "/bin/bash" };
-    fs::write(path, format!("#!{shell}\nset -eu\n{body}\n")).unwrap();
-    fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
-}
+#[path = "commands/command_fixture.rs"]
+mod command_fixture;
+#[path = "commands/mixed.rs"]
+mod mixed;
+#[path = "commands/lock_stale.rs"]
+mod lock_stale;
+#[path = "commands/prebuild_not_in_root.rs"]
+mod prebuild_not_in_root;
+#[path = "commands/unknown_program.rs"]
+mod unknown_program;
+#[path = "commands/own_target.rs"]
+mod own_target;
+use command_fixture::{fixture, fixture_top, script, work_folder};
 
 #[path = "commands/artifacts.rs"]
 mod artifacts;
 #[path = "commands/build_inputs.rs"]
 mod build_inputs;
+#[path = "commands/build_output_missing.rs"]
+mod build_output_missing;
+#[path = "commands/dep_info_gone.rs"]
+mod dep_info_gone;
+#[path = "commands/program_dep_info_gone.rs"]
+mod program_dep_info_gone;
+#[path = "commands/first_seen_dep_info_gone.rs"]
+mod first_seen_dep_info_gone;
 #[path = "commands/rebuild.rs"]
 mod rebuild;
+#[path = "commands/trace_gap.rs"] mod trace_gap;
 #[path = "commands/libraries.rs"]
 mod libraries;
-
-fn work_folder(state: &Path, top: &Path, workspace: &str) -> std::path::PathBuf {
-    fs::create_dir_all(top).unwrap();
-    let key = format!("{}\n{workspace}", top.canonicalize().unwrap().display());
-    let parent = state.join("cargo-work");
-    fs::create_dir_all(&parent).unwrap();
-    parent.join(&cjin_rows::blob_id(key.as_bytes())[..16])
-}
-
-fn fixture_top() -> std::path::PathBuf {
-    std::path::PathBuf::from(env::var_os("JIN_COMMANDS_FIXTURE").unwrap()).join("work")
-}
-
-fn fixture() -> Option<std::path::PathBuf> {
-    let Some(dir) = env::var_os("JIN_COMMANDS_FIXTURE") else {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().canonicalize().unwrap();
-        let top = dir.join("work");
-        let output = std::process::Command::new(env::current_exe().unwrap())
-            .args(["--exact", std::thread::current().name().unwrap()])
-            .env("JIN_COMMANDS_FIXTURE", dir)
-            .env("CARGO", top.join("cargo"))
-            .env("PATH", top)
-            .output().unwrap();
-        assert!(output.status.success(), "{output:?}");
-        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
-        return None;
-    };
-    Some(dir.into())
-}
 
 #[test]
 fn each_root_selection_builds_its_own_packages_and_never_the_workspace() {
@@ -112,19 +100,18 @@ esac"#,
     };
     let evaluator = Evaluator::new(&top).with_outside(&[outside.to_string_lossy().into_owned()]);
     let tracer = tracer_fake::Fake::new([Default::default(), Default::default()]);
-    let visible = ["a/src/lib.rs".into(), "a/src/checks.rs".into(), "a/guide.md".into()].into();
+    let tracked = ["a/src/lib.rs".into(), "a/src/checks.rs".into(), "a/guide.md".into()].into();
     let ctx = Execution {
         config: &config,
         evaluator: &evaluator,
         state: &dir,
         tracer: &tracer,
-        tracked: &visible,
+        tracked: &tracked,
         events: None,
-        tools: None,
     };
-    let runner = Cargo::new(ctx, ctx.tracked);
-    runner.prebuild_cargo(&["a".into()]);
-    let found = runner.list(&config.runners[0], "a").unwrap();
+    let runner = Cargo::new(ctx);
+    runner.prebuild_cargo(&["a".into()], Instant::now() + Duration::from_secs(3600));
+    let found = runner.list(&crate::listing_call(&config.runners[0], "a")).unwrap();
     assert_eq!(found.tests, ["r:a/unit/sample::one", "r:a/doc/lib::src/lib.rs - (line 1)", "r:a/doc/lib::src/lib.rs - (line 11)"]);
     assert_eq!(found.ignored, ["r:a/unit/sample::skipped"]);
     assert!(found.rows.contains(&evaluator.now(WT, "a/src/lib.rs")));
@@ -138,7 +125,7 @@ esac"#,
     assert!(staged.is_dir(), "another writer's staging path was disturbed");
     let doc = run(1);
     let traced = tracer.calls.lock().unwrap();
-    assert_eq!(&traced[1].args[5..], ["1)", "--skip=11)"]);
+    assert_eq!(&traced[1].args[4..], ["-p", "a", "--", "1)", "--skip=11)"]);
     let checks = evaluator.now(WT, "a/src/checks.rs");
     let guide = evaluator.now(WT, "a/guide.md");
     assert!(!unit.rows.contains(&checks) && !unit.rows.contains(&guide), "what the test is built from is among what it read (ruling 69)");
@@ -146,7 +133,7 @@ esac"#,
     assert!(name.starts_with(cjin_rows::BUILT) && built.contains(&checks) && !built.contains(&guide), "{name}: {built:?}");
     let members = doc.group.unwrap().2;
     assert!(members.contains(&guide) && !members.contains(&checks));
-    runner.prebuild_cargo(&["b".into()]);
+    runner.prebuild_cargo(&["b".into()], Instant::now() + Duration::from_secs(3600));
     let calls = fs::read_to_string(top.join("calls")).unwrap();
     let path = top.join("Cargo.toml");
     let path = path.display();
@@ -155,8 +142,16 @@ esac"#,
         [
             format!("metadata --format-version 1 --filter-platform test-target --manifest-path {path}"),
             format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p a"),
-            format!("test --doc --no-fail-fast --manifest-path {path} -p alpha -- --list --format terse"),
+            format!("test --doc --message-format=json --manifest-path {} -p a -- --list --format terse", manifest.display()),
             format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p b"),
         ]
     );
+}
+
+fn listing_call<'a>(runner: &'a cjin_cases::RunnerConfig, root: &'a str) -> cjin_runner::ListingCall<'a> {
+    cjin_runner::ListingCall {
+        runner,
+        root,
+        end: std::time::Instant::now() + std::time::Duration::from_secs(3600),
+    }
 }

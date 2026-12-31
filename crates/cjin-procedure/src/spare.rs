@@ -30,7 +30,8 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
     let files: Vec<String> = picked.uncertain.keys().cloned().collect();
     let asked = picked.clone();
     for file in files {
-        let known = listed_tests(world, scope, id, &file, &asked, ignored)?.unwrap_or_default();
+        let mut known = listed_tests(world, scope, id, &file, &asked, ignored)?.unwrap_or_default();
+        known.retain(|test| !picked.held.contains_key(test));
         if known.is_empty() || known.iter().any(|test| unsettled.contains(test)) {
             continue;
         }
@@ -64,7 +65,8 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, p
         runners += 1;
         let mut sources = BTreeSet::new();
         for root in roots {
-            let holding: Vec<String> = crate::cases::targets(scope, id, runner, root, picked).into_iter()
+            let (present, left_out) = crate::targets::targets(scope, id, runner, root, picked);
+            let holding: Vec<String> = present.into_iter().chain(left_out)
                 .filter(|source| within(std::slice::from_ref(source), file)).collect();
             if holding.is_empty() {
                 sources.insert(root.clone());
@@ -79,7 +81,7 @@ pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, p
             for test in inventory.tests.into_iter().chain(inventory.ignored.into_iter().filter(|_| ignored)) {
                 let Some(case) = TestCase::parse(&test, runner) else { continue };
                 let path = id_path(&case);
-                if within(&[path.trim_end_matches('/').to_string()], file) && owner_file(world, scope, &test)?.as_deref() == Some(file) {
+                if within(&[path.trim_end_matches('/').to_string()], file) && owner_file(world, &test)?.as_deref() == Some(file) {
                     known.insert(test);
                 }
             }

@@ -1,11 +1,12 @@
 use super::{artifacts::Artifacts, Cargo};
+use cjin_runner::HeldLock;
 use std::collections::btree_map::Entry;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 pub(super) struct TargetLock {
-    _file: File,
+    _file: HeldLock,
     holder: PathBuf,
     pub(super) last_use: Option<String>,
 }
@@ -13,19 +14,26 @@ pub(super) struct TargetLock {
 impl TargetLock {
     fn acquire(dir: &Path, top: &Path) -> Result<Self, String> {
         let error = |e: io::Error| format!("cannot lock Cargo target {}: {e}", dir.display());
-        let file = File::options().create(true).truncate(false).read(true).write(true).open(dir.join(".cjin-lock")).map_err(error)?;
+        let path = dir.join(".cjin-lock");
+        let file = File::options().create(true).truncate(false).read(true).write(true).open(&path).map_err(error)?;
+        #[cfg(unix)]
+        let opened = file.try_clone().map_err(error)?;
         let holder = dir.join(".cjin-holder");
-        match file.try_lock() {
-            Ok(()) => {}
+        let lock = match HeldLock::try_hold(file) {
+            #[cfg(unix)]
+            Ok(_) if !super::still_locked::still_locked(&path, &opened) => {
+                return Err(format!("{BUSY}{} changed while locking", dir.display()));
+            }
+            Ok(held) => held,
             Err(TryLockError::WouldBlock) => {
                 let other = read_holder(&holder);
                 return Err(format!(
-                    "3:the Cargo target {} is in use by {other}; Jin does not wait for another cjin. Run this proof again when \
+                    "{BUSY}{} is in use by {other}; Jin does not wait for another cjin. Run this proof again when \
                      that one has finished, or give each its own build folder (CARGO_TARGET_DIR).", dir.display()
                 ));
             }
             Err(TryLockError::Error(e)) => return Err(error(e)),
-        }
+        };
         let note = || -> io::Result<()> {
             let mut note = tempfile::NamedTempFile::new_in(dir)?;
             writeln!(note, "cjin {} in {}", std::process::id(), top.display())?;
@@ -33,7 +41,7 @@ impl TargetLock {
             Ok(())
         };
         note().map_err(error)?;
-        Ok(Self { _file: file, holder, last_use: None })
+        Ok(Self { _file: lock, holder, last_use: None })
     }
 }
 
@@ -57,21 +65,31 @@ fn read_holder(path: &Path) -> String {
 
 impl Artifacts {
     pub(super) fn reserve(&mut self, target: &Path, top: &Path) -> Result<(), String> {
-        fs::create_dir_all(target).map_err(|e| e.to_string())?;
-        let dir = target.canonicalize().map_err(|e| e.to_string())?;
-        if let Entry::Vacant(entry) = self.locks.entry(dir) {
-            let dir = entry.key();
-            let lock = TargetLock::acquire(dir, top)?;
-            entry.insert(lock);
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        Ok(())
+        let making = super::making::Making::hold(target, true).map_err(|e| e.to_string())?
+            .ok_or_else(|| format!("{BUSY}{} is being made by another cjin", target.display()))?;
+        fs::create_dir_all(target).map_err(|e| e.to_string())?;
+        let result = target.canonicalize().map_err(|e| e.to_string()).and_then(|dir| {
+            if let Entry::Vacant(entry) = self.locks.entry(dir) {
+                let lock = TargetLock::acquire(entry.key(), top)?;
+                entry.insert(lock);
+            }
+            Ok(())
+        });
+        if result.as_ref().is_err_and(|error| !error.starts_with(BUSY)) {
+            making.keep();
+        }
+        result
     }
 }
 
-pub(super) const BUSY: &str = "3:the Cargo target ";
+pub(super) const BUSY: &str = "4:the Cargo target ";
 
 impl Cargo<'_> {
     pub fn finish_builds(&self) {
+        self.end_call();
         self.builds.lock().unwrap_or_else(|e| e.into_inner()).clear();
         *self.outputs.lock().unwrap_or_else(|e| e.into_inner()) = Artifacts::default();
     }
@@ -82,12 +100,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_second_holder_of_a_target_refuses_and_names_the_first() {
+    fn a_second_holder_of_a_target_is_told_who_holds_it() {
         let dir = tempfile::tempdir().unwrap();
         let (mut first, mut second) = (Artifacts::default(), Artifacts::default());
         first.reserve(dir.path(), Path::new("/first")).unwrap();
-        let refusal = second.reserve(dir.path(), Path::new("/second")).unwrap_err();
-        assert!(refusal.starts_with("3:") && refusal.contains(&format!("cjin {} in /first", std::process::id())), "{refusal}");
+        let error = second.reserve(dir.path(), Path::new("/second")).unwrap_err();
+        assert!(error.starts_with("4:") && error.contains(&format!("cjin {} in /first", std::process::id())), "{error}");
         drop(first);
         second.reserve(dir.path(), Path::new("/second")).unwrap();
     }

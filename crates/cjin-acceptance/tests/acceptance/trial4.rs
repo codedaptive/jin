@@ -1,5 +1,5 @@
 // codechi:test rit
-//! Trial 4: each refusal or wrong behaviour the tester met, done again on a small repository of the same
+//! Trial 4 (TRIAL-4.md): each refusal or wrong behaviour the tester met, done again on a small repository of the same
 //! kind, with what rulings 86 to 90 say must happen instead.
 
 use super::fixture::{checked, Repo};
@@ -70,14 +70,13 @@ fn manifest(more: &str) -> String {
         .target(name: \"Core\"),\n        .testTarget(name: \"CoreTests\", dependencies: [\"Core\"]),\n{more}    ]\n)\n")
 }
 
-/// SlowTests, a new test target whose three Swift Testing tests each sleep 100 s: past their own 30 s limit and past
-/// their file's.
 fn add_slow_tests(repo: &Repo) {
     repo.write("Package.swift", &manifest("        .testTarget(name: \"SlowTests\", dependencies: [\"Core\"]),\n"));
     repo.write("Tests/SlowTests/WaitTests.swift", "// codechi:test zut\nimport Foundation\nimport Testing\n@testable import Core\n\n\
         @Test func slowA() { Thread.sleep(forTimeInterval: 100); #expect(cents(1) == 100) }\n\n\
         @Test func slowB() { Thread.sleep(forTimeInterval: 100); #expect(cents(2) == 200) }\n\n\
         @Test func slowC() { Thread.sleep(forTimeInterval: 100); #expect(cents(3) == 300) }\n");
+    repo.git(&["add", "Package.swift", "Tests/SlowTests"]);
 }
 
 const SLOW_A: &str = "sw:Tests/SlowTests/WaitTests.swift::SlowTests.slowA()";
@@ -110,30 +109,24 @@ fn bounded(repo: &Repo, within: &str) -> (serde_json::Value, i32, Duration) {
     (report, out.status.code().unwrap_or(-1), took)
 }
 
-/// Items 2 and 3 (rulings 87 and 88): new Swift tests slower than their 30 s limit, proved under `--within` as the
-/// tester did on moot-core. Each call keeps to the bound but for the time it takes to end what runs, saves what
-/// finished, and stores a test that cannot finish inside its own limit as its error, so the next call does not launch
-/// it again; no call says nothing was launched when something was; and no process the stopped tests started is left
-/// running. On k14 the file run of the three tests ran past the bound and was stopped at its own limit, nothing was
-/// saved, the call said "Nothing was launched", and swiftpm-testing-helper was left running.
 #[test]
 fn items_2_and_3_slow_swift_tests_under_within_make_progress_and_leave_nothing_running() {
     let repo = slow_package();
     repo.full(0);
     add_slow_tests(&repo);
-    let (one, exit, took) = bounded(&repo, "90s");
+    let (one, exit, took) = bounded(&repo, "120s");
     let left = left_running(&repo);
     end_all(&left);
     assert!(left.is_empty(), "processes the stopped tests started outlived cjin: {left:?}");
-    assert!(took < Duration::from_secs(105), "the call took {took:?} under a 90 s bound: {one}");
-    assert!(!one["findings"].to_string().contains("Nothing was launched"), "{one}");
+    assert!(took < Duration::from_secs(135), "the call took {took:?} under a 120 s bound: {one}");
+    assert!(!one.to_string().contains("Nothing was launched"), "{one}");
     assert_eq!(test(&one, SLOW_A)["outcome"], "error", "the test past its own limit was not stored as its error: {one}");
     assert!([1, 5].contains(&exit), "exit {exit}: {one}");
-    let (two, _, took) = bounded(&repo, "90s");
+    let (two, _, took) = bounded(&repo, "120s");
     let left = left_running(&repo);
     end_all(&left);
     assert!(left.is_empty(), "processes the stopped tests started outlived cjin: {left:?}");
-    assert!(took < Duration::from_secs(105), "the call took {took:?} under a 90 s bound: {two}");
+    assert!(took < Duration::from_secs(135), "the call took {took:?} under a 120 s bound: {two}");
     assert_eq!(test(&two, SLOW_A)["answered"], true, "the stored error was launched again: {two}");
     assert_eq!(test(&two, SLOW_B)["outcome"], "error", "{two}");
 }

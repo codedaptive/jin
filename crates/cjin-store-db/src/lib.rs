@@ -1,11 +1,57 @@
 mod budgeted;
+mod newest_calls;
+mod remove_call;
+mod close_call_record;
+mod open_call_record;
+mod unclosed_call_records;
 mod check;
+mod ready;
+mod settling;
+mod marked;
+mod settle_pass;
+mod settled;
+mod unsettled_errors;
+mod continuing_proof;
 mod decode_states;
 mod failure;
 mod read;
 mod read_receipt;
+mod read_caller_env;
+mod read_config_digest;
+mod save_receipt_rows;
+mod write_receipt_commit;
+mod read_receipt_commits;
+mod write_caller_env;
 mod write;
-mod catch_up;
+mod write_guarded;
+mod bounded_walk;
+mod prune_after_stop;
+mod prune_walk;
+mod prune_step;
+mod new;
+mod prepare;
+mod advance;
+mod advance_receipts;
+mod advance_test;
+mod listing_id;
+mod prune_listings;
+mod next_scope;
+mod sweep_keys;
+mod tally;
+mod sweep_blocks;
+mod sweep_rows;
+mod sweep_groups;
+mod group_refs;
+mod sweep_row_hashes;
+mod sweep_programs;
+mod sweep_history;
+mod positions_hold;
+mod prune_all;
+mod store_bytes;
+mod record_holder;
+mod live_held;
+mod version_set;
+mod builds_of;
 mod delete_receipt;
 mod held_results;
 mod prune;
@@ -16,11 +62,17 @@ mod disputed;
 mod history;
 mod inputs;
 mod inventories;
+mod latest_keys;
+mod legacy_rows;
 mod links;
 mod next_position;
 mod record;
 mod receipts;
+mod forget_in;
+mod observation_of;
 mod observations;
+mod save_runs_forgetting;
+mod output_of;
 mod paths;
 mod predicates;
 mod publish;
@@ -28,7 +80,11 @@ mod registrations;
 mod remove_standing_on;
 mod schema;
 mod set_cache;
+mod repaired;
+mod unreadable_sets;
 mod upgrade;
+mod members_of;
+mod usable_sets;
 mod deadline;
 mod with_deadline;
 mod open_store;
@@ -37,14 +93,18 @@ mod store_path;
 pub use open_store::open_store;
 pub use store_path::store_path;
 
-pub struct Database(Db, i32, Deadline, std::sync::OnceLock<cjin_store::Unusable>);
-/// The schema version this build writes.
-const VERSION: i32 = 7;
-/// The schema version from which receipts are read: an older database's receipts answer for nothing, and its first
-/// writing open drops them and keeps its results (ruling 41), in the same transaction as the step to this version.
+pub struct Database(
+    Db, i32, Deadline, cjin_store::Latch, std::sync::atomic::AtomicBool,
+    std::sync::Mutex<std::collections::BTreeSet<String>>,
+);
+const CODES_PER_STEP: usize = 25;
+const SETTLED: i64 = 2;
+const VERSION: i32 = 10;
+const CALLER_ENV: i32 = 10;
+const CONFIG_DIGEST: &str = "=config_digest";
+const RETENTION: i32 = 9;
+const CALLS: i32 = 8;
 const RECEIPTS: i32 = 7;
-/// The schema version from which inputs are indexed by row and by set member; a reader of an older database sees only
-/// the old per-row tables.
 const INDEXED: i32 = 5;
 impl cjin_store::Store for Database {}
 use ccsrv_db::{text_of, Db, DbError};

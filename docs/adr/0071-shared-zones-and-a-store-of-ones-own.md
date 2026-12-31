@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-17
 - **Decided by:** Jin's creator, in #10475, from Dan2x's question #10467. Designer-Jin wrote the text and settled the
-  points the ruling left open, which are marked below. The owner may overturn any of it.
+  points the ruling left open, which are marked below. Bob may overturn any of it.
 
 ## What changed
 

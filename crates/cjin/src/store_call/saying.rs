@@ -1,12 +1,14 @@
-use super::StoreCall;
+use super::{CallKind, StoreCall};
 use cjin_store::Deadline;
-use std::sync::atomic::AtomicBool;
+use std::sync::{atomic::AtomicBool, OnceLock};
 
 impl StoreCall {
-    pub(crate) fn saying(say: impl Fn(&str) + Send + Sync + 'static) -> StoreCall {
+    pub(crate) fn saying(kind: CallKind, say: impl Fn(&str) + Send + Sync + 'static) -> StoreCall {
         Self {
             deadline: Deadline::new(Deadline::DEFAULT),
-            said: AtomicBool::new(false),
+            kind,
+            reason: OnceLock::new(),
+            no_store: AtomicBool::new(false),
             say: Box::new(say),
         }
     }

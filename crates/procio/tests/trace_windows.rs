@@ -1,6 +1,8 @@
 #![cfg(windows)]
 
 mod common;
+#[path = "common/stop_trace.rs"]
+mod stop_trace;
 
 use common::TempDir;
 use procio::{run_traced, CleanRun, Cmd, Outcome, RunSpec, UnseenWhy};

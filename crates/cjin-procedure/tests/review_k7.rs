@@ -1,18 +1,22 @@
 // codechi:test rit
 //! One test per fix of the k7 review that the procedure carries, against the stand-ins; each fails on the k7 code.
 mod stand_ins;
+use cjin_rows::{Row, WT};
+use cjin_store::{Observations, SavedRun};
 use stand_ins::{id, ran, Repo};
 
-/// Zone `a` proved once with `a/test_one.py` passing (a partial receipt), then fully with `a/test_three.py` failing:
-/// the failure blocks the full run, so the partial receipt for the code now is the newest.
 fn failed_after_a_partial_receipt() -> Repo {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     let (first, _) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(ran(&first), [id("a/test_one.py")], "{}", first.text());
-    repo.outcomes.insert(id("a/test_three.py"), "fail".into());
-    let (full, _) = repo.prove("zut", Some("a"), false, true);
-    assert_eq!(full.exit, 1, "{}", full.text());
+    let three = id("a/test_three.py");
+    repo.outcomes.insert(three.clone(), "fail".into());
+    repo.store.save_run(&SavedRun {
+        test: &three, key: "stored",
+        rows: &[Row::new(WT, "a/test_three.py", &repo.states["a/test_three.py"]), Row::new(WT, "a/src.py", "2")],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
     repo
 }
 

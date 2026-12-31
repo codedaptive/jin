@@ -4,12 +4,13 @@ use std::sync::Mutex;
 
 pub struct Pytest<'a> {
     pub ctx: Execution<'a>,
+    pub(crate) notes: Mutex<BTreeSet<String>>,
     pub(crate) protected: Mutex<BTreeSet<String>>,
 }
 
 impl<'a> Pytest<'a> {
     pub fn new(ctx: Execution<'a>) -> Self {
-        Self { ctx, protected: Default::default() }
+        Self { ctx, notes: Default::default(), protected: Default::default() }
     }
 
     pub fn protected(&self) -> Vec<String> {

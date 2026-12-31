@@ -1,14 +1,20 @@
 mod catch_up;
 mod checkpoint;
 mod cli_ting;
-mod end_watched_syncs;
 mod ensure_sync;
+mod fd_limit;
 mod from_env;
 mod grep_names;
+mod in_flight;
+mod incomplete_index;
 mod later;
+mod list_tests;
 mod must_end;
 mod named;
 mod new;
+mod not_read_in_time;
+#[cfg(target_vendor = "apple")]
+mod open_fds;
 mod parse_grep;
 mod parse_not_yet;
 mod parse_query;
@@ -16,24 +22,46 @@ mod parse_reach;
 mod parse_status;
 mod parse_tests;
 mod path_globs;
+mod pause_before_ask;
 mod poll_checkpoint;
 mod preview;
 mod refuse_after_stop;
+mod required_fields;
 mod run;
 mod start_sync;
 mod status;
+mod status_gap;
+mod status_work;
+mod status_in_flight;
+mod status_keys;
+mod status_read;
+mod ting_command;
 mod told_to_stop;
 mod too_old;
 mod wait_for_call;
+mod wait_ready;
 mod watch_sync;
-mod watched;
-mod watched_syncs;
+
+#[cfg(test)]
+mod ensure_sync_tests;
+
+#[cfg(test)]
+mod fd_limit_tests;
+
+#[cfg(test)]
+mod incomplete_index_tests;
 
 #[cfg(test)]
 mod new_tests;
 
 #[cfg(test)]
+mod not_read_in_time_tests;
+
+#[cfg(test)]
 mod parse_not_yet_tests;
+
+#[cfg(test)]
+mod parse_reach_tests;
 
 #[cfg(test)]
 mod parse_status_tests;
@@ -48,6 +76,15 @@ mod path_globs_tests;
 mod preview_tests;
 
 #[cfg(test)]
+mod required_fields_tests;
+
+#[cfg(test)]
+mod status_in_flight_tests;
+
+#[cfg(test)]
+mod status_keys_tests;
+
+#[cfg(test)]
 mod told_to_stop_tests;
 
 #[cfg(test)]
@@ -55,10 +92,10 @@ mod too_old_tests;
 
 pub use catch_up::CATCH_UP;
 pub use cli_ting::CliTing;
-pub use end_watched_syncs::end_watched_syncs;
 pub use later::QUESTION_BOUND;
 pub use named::named_filters;
 pub use parse_reach::parse_reach;
 pub use parse_tests::parse_tests;
 pub use path_globs::path_globs;
+pub use poll_checkpoint::PAUSE;
 pub use status::READY_BOUND;

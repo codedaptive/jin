@@ -98,6 +98,91 @@ impl Drop for ChildGuard {
     }
 }
 
+#[cfg(unix)]
+macro_rules! stop_logged_rows {
+    ($(($name:ident, $row:literal)),* $(,)?) => {$(
+        #[test]
+        fn $name() {
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args(["--ignored", "--exact", "stop_requested_logged_helper", "--test-threads=1"])
+                .env("PROCIO_STOP_ROW", $row)
+                .output().unwrap();
+            assert!(output.status.success(), "{}: {} {}", $row,
+                String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        }
+    )*};
+}
+
+#[cfg(unix)]
+stop_logged_rows!(
+    (stop_requested_logged_tree, "tree"),
+    (stop_requested_logged_finished, "finished"),
+    (stop_requested_logged_second, "second"),
+    (stop_requested_logged_late, "late"),
+);
+
+#[cfg(unix)]
+#[test]
+#[ignore]
+fn stop_requested_logged_helper() {
+    let row = std::env::var("PROCIO_STOP_ROW").unwrap();
+    let dir = TempDir::new();
+    if row == "late" {
+        let before = procio::runs_ended();
+        procio::request_stop();
+        let report = run_logged(&spec(shell("touch started", ""), &dir));
+        assert_eq!(report.outcome, Outcome::Told);
+        assert_eq!(report.wall, Duration::ZERO);
+        assert_eq!(report.cpu, None);
+        assert!(!dir.path("started").exists());
+        assert_eq!(procio::runs_ended(), before);
+        return;
+    }
+    let command = match row.as_str() {
+        "tree" => "sleep 30 & echo $! > pid; wait",
+        "finished" => "echo $$ > pid; while [ ! -e gate ]; do sleep 0.05; done; sleep 1; exit 3",
+        "second" => "trap '' TERM; echo $$ > pid; sleep 60",
+        _ => panic!("unexpected row"),
+    };
+    let mut run_spec = spec(shell(command, ""), &dir);
+    run_spec.hang_window = Duration::from_secs(120);
+    run_spec.kill_grace = if row == "second" { Duration::from_secs(60) } else { Duration::from_secs(1) };
+    let before = procio::runs_ended();
+    let handle = thread::spawn(move || run_logged(&run_spec));
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let pid = loop {
+        if let Ok(pid) = fs::read_to_string(dir.path("pid")) {
+            if !pid.trim().is_empty() { break pid; }
+        }
+        assert!(!handle.is_finished());
+        assert!(Instant::now() < deadline);
+        thread::sleep(Duration::from_millis(20));
+    };
+    let mut guard = LeftoverGuard(Some(pid));
+    let requested = Instant::now();
+    procio::request_stop();
+    if row == "finished" { fs::write(dir.path("gate"), b"").unwrap(); }
+    if row == "second" {
+        thread::sleep(procio::STOP_GRACE + Duration::from_millis(500));
+        let second = Instant::now();
+        procio::request_stop();
+        let report = handle.join().unwrap();
+        assert_eq!(report.outcome, Outcome::Told);
+        assert!(second.elapsed() < Duration::from_secs(30));
+    } else {
+        let report = handle.join().unwrap();
+        if row == "tree" {
+            assert_eq!(report.outcome, Outcome::Told);
+            assert!(requested.elapsed() >= procio::STOP_GRACE);
+            assert_gone(guard.0.as_deref().unwrap().trim());
+        } else {
+            assert_eq!(report.outcome, Outcome::Exited { code: 3 });
+        }
+    }
+    assert_eq!(procio::runs_ended() - before, 1);
+    guard.0 = None;
+}
+
 #[test]
 fn leftover_after_success_is_stopped() {
     let dir = TempDir::new();

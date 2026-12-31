@@ -1,3 +1,4 @@
+// codechi:test zut
 use crate::told_to_stop::told_to_stop;
 use cjin_ting::TingError;
 

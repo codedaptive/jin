@@ -2,5 +2,5 @@
 pub enum NotYetWhy {
     Building,
     Queued(u64),
-    Silent,
+    Silent(u64),
 }

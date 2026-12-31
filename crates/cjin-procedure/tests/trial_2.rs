@@ -1,5 +1,5 @@
 // codechi:test rit
-//! Trial 2 through the procedure, against the stand-ins: rulings 77 and 78; each fails on the k11 code.
+//! Trial 2 (TRIAL-2.md) through the procedure, against the stand-ins: rulings 77 and 78; each fails on the k11 code.
 mod stand_ins;
 use stand_ins::{ran, Repo};
 
@@ -62,21 +62,24 @@ fn r78_a_plan_reaching_an_undeclared_test_file_is_not_yet_known() {
     assert!(report.planned.iter().any(|l| l.starts_with("repo rit: not yet known") && l.contains("top/test_loose.py")), "{text}");
 }
 
-/// and say why, never planning its tests as if they were known.
 #[test]
-fn r78_a_plan_refuses_a_root_whose_last_listing_failed() {
+fn r78_a_plan_names_a_root_whose_last_listing_failed() {
     let mut repo = Repo::new();
     repo.failing = vec!["py:a".into()];
     repo.edit("a/src.py", "2");
     let (proved, _) = repo.prove("zut", Some("a"), false, false);
-    assert!(proved.refusal.is_some(), "{}", proved.text());
+    assert!(proved.findings.iter().any(|f| f.contains("a cannot be listed")), "{}", proved.text());
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
-    let refusal = plan.refusal.clone().unwrap_or_default();
-    assert!(refusal.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && refusal.contains("a cannot be listed"),
-        "{}", plan.text());
+    assert!(plan.refusal.is_none(), "{}", plan.text());
+    assert_eq!(plan.findings.iter().filter(|f| {
+        f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a cannot be listed")
+    }).count(), 1, "{}", plan.text());
+    assert_eq!(plan.exit, 0, "{}", plan.text());
+    assert!(plan.total_unknown, "{}", plan.text());
     assert!(!plan.planned.iter().any(|l| l.contains("the tests in a/test_one.py")), "{}", plan.text());
     let (proven, _) = repo.proven("zut", Some("a"));
-    assert_eq!(proven.exit, 3, "{}", proven.text());
-    assert!(proven.refusal.as_deref().unwrap_or_default().contains("the last listing of py:a failed"), "{}", proven.text());
+    assert_eq!(proven.exit, 1, "{}", proven.text());
+    assert!(proven.refusal.is_none(), "{}", proven.text());
+    assert_eq!(proven.findings.iter().filter(|f| f.contains("the last listing of py:a failed")).count(), 1, "{}", proven.text());
 }
 

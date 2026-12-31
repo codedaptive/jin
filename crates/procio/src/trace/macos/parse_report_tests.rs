@@ -24,6 +24,8 @@ fn parse_report_reads_each_kind_and_stops_at_a_bad_record() {
         ("relative read", b"R/w\0a.txt\0", vec![read("/w", "a.txt")]),
         ("absolute read", b"R\0/etc/hosts\0", vec![read("", "/etc/hosts")]),
         ("exec", b"X42\0tool\0/w\0", vec![exec(42, "tool", "/w")]),
+        ("missing start", b"N42\0", vec![ReportRecord::NoStart(42)]),
+        ("arguments only", b"O", vec![ReportRecord::ArgumentsOnly]),
         ("exec failed", b"F", vec![ReportRecord::ExecFailed]),
         (
             "a process that execs appends a second start",
@@ -35,6 +37,6 @@ fn parse_report_reads_each_kind_and_stops_at_a_bad_record() {
         ("an unknown kind stops parsing", b"S1\0/w/a\0Qq\0R\0/f\0", vec![start(1, "/w/a")]),
         ("a pid that is not decimal stops parsing", b"S1\0/w/a\0Xab\0/w/b\0\0F", vec![start(1, "/w/a")]),
     ] {
-        assert_eq!(parse_report(bytes, false).0, expected, "{name}");
+        assert_eq!(parse_report(bytes).0, expected, "{name}");
     }
 }

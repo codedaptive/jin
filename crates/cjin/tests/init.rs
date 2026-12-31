@@ -204,6 +204,29 @@ fn init_takes_test_files_from_the_runners_listing_and_never_changes_a_zone_that_
         "a file holding no test was listed, or a test was missed: {}", String::from_utf8_lossy(&lines.stderr));
 }
 
+#[test]
+fn init_reads_declared_and_unlisted_levels_from_test_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "src/shop/__init__.py", "");
+    write(top, "src/shop/cart.py", "def total(prices):\n    return sum(prices)\n");
+    write(top, "tests/test_cart.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n");
+    write(top, "tests/test_odd.py", "# codechi:test unit\nfrom shop.cart import total\n\n\ndef test_odd():\n    assert total([1]) == 1\n");
+    write(top, "tests/test_more.py", "from shop.cart import total\n\n\ndef test_none():\n    assert total([]) == 0\n");
+    write(top, "conftest.py", "import sys, os\nsys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))\n");
+    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"tests\"]\n\n[[zone]]\nname = \"shop\"\npaths = [\"src/shop\"]\n");
+    std::fs::write(top.join(".gitignore"), ".ccting/\n__pycache__/\n").unwrap();
+    commit_all(top);
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let out = init_command(top, &ting).arg("--undeclared").output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "tests/test_more.py\t# codechi:test rit\n");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("cjin init: tests/test_odd.py declares level unit, which jin.toml does not list (levels: zut, zit, rit), so it is read as no declaration and runs at every level its place allows. Declare one of: zut, zit, rit."), "{stderr}");
+}
+
 fn commit_all(top: &Path) {
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());

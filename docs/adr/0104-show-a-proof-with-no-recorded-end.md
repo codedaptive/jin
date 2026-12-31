@@ -1,7 +1,7 @@
 # 0104: Show a proof with no recorded end
 
 - **Date:** 2026-12-18
-- **Decided by:** the owner, from the nextest study he commissioned. Astra 6.3 designed it and Fable 5.2 reviewed it over
+- **Decided by:** Bob, from the nextest study he commissioned. Astra 6.3 designed it and Fable 5.2 reviewed it over
   three rounds, ending with no disagreement, checked at Jin 4dcb5b7a (creator #11556; moot e46baa13). Designer-Jin
   wrote it into the spec.
 

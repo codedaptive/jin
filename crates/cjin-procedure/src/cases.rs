@@ -1,9 +1,12 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
+use crate::record_broken_listings::record_broken_listings;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
+use crate::targets::targets;
 use cjin_cases::{RunnerConfig, TestCase, TestKind, TestRoot};
-use cjin_nodes::{undeclared_levels, ROOT};
+use cjin_nodes::ROOT;
 use cjin_report::Report;
 use cjin_rows::Row;
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,12 +28,25 @@ pub(crate) enum FileKind {
     Untold,
 }
 
+impl Listed {
+    pub(crate) fn belongs_to(&self, scope: &Scope, id: &str, level: &str) -> bool {
+        match self.kind {
+            FileKind::Declared => scope.owns(id, level, &self.file),
+            FileKind::Product => scope.owns_product(id, level, &self.file),
+            FileKind::Target => self.undeclared_file(scope).map_or_else(|| scope.owns(id, level, self.holder.as_deref().unwrap_or(&self.file)), |h| scope.runs_undeclared(id, level, h)),
+            FileKind::Undeclared | FileKind::Untold => scope.runs_undeclared(id, level, &self.file),
+        }
+    }
+}
+
 impl Run<'_> {
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
         let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut listings = BTreeMap::new();
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
         for (id, level, picked) in selections {
-            for (runner, _, target) in self.needed(id, picked) {
+            for (runner, root, target) in self.needed(id, picked)? {
+                listings.insert(format!("{runner}:{target}"), format!("{runner}:{root}"));
                 wants.entry((id.clone(), level.clone())).or_default().insert(format!("{runner}:{target}"));
                 wanted.entry(runner).or_default().insert(target);
             }
@@ -50,23 +66,50 @@ impl Run<'_> {
         let world = self.world;
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
-        let (mut tests, _, ignored, refused) = cjin_discovery::discover_all(
-            &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store,
+        let bound = self.bound;
+        let unbounded = |row: &Row| bound.rows.current(row);
+        let (mut tests, _, ignored, mut refused) = cjin_discovery::discover_all(
+            &configs, &listings, &|kind| runners.runner(kind), &|roots, end| runners.prebuild(roots, end), &current, &unbounded,
+            world.store, world.config.limits.build,
         )?;
-        self.remember_listings(&configs, &refused)?;
+        for (_, message) in &refused.faulted {
+            report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
+        }
+        if !refused.faulted.is_empty() {
+            let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
+            report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
+        }
+        let stopped = refused.stopped.clone();
+        if stopped.is_none() {
+            self.remember_listings(&configs, &refused)?;
+        }
+        record_broken_listings(&mut refused, report);
+        let mut gone = None;
         if let Some(fatal) = refused.fatal {
-            return Err(fatal);
+            if stopped.is_none() {
+                return Err(fatal);
+            }
+            if fatal.starts_with("1:") {
+                gone = Some(fatal);
+            } else {
+                let fault = fatal.trim_start_matches("4:");
+                report.add_fault(cjin_cases::ToolFault::from_text(fault).unwrap_or_else(cjin_cases::ToolFault::internal));
+                report.refusal = Some(report.refusal.take().into_iter().chain([fault.to_owned()]).collect::<Vec<_>>().join("\n"));
+            }
         }
-        if !refused.messages.is_empty() {
-            self.proved.tracer_fault |= refused.tracer_fault;
-            let joined = report.refusal.take().into_iter().chain(refused.messages).collect::<Vec<_>>().join("\n");
-            report.refusal = Some(joined);
+        let stopped_root = stopped.as_ref().map(|(source, _)| format!("{source}:"));
+        for message in refused.messages {
+            if stopped_root.as_ref().is_none_or(|root| !message.starts_with(root.as_str())) && !report.findings.contains(&message) {
+                report.findings.push(message);
+            }
         }
-        self.gone |= !refused.findings.is_empty();
-        self.failed.extend(refused.failed.iter().cloned());
+        self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _)| root != *source)).cloned());
         report.findings.extend(refused.findings);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
+        if let Some((_, stop)) = stopped {
+            return Err(gone.unwrap_or(stop));
+        }
         self.ignored.extend(ignored.iter().cloned());
         if self.ask.include_ignored {
             tests.extend(ignored.iter().filter_map(|test| configs.iter().find_map(|runner| TestCase::parse(test, runner))));
@@ -77,8 +120,8 @@ impl Run<'_> {
             }
         }
         let mut undeclared: BTreeSet<String> = BTreeSet::new();
+        let mut held: BTreeSet<String> = BTreeSet::new();
         let mut unplaced: BTreeSet<String> = BTreeSet::new();
-        let mut untold = Vec::new();
         for case in tests {
             let Some(config) = world.config.runner(&case.runner).cloned() else { continue };
             let file = runners.runner(&config.kind).file_of(&case)?;
@@ -86,17 +129,12 @@ impl Run<'_> {
             let mut holder = None;
             let kind = if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
-                holder = runners.runner(&config.kind).holder_of(&case).filter(|h| self.scope.declared.contains_key(h));
-                match self.scope.target_level(&file) {
-                    _ if holder.is_some() => FileKind::Target,
-                    Ok(_) => FileKind::Target,
-                    Err(levels) if levels.is_empty() && unit => FileKind::Product,
-                    Err(levels) => {
-                        if self.scope.admits(&file, None) {
-                            untold.push(untold_test(&case.id, &file, &levels));
-                        }
-                        FileKind::Untold
-                    }
+                let runner = runners.runner(&config.kind);
+                holder = self.scope.held_by(world, runner.holder_of(&case), |h| listed_as(&case, h, runner), &mut held)?;
+                match holder.is_some() || self.scope.target_level(&file).is_some() {
+                    true => FileKind::Target,
+                    false if unit => FileKind::Product,
+                    false => FileKind::Untold,
                 }
             } else if undeclared_test_file(
                 &file,
@@ -119,36 +157,28 @@ impl Run<'_> {
         }
         if !unplaced.is_empty() {
             report.findings.push(format!(
-                "Ting could not place {} listed tests in a file; each belongs to its test target as a whole and runs when \
-                 any file the target is built from changes (ruling 81). The cause is Ting's index, not the repository.", unplaced.len()
+                "Ting could not place {} listed tests in a file: {}; each belongs to its test target as a whole, runs at the \
+                 lowest level its test files declare (or the lowest configured level if none do), and runs when any file the \
+                 target is built from changes. The cause is Ting's index, not the repository.",
+                unplaced.len(), unplaced.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
-        report.findings.extend(untold);
-        let mut quiet = 0;
-        for file in undeclared.iter().filter(|f| self.scope.admits(f, None)) {
-            if undeclared_levels(&self.scope.tree, self.scope.zone_of(file).as_deref()).is_empty() {
-                report.findings.push(format!("{file} declares no level and lies in no zone, and jin.toml's levels have no level \
-                    above the zones, so it has no level to run at and is left out."));
-            } else if !self.scope.touches(file) {
-                quiet += 1;
-            }
-        }
-        self.scope.undeclared.extend(undeclared);
-        if quiet > 0 {
-            report.findings.push(format!("{quiet} test files declare no level; the change does not reach them."));
-        }
-        report.findings.extend(self.empty_declared());
+        self.redeclare(&mut undeclared);
+        report.findings.extend(crate::no_level_findings::no_level_findings(&self.scope, &undeclared, &held));
+        self.scope.undeclared.extend(undeclared.into_iter().chain(held));
+        report.findings.extend(self.empty_declared(&refused.needs_features_folders));
         Ok(())
     }
 
-    pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Vec<(String, String, String)> {
+    pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Result<Vec<(String, String, String)>, String> {
         let touched = self.scope.touched_undeclared();
         let mut out = Vec::new();
         for runner in &self.world.config.runners {
             for root in &runner.roots {
-                for target in targets(&self.scope, id, runner, &root.path, picked) {
+                for target in targets(&self.scope, id, runner, &root.path, picked).0 {
                     let inside = |path: &str| within(std::slice::from_ref(&target), path);
-                    let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file));
+                    let named_file = picked.files.keys().chain(picked.uncertain.keys()).any(|file| inside(file))
+                        || self.picked_input(runner, &target, picked)?;
                     let named_id = picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).any(|case| inside(&id_path(&case)));
                     let undeclared = touched.iter().any(|file| inside(file) && self.scope.overlaps(id, file));
                     if picked.all.is_some() || named_file || named_id || undeclared {
@@ -157,17 +187,19 @@ impl Run<'_> {
                 }
             }
         }
-        out
+        Ok(out)
     }
 
     fn remember_listings(&self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused) -> Result<(), String> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) {
+                let failed = refused.failed.contains(&source);
+                if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source)
+                    || failed && runner.kind == "swift" {
                     continue;
                 }
-                let why = refused.failed.contains(&source).then(|| {
+                let why = failed.then(|| {
                     refused.messages.iter().find(|m| m.starts_with(&format!("{source}:"))).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
                 });
                 crate::listing::remember_listing(self.world.store, &self.scope.states, &source, why.as_deref())?;
@@ -177,7 +209,7 @@ impl Run<'_> {
     }
 
     pub(crate) fn listing_failed(&self, source: &str) -> Result<Option<String>, String> {
-        crate::listing_failed::listing_failed(self.world.store, &self.scope.states, source)
+        crate::listing_failed::listing_failed(self.world.store, &self.scope, source)
     }
 
     pub(crate) fn cases(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report)
@@ -185,22 +217,18 @@ impl Run<'_> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
         let mut doubtful = Vec::new();
+        let once = BuildsFromOnce::new(self.world);
         for listed in self.listed.values().flatten() {
-            let belongs = match listed.kind {
-                FileKind::Declared => self.scope.owns(id, level, &listed.file),
-                FileKind::Product => self.scope.owns_product(id, level, &listed.file),
-                FileKind::Target => self.scope.owns(id, level, listed.holder.as_deref().unwrap_or(&listed.file)),
-                FileKind::Undeclared => self.scope.runs_undeclared(id, level, &listed.file),
-                FileKind::Untold => false,
-            };
-            if !belongs || !seen.insert(listed.case.id.clone()) {
+            if picked.held.contains_key(&listed.case.id) || !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
                 continue;
             }
             let mut why: Vec<String> = picked.all.iter().cloned().collect();
-            why.extend(picked.files.get(&listed.file).into_iter().flatten().cloned());
+            why.extend(picked.files.get(&listed.file).into_iter().chain(listed.holder.iter().filter_map(|h| picked.files.get(h))).flatten().cloned());
             why.extend(picked.ids.get(&listed.case.id).into_iter().flatten().cloned());
+            let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).map_or(&[][..], |c| &c.files[..]);
+            why.extend(crate::changed_declared::changed_declared(listed.kind, &listed.file, changed, picked));
             if listed.file.ends_with('/') {
-                why.extend(self.target_reached(id, level, &listed.case, &listed.file, picked));
+                why.extend(self.target_reached(&once, id, level, &listed.case, &listed.file, picked));
             }
             if !why.is_empty() {
                 why.dedup();
@@ -210,8 +238,8 @@ impl Run<'_> {
             }
         }
         for (listed, _) in out.iter().chain(&doubtful) {
-            if listed.kind == FileKind::Undeclared && self.named.insert(listed.file.clone()) {
-                report.findings.push(self.scope.level_line(self.world.top, &listed.file, &self.world.config.levels));
+            if let Some(file) = listed.undeclared_file(&self.scope).filter(|file| self.named.insert(file.to_string())) {
+                report.findings.push(self.scope.level_line(self.world.top, file, &self.world.config.levels));
             }
         }
         let lowest = self.world.config.levels.first().cloned().unwrap_or_default();
@@ -246,13 +274,11 @@ impl Run<'_> {
         }).count()
     }
 
-    fn target_reached(&self, id: &str, level: &str, case: &TestCase, file: &str, picked: &Selection) -> Option<String> {
+    fn target_reached(&self, once: &BuildsFromOnce, id: &str, level: &str, case: &TestCase, file: &str, picked: &Selection) -> Option<String> {
         let folder = [file.trim_end_matches('/').to_string()];
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string()));
         let mut files = picked.files.keys().chain(picked.uncertain.keys()).chain(changed.into_iter().flat_map(|c| c.files.iter()));
-        let kind = self.world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
-        let member = |f: &String| self.world.runners.runner(kind).builds_from(case, f) != Some(false);
-        files.any(|f| within(&folder, f) && member(f)).then(|| format!("a file of its test target {} changed or was reached; Ting could not place it in a file", folder[0]))
+        files.any(|f| self.target_contains(once, case, &folder, f)).then(|| format!("a file of its test target {} changed or was reached; Ting could not place it in a file", folder[0]))
     }
 
     pub(crate) fn files_of(&self) -> BTreeMap<&str, &str> {
@@ -260,39 +286,9 @@ impl Run<'_> {
     }
 }
 
-pub(crate) fn targets(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Selection) -> Vec<String> {
-    if !scope.overlaps(id, root) {
-        return Vec::new();
-    }
-    let inside = |path: &str| within(&[root.to_string()], path);
-    if picked.all.is_none() && (id == ROOT && runner.kind == "pytest" || runner.kind == "swift") {
-        let source = if runner.kind == "swift" { ".swift" } else { ".py" };
-        let mut named: BTreeSet<String> = picked.files.keys().chain(picked.uncertain.keys()).filter(|f| inside(f)).cloned().collect();
-        named.extend(picked.ids.keys().filter_map(|test| TestCase::parse(test, runner)).map(|case| id_path(&case)).filter(|p| inside(p)));
-        named.extend(scope.touched_undeclared().into_iter().filter(|f| inside(f) && scope.overlaps(id, f)));
-        return named.into_iter().filter_map(|f| match f.strip_suffix('/') {
-            Some(folder) => Some(folder.to_string()),
-            None => f.ends_with(source).then_some(f),
-        }).collect::<BTreeSet<_>>().into_iter().collect();
-    }
-    let paths = &scope.node(id).paths;
-    if id != ROOT && matches!(runner.kind.as_str(), "pytest" | "swift") && !within(paths, root) {
-        return paths.iter().filter(|path| inside(path)).cloned().collect();
-    }
-    vec![root.to_string()]
-}
-
 pub(crate) fn id_path(case: &TestCase) -> String {
     match &case.kind {
         TestKind::Pytest { node } | TestKind::Swift { node } => node.split("::").next().unwrap_or(node).to_string(),
         TestKind::Cargo { root, .. } => root.clone(),
     }
-}
-
-fn untold_test(test: &str, file: &str, levels: &[String]) -> String {
-    let why = if levels.is_empty() { "none of them declares a level".to_string() } else { format!("they declare different levels ({})", levels.join(", ")) };
-    format!(
-        "{test} is left out: Ting could not place it in a file, so it belongs to its test target {file} as a whole, and the \
-         target's test files cannot give it a level: {why}. Its node's receipt stands only for the tests it holds (partial)."
-    )
 }

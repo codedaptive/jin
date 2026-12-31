@@ -1,6 +1,69 @@
 // codechi:test rit
 mod stand_ins;
-use stand_ins::{ran, Repo};
+use stand_ins::{id, ran, Repo};
+
+#[test]
+fn prove_reads_the_declaration_from_the_file_not_from_ting() {
+    let rows = [
+        ("ting says zut, file declares nothing", "a/test_one.py", "import a\n", false,
+         "a/test_one.py declares no level. Add this line"),
+        ("ting says none, file declares unit", "a/test_odd.py", "# codechi:test unit\n", true,
+         "a/test_odd.py declares level unit, which jin.toml does not list (levels: zut, zit, rit), so it is read as no declaration and runs at every level its place allows. Declare one of: zut, zit, rit."),
+    ];
+    let mut failures = Vec::new();
+    for (row, file, text, ting_none, finding) in rows {
+        let result = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            if ting_none {
+                repo.undeclared.push(file.into());
+                repo.outcomes.insert(id(file), "pass".into());
+                repo.base.insert(file.into(), "1".into());
+            }
+            repo.texts.insert(file.into(), text.into());
+            repo.edit(file, "2");
+            let (report, proved) = repo.prove("zut", Some("a"), false, false);
+            proved.unwrap();
+            assert!(report.refusal.is_none(), "{row}: {}", report.text());
+            assert_eq!(report.exit, 0, "{row}: {}", report.text());
+            assert!(report.findings.iter().any(|f| f.contains(finding)), "{row}: {}", report.text());
+            assert!(ran(&report).contains(&id(file)), "{row}: {}", report.text());
+        });
+        if result.is_err() {
+            failures.push(row);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
+#[test]
+fn prove_does_not_pick_a_non_test_file_as_a_new_level_declaration() {
+    let mut repo = Repo::new();
+    let file = "a/helper.py";
+    repo.states.insert(file.into(), "1".into());
+    repo.base.insert(file.into(), "1".into());
+    repo.prove("zut", Some("a"), false, true).1.unwrap();
+    repo.texts.insert(file.into(), "# codechi:test zit\n".into());
+    repo.edit(file, "2");
+    repo.base.insert(file.into(), "2".into());
+    repo.reaches.insert(file.into(), vec!["a/test_two.py".into()]);
+    let (report, proved) = repo.prove("zit", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!ran(&report).contains(&id("a/test_two.py")), "{}", report.text());
+}
+
+#[test]
+fn prove_reads_a_missing_listed_file_from_its_blob() {
+    let mut repo = Repo::new();
+    let file = "a/test_sparse.py";
+    repo.undeclared.push(file.into());
+    repo.outcomes.insert(id(file), "pass".into());
+    repo.blobs.insert("b10b".into(), "# codechi:test zut\n".into());
+    repo.edit(file, "b10b");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    proved.unwrap();
+    assert!(!report.findings.iter().any(|f| f.contains("a/test_sparse.py declares no level")), "{}", report.text());
+    assert!(ran(&report).contains(&id(file)), "{}", report.text());
+}
 
 #[test]
 fn plan_and_run_name_the_same_undeclared_test_module() {

@@ -1,7 +1,7 @@
 # 0091: What the store cannot use is missing
 
 - **Date:** 2026-12-18
-- **Decided by:** the owner, as house rule 3 (Jin's creator, #11184; an internal document):
+- **Decided by:** Bob, as house rule 3 (Jin's creator, #11184; `~/dev_docs/code-chi.ai/work/METHOD-no-false-stops-2026-12-18.md`):
   "Unusable receipts: run fresh." Orc-Jin confirmed the reading (#11201). Designer-Jin wrote the rule.
 
 ## What changed
@@ -17,7 +17,7 @@ open, and a database a newer Jin wrote.
 - Each call says once what it could not use and why. It is never exit 4.
 - Reading the store has a deadline: a call's store reads take at most 60 seconds altogether, and past that the store
   is unusable for the rest of the call. Added the same day: a prove spent 46 minutes in store reads (creator #11336,
-  The owner 14:5x), and house rule 3 gives every wait a deadline. The deadline is on the reads together, because a slow
+  Bob 14:5x), and house rule 3 gives every wait a deadline. The deadline is on the reads together, because a slow
   store can stall a call through many reads that each stay under any per-read limit.
 
 ## Why

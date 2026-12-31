@@ -14,11 +14,11 @@ fn skips_are_named_once_and_not_failures() {
             report.ran.push(Ran {
                 case: TestCase { id: id.into(), runner: "py".into(), kind: TestKind::Pytest { node: id.into() } },
                 outcome: outcome.into(), seconds: 0.0, duration_ms: 0, result_id: id.into(),
-                why_error: String::new(), output: String::new(), rows: vec![], reads: vec![],
+                why_error: String::new(), reason: None, output: String::new(), rows: vec![], reads: vec![],
                 compiled: Default::default(), why: vec![],
             });
         }
-        report.exit = exit_code(&report, false);
+        report.exit = exit_code(&report);
         assert_eq!(report.exit, exit);
         let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(json["skipped"], serde_json::json!(ids));

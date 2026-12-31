@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-17
 - **Decided by:** Designer-Jin, at Coord-cli's request (#10496). It follows reviews of wo-cli-185: Kong (sev 1) and
-  the change reviewer (sev 2). The order came from creator #10411: `init` on a Python project exited 4 at 24 calls.
+  the change reviewer (sev 2). The order came from creator #10411: `init` on aimodel exited 4 at 24 calls.
 
 ## What changed
 
@@ -24,7 +24,7 @@ Rule 9.18 now speaks of the ceiling that `init` already prints. Until now the ce
   already said "the Ting calls after listing".
 - **The second pass cannot be counted before the first.** Placement decides which folders a zone gains, and
   placement needs the first pass's answers. A single ceiling said before the first pass would either guess, and be
-  broken as it was on that project, or be loose. A ceiling per pass, said once its questions are known, is exact.
+  broken as it was on aimodel, or be loose. A ceiling per pass, said once its questions are known, is exact.
 - **Asking only the first pass's questions again loses uses.** When placement adds a folder wider than any the first
   pass asked about, the uses in it go unseen. So the second pass also asks about the added folders, and only those.
 

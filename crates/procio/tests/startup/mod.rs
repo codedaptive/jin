@@ -104,26 +104,22 @@ fn leave_children() {
 }
 
 #[test]
-fn both_group_and_reparented_children_are_reported_and_stopped() {
+fn both_group_and_reparented_children_are_stopped() {
     let logs = TempDir::new();
     let mut cmd = helper_cmd("leftovers");
     cmd.env.push(("CHILD_PIDS".into(), logs.path("pids").into()));
     let run = run_traced(&spec(cmd, &logs), &CleanRun::default());
     assert_eq!(run.report.outcome, Outcome::Exited { code: 0 });
     let pids = fs::read_to_string(logs.path("pids")).unwrap();
-    let mut expected: Vec<u32> = pids.split_whitespace().map(|s| s.parse().unwrap()).collect();
-    expected.sort_unstable();
-    assert_eq!(run.leftovers, expected);
-    for pid in expected {
+    for pid in pids.split_whitespace().map(|s| s.parse::<u32>().unwrap()) {
         // SAFETY: signal zero only checks whether the reported process still exists.
         assert_eq!(unsafe { libc::kill(pid as i32, 0) }, -1, "{pid} is still running");
         assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
     }
 }
 
-/// Neither a clean home nor a failed log open should be needed to prevent execution.
 #[test]
-fn a_bad_trace_directory_prevents_launch() {
+fn a_bad_trace_directory_runs_untraced_and_names_the_fault() {
     let Some(dir) = env::var_os("JIN_START_FIXTURE").map(std::path::PathBuf::from) else {
         let dir = TempDir::new();
         let file = dir.path("file");
@@ -135,12 +131,34 @@ fn a_bad_trace_directory_prevents_launch() {
             .output().unwrap();
         assert!(output.status.success(), "{output:?}");
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
-        assert!(!dir.path("ran").exists());
+        for marker in ["ran-inherited", "ran-scratch"] {
+            assert!(dir.path(marker).exists(), "{marker}");
+        }
         return;
     };
-    let mut cmd = procio::Cmd::new("/usr/bin/touch");
-    cmd.args.push(dir.join("ran").into());
-    let run = run_traced(&procio::RunSpec::new(cmd, dir.join("log")), &CleanRun::default());
-    assert!(matches!(run.report.outcome, Outcome::CouldNotStart { reason } if reason.contains("trace folder")));
-    assert!(run.unseen.iter().any(|e| e.why == UnseenWhy::TracerCannotStart));
+    for (row, scratch_home, marker, log) in [
+        ("inherited home", false, "ran-inherited", "log-inherited"),
+        ("scratch home", true, "ran-scratch", "log-scratch"),
+    ] {
+        let marker = dir.join(marker);
+        let mut cmd = if scratch_home {
+            let mut cmd = procio::Cmd::new("/bin/sh");
+            cmd.args.extend(["-c".into(), "printf %s \"$HOME\" > \"$1\"".into(), "sh".into()]);
+            cmd
+        } else {
+            procio::Cmd::new("/usr/bin/touch")
+        };
+        cmd.args.push(marker.clone().into());
+        let clean = CleanRun { scratch_home, ..Default::default() };
+        let run = run_traced(&procio::RunSpec::new(cmd, dir.join(log)), &clean);
+        assert_eq!(run.report.outcome, Outcome::Exited { code: 0 }, "{row}");
+        assert!(run.unseen.iter().any(|e| e.why == UnseenWhy::TracerCannotStart), "{row}");
+        assert!(marker.exists(), "{row}");
+        if scratch_home {
+            let home = fs::read_to_string(marker).unwrap();
+            let home = std::path::Path::new(&home);
+            assert!(home.is_absolute(), "{row}: {home:?}");
+            assert_eq!(home.parent(), Some(std::path::Path::new("/tmp").canonicalize().unwrap().as_path()), "{row}");
+        }
+    }
 }

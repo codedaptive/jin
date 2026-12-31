@@ -1,12 +1,12 @@
 # 0095: The listing follows the tool, and a skip is not run
 
 - **Date:** 2026-12-18
-- **Decided by:** the owner, as house rule 3 (an internal document): "Only a
-  failing test or a failing build may stop work." Jin's creator named a Python project's faults as false stops under it,
-  REQUIRED, with items 1 to 3 as fast fixes first (#11281, the owner 14:3x). Director-Jin asked what happens to errors
+- **Decided by:** Bob, as house rule 3 (`~/dev_docs/code-chi.ai/work/METHOD-no-false-stops-2026-12-18.md`): "Only a
+  failing test or a failing build may stop work." Jin's creator named aimodel's faults as false stops under it,
+  REQUIRED, with items 1 to 3 as fast fixes first (#11281, Bob 14:3x). Director-Jin asked what happens to errors
   already stored for skips (#11284). Designer-Jin wrote the rules.
-- **What was found.** A Python project (pytest, on a Linux machine) could not prove about 30 reviewed folders on Jin 2 from 17
-  December (its orchestrator #39471, #39480, #39505, #39517).
+- **What was found.** Aimodel (Python, pytest, on omega) could not prove about 30 reviewed folders on Jin 2 from 17
+  December (Orc-Aimodel #39471, #39480, #39505, #39517).
   - Jin listed `tests/fixtures/` (historical snapshots loaded by path, such as `pre-distill/train.py`), which
     `tests/conftest.py` keeps out with `collect_ignore`.
   - One module that failed to import made the whole root unlistable, so every zone's proof stopped.
@@ -52,7 +52,7 @@
   never complete.
 - **A listing is evidence about what it read.** The store is shared by every folder of a repository on a machine (rule
   12.1). A listing, failed or not, is true wherever what it read is the same, so it answers there and nowhere else,
-  as a result does. That project's failure had read a file another folder did not hold, so it would not have answered
+  as a result does. Aimodel's failure had read a file another folder did not hold, so it would not have answered
   there. Keeping failed listings that still match means a root with one broken file is not collected again on every
   call. A file git does not track has no content Jin keys its evidence by, so a listing that read one is used once
   and never kept.

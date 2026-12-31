@@ -22,7 +22,7 @@ fn run_clean_removes_scratch_home_after_exit_or_limit() {
     for (name, script, windows_lines, limit, expected) in [
         (
             "exit",
-            "printf '%s\\n' \"$HOME\"; echo x > \"$HOME/f\" && cat \"$HOME/f\" && printf '%s\\n' \"$TMPDIR\"",
+            "printf '%s\\n' \"$HOME\"; echo x > \"$HOME/f\" && cat \"$HOME/f\" && printf '%s\\n' \"$TMPDIR\" && cd \"$HOME\" && pwd -P",
             &["echo %USERPROFILE%", "echo x>\"%USERPROFILE%\\f\"", "type \"%USERPROFILE%\\f\"", "echo %TEMP%"][..],
             Duration::from_secs(60),
             Outcome::Exited { code: 0 },
@@ -58,6 +58,9 @@ fn run_clean_removes_scratch_home_after_exit_or_limit() {
         if name == "exit" {
             assert_eq!(lines.next(), Some("x"), "{name}");
             assert_eq!(lines.next().map(Path::new), Some(home.join("tmp").as_path()), "{name}");
+            if !cfg!(windows) {
+                assert_eq!(lines.next().map(Path::new), Some(home), "{name}: {log}");
+            }
         }
         assert_eq!(lines.next(), None, "{name}: {log}");
     }

@@ -12,12 +12,13 @@ pub(super) struct Budgeted<'a> {
     pub(super) deadline: &'a Deadline,
     pub(super) call: &'a str,
     pub(super) since: Instant,
+    pub(super) missed: &'a std::sync::OnceLock<cjin_store::Unusable>,
 }
 
 impl Budgeted<'_> {
     fn check(&self) -> StorageResult<()> {
         self.deadline.check(self.call, self.since)
-            .map_err(|e| StorageError::BackendError { underlying: e.to_string() })
+            .map_err(|e| StorageError::BackendError { underlying: self.missed.get_or_init(|| e).to_string() })
     }
 }
 

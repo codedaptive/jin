@@ -9,8 +9,8 @@
 # GROUP=integration).
 # DIR=crates/<crate>/tests runs the integration targets (GROUP=validation: the validation target);
 # DIR=crates/<crate>/tests/<target> runs that target, and tests/validation runs in release like GROUP=validation.
-# The crate is selected by its manifest's path, never by package name: a dependency may share the name (two
-# packages may both be named `procio`).
+# The crate is selected by its manifest's path, never by package name: a dependency may share the name (Tensile's
+# procio and Temperare's, both `procio`).
 # CARGO (default cargo) and CARGO_TEST_ARGS come from the environment. A bare CARGO_TEST_ARGS name replaces a module's
 # filter; dash arguments are appended. Arguments after a `--` in CARGO_TEST_ARGS reach libtest beside the group filter.
 set -u

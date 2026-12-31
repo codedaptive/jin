@@ -110,9 +110,12 @@ fn a_file_a_sparse_checkout_leaves_out_still_exists() {
     let (first, _) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(ran(&first), [id("a/test_one.py")], "{}", first.text());
     repo.sparse = vec!["a/util.py".into()];
-    let (full, _) = repo.prove("zut", Some("a"), false, true);
-    assert!(!ran(&full).contains(&id("a/test_one.py")), "a file left out of the checkout was judged missing: {}", full.text());
-    assert!(full.answered.iter().any(|(case, _)| case.id == id("a/test_one.py")), "{}", full.text());
+    let (again, _) = repo.prove("zut", Some("a"), false, false);
+    assert!(!ran(&again).contains(&id("a/test_one.py")), "{}", again.text());
+    assert!(again.answered.iter().any(|(case, answer)| case.id == id("a/test_one.py") && answer.outcome == "pass")
+        || repo.store.latest_receipt("zone:a", "zut").unwrap().is_some_and(|receipt|
+            receipt.tests.iter().any(|t| t.test == id("a/test_one.py") && t.outcome == "pass")), "{}", again.text());
+    assert_eq!(again.exit, 0, "{}", again.text());
 }
 
 #[test]

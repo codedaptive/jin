@@ -36,8 +36,9 @@ impl CliTing {
         if files.is_empty() {
             return Ok((reach, 0));
         }
+        let until = Some(std::time::Instant::now() + self.question_bound);
         for filter in filters {
-            let found = parse_reach(&self.run(&["affected", "--json", "--depth", "1", "--filter", filter, "-p"], Some(files), None)?)?;
+            let found = parse_reach(&self.run(&["affected", "--json", "--depth", "1", "--filter", filter, "-p"], Some(files), until)?)?;
             reach.tests.extend(found.tests);
             reach.uncertain.extend(found.uncertain);
             reach.notes.extend(found.notes.into_iter().filter(|note| !(note.kind == "cut-short" && note.detail.contains("depth"))));

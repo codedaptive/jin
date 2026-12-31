@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-17
 - **Decided by:** Jin's creator. Order #10370 (4) said to fold the rulings into the spec and then delete the rulings
-  files. Answer #10384 settled ruling 91 against rules 10.4 and 10.9. Designer-Jin wrote the text. The owner may overturn
+  files. Answer #10384 settled ruling 91 against rules 10.4 and 10.9. Designer-Jin wrote the text. Bob may overturn
   any ruling.
 
 ## What changed
@@ -34,7 +34,7 @@
     rather than counted. A cargo file run stays one process, passing exact module prefixes where the listing proves
     them, while its command line fits that limit. Only past it is the file split into the fewest runs that fit, and
     the output says so.
-- **The rulings files go.** Once this is on develop, the orchestrator deletes the rulings files.
+- **The rulings files go.** Once this is on develop, the orchestrator deletes `DESIGN-jin-rulings-1.md` to `-14.md`.
 
 ## Why
 

@@ -1,11 +1,26 @@
+mod add_fault;
 mod bound_message;
-use bound_message::bound_message;
+mod check_deadline;
+mod cut_list;
+mod cut_why;
+pub use check_deadline::CheckDeadline;
+pub use bound_message::bound_message;
+pub use cut_list::cut_list;
+pub use cut_why::cut_why;
 mod json;
 mod skipped;
 #[cfg(test)]
+mod cut_list_tests;
+#[cfg(test)]
+mod cut_why_tests;
+#[cfg(test)]
+mod finish_tests;
+#[cfg(test)]
 mod json_tests;
+#[cfg(test)]
+mod text_tests;
 pub mod finish;
-use cjin_cases::TestCase;
+use cjin_cases::{TestCase, ToolFault};
 use serde_json::json;
 
 /// What the observations of a test's matching registrations say: `pass`, `fail`, `error` or `disputed`, and the
@@ -48,6 +63,7 @@ pub struct Ran {
     pub case: TestCase,
     pub outcome: String,
     pub why_error: String,
+    pub reason: Option<cjin_rows::Reason>,
     pub seconds: f64,
     pub result_id: String,
     pub output: String,
@@ -67,20 +83,27 @@ pub struct Report {
     pub inventory: usize,
     pub answered: Vec<(TestCase, Answer)>,
     pub ran: Vec<Ran>,
+    pub saved: Vec<String>,
     pub remaining: usize,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub left_out: Vec<(String, String)>,
+    pub last_results: std::collections::BTreeMap<String, String>,
     pub size: Option<String>,
-    pub wide: Option<String>,
+    pub check_deadline: Option<CheckDeadline>,
+    pub faults: Vec<ToolFault>,
     pub refusal: Option<String>,
     pub findings: Vec<String>,
     pub feedback: Vec<Feedback>,
     pub receipts: Vec<String>,
+    pub disputed_receipt: bool,
+    pub unkept_receipt: bool,
     pub held: usize,
     pub not_run: Vec<String>,
     pub planned: Vec<String>,
     pub plan: bool,
     pub total_unknown: bool,
+    pub stopped: bool,
+    pub build_failed: bool,
 }
 
 fn result_id(id: &str) -> Option<&str> {
@@ -107,8 +130,9 @@ impl Report {
                 r.outcome,
                 r.seconds,
                 r.case.id,
-                if r.why_error.is_empty() { String::new() } else { format!(" ({})", r.why_error) }
+                r.reason.as_ref().map_or(String::new(), |reason| format!(" ({reason})"))
             ));
+            lines.extend(bound_message(r.why_error.trim()).lines().map(|l| format!("    {l}")));
             if r.outcome != "pass" {
                 lines.extend(bound_message(r.output.trim()).lines().map(|l| format!("    {l}")));
             }
@@ -125,9 +149,10 @@ impl Report {
             let known = !["no test", "not yet known", "its tests cannot be known"].iter().any(|word| said.starts_with(word));
             format!("{} {line}", if known { "would run" } else { "plan" })
         }));
-        lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, why.join(", "))));
+        lines.extend(self.pending.iter().map(|(case, why)| format!("not run {} ({})", case.id, cut_why(why).join(", "))));
         for (name, path) in &self.left_out {
-            lines.push(format!("left out {name}: this folder does not hold {path}"));
+            let last = self.last_results.get(name).map_or_else(String::new, |result| format!("; last result: {result}"));
+            lines.push(format!("left out {name}: this folder does not hold {path}{last}"));
         }
         lines.extend(self.not_run.iter().map(|line| format!("not run: {line}")));
         if let Some(refusal) = &self.refusal {
@@ -135,15 +160,16 @@ impl Report {
         }
         lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
+        lines.extend(self.check_deadline.iter().map(CheckDeadline::line));
         lines.push(self.summary(skipped.len()));
+        lines.extend(self.faults.iter().skip(1).chain(self.faults.first()).map(ToolFault::line));
         lines.join("\n")
     }
 
     fn summary(&self, skipped: usize) -> String {
-        let wide = self.wide.as_ref().map_or_else(String::new, |reason| format!("full set, Ting not used: {reason}. "));
         if self.plan {
             let size = if self.size.is_some() { "how many tests would run is the size line's to say" } else { "nothing would run" };
-            return format!("plan: nothing was listed, run or written; {size}. {wide}exit {}", self.exit);
+            return format!("plan: nothing was listed, run or written; {size}. exit {}", self.exit);
         }
         let total = if self.total_unknown { "how many tests there are is not yet known".to_string() } else { format!("{} tests", self.inventory) };
         let by_receipt = if self.held > 0 { format!(" ({} by receipt)", self.held) } else { String::new() };
@@ -151,7 +177,7 @@ impl Report {
             0 => String::new(),
             n => format!(", {n} left out"),
         };
-        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. {wide}exit {}",
+        format!("{total}: {} answered{by_receipt}, {} ran, {} remaining{omitted}. exit {}",
             self.answered.len() + self.held, self.ran.len() - skipped, self.remaining, self.exit)
     }
 }

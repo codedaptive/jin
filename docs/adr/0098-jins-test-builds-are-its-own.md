@@ -1,7 +1,7 @@
 # 0098: Jin's test builds are its own
 
 - **Date:** 2026-12-18
-- **Decided by:** the owner, 16:0x, refining R10 (creator #11461; Orc-Jin's reading in his 15:56 answer): "Jin keeps its OWN
+- **Decided by:** Bob, 16:0x, refining R10 (creator #11461; Orc-Jin's reading in his 15:56 answer): "Jin keeps its OWN
   compiler caches for test binaries, for Rust and Swift, separate from the product binaries' build output: one per
   repo (and base), reused across request folders and proves, never written into a folder's target/ or .build/.
   Product builds and test builds never share or invalidate each other's cache." Designer-Jin wrote the rule. It
@@ -26,7 +26,7 @@ Rule 11.10 covers SwiftPM as well as Cargo, and moves where a test build happens
 ## Why
 
 - **Product and test builds stop fighting.** Building tests in the folder's `target/` or `.build/` made a product
-  build and a test build share one folder, so each could make the other rebuild. The owner's words rule it out.
+  build and a test build share one folder, so each could make the other rebuild. Bob's words rule it out.
 - **Reuse across folders and calls.** The working folder keeps a folder's own builds between proves, and the cache
   carries a base's build into each new request folder.
 - **A receipt stays true.** Cargo is checked by the store's traced inputs, as before. SwiftPM cannot be traced, so

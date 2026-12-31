@@ -40,8 +40,8 @@ fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
     let store = Memory::default();
     let tracer = tracer_fake::Fake::new([build, Traced::default()]);
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-        tracked: &["macro-input".into()].into(), events: None, tools: None };
-    let runner = Cargo::new(ctx, ctx.tracked).with_build_reads(&store);
+        tracked: &["macro-input".into()].into(), events: None };
+    let runner = Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let result = runner.run(&case);
     match refusal {
@@ -78,6 +78,8 @@ fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_
         let top = fixture_top();
         let build = || {
             runner.finish_builds();
+            let (_, _, a, b) = super::command_fixture::lay_out(top.parent().unwrap());
+            rebuild::cached(&Memory::default(), &a, &b, |_| vec![]);
             let run = runner.run(case).unwrap();
             let mut rows = run.rows;
             rows.extend(run.group.map(|(_, _, members)| members).unwrap_or_default());

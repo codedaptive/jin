@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-18
 - **Decided by:** Designer-Jin, on Coord-cli's question (#11437) from cli's kept-listings lead. Under house rule 3
-  (the owner, 18 December 2026; an internal document).
+  (Bob, 18 December 2026; `~/dev_docs/code-chi.ai/work/METHOD-no-false-stops-2026-12-18.md`).
 
 ## What changed
 
@@ -16,7 +16,7 @@ Jin saw is kept, and answers as before: only where every file it was seen to rea
   passes everywhere, so such a failure would answer for every later call.
 - **Two keys were offered, and both keep a stale failure.** Core's working copy keyed it on the whole tree, and cli's
   lead proposed the root's files. A missing `python3` lies in neither: once it is installed, the kept failure would
-  still answer until some unrelated file changed. That is the poisoned stored listing on the owner's list (creator #11336).
+  still answer until some unrelated file changed. That is the poisoned stored listing on Bob's list (creator #11336).
 - **A tool fault says nothing about the code (house rule 3, point 1).** A store keyed on code cannot hold it.
 
 ## What it costs

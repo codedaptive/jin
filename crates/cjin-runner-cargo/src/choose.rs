@@ -3,17 +3,19 @@ use cjin_cases::{path_within, TestCase, TestKind};
 use std::collections::BTreeSet;
 
 impl Cargo<'_> {
-    pub(super) fn choose(&self, case: &TestCase, files: &BTreeSet<String>, strict: bool) -> Result<Option<String>, String> {
+    pub(super) fn choose(
+        &self, case: &TestCase, files: &BTreeSet<String>, strict: bool, end: Option<std::time::Instant>,
+    ) -> Result<Option<String>, String> {
         if strict {
-            return Ok(self.guess(case)?.filter(|guess| files.contains(guess)));
+            return Ok(self.guess(case, end)?.filter(|guess| files.contains(guess)));
         }
         if files.len() <= 1 {
             return Ok(files.iter().next().cloned());
         }
-        if let Some(guess) = self.guess(case)?.filter(|g| files.contains(g)) {
+        if let Some(guess) = self.guess(case, end)?.filter(|g| files.contains(g)) {
             return Ok(Some(guess));
         }
-        let folder = self.target_source(case)?.and_then(|s| s.rsplit_once('/').map(|(dir, _)| dir.to_string()));
+        let folder = self.target_source(case, end)?.and_then(|s| s.rsplit_once('/').map(|(dir, _)| dir.to_string()));
         let near: Vec<&String> = files.iter().filter(|f| folder.as_ref().is_some_and(|dir| path_within(dir, f))).collect();
         if near.len() == 1 {
             return Ok(Some(near[0].clone()));

@@ -1,9 +1,3 @@
-//! `Tick::sample`: one tick of a watched run, from a process table the caller has read.
-//!
-//! No sibling unit tests: it reads the clock and the log files and writes stderr, which a unit test may not. Its
-//! decisions (`sample_tree_cpu`, `StopCause::now`, `alive_line`) have their own; it is proved with the watchers by
-//! their integration tests.
-
 use std::time::{Duration, Instant};
 
 use crate::copy_log_to_stderr::copy_log_to_stderr;
@@ -15,12 +9,6 @@ use crate::stop_cause::StopCause;
 use crate::tick::Tick;
 
 impl Tick {
-    /// One tick of the run rooted at `root`, `rows` the process table read from `read_from` (time since `start`),
-    /// `None` when it could not be read. Takes the time, samples the tree's CPU from `rows`, reads the output's
-    /// length, with `spec.pass_through` copies what the log and then the stderr log gained to stderr, and asks
-    /// `StopCause::now` with the CPU read timed from `read_from` to now; when the run goes on, prints the alive line
-    /// if one is due. Returns why the run must be stopped now, if it must, and the time since `start` the tick was
-    /// taken at.
     pub(crate) fn sample(
         &mut self,
         spec: &RunSpec,
@@ -38,7 +26,7 @@ impl Tick {
             self.copied = copy_log_to_stderr(&spec.log, self.copied);
             self.copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, self.copied_err));
         }
-        let cause = StopCause::now(spec, &mut self.watch, read_from..elapsed, output_len, tree_cpu);
+        let cause = StopCause::now(spec, &mut self.watch, read_from..elapsed, output_len, tree_cpu, crate::stop_due());
         if cause.is_none() {
             self.alive(spec, program, elapsed, |_| output_len);
         }

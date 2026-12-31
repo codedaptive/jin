@@ -2,11 +2,20 @@
 use super::*;
 use cjin_rows::WT;
 use cjin_runner_cargo::Cargo;
+use std::time::{Duration, Instant};
 use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
+mod builds_from;
+mod doc_build_once;
+mod holder_after_edit;
+mod lock_stale;
+mod off_target_folders;
+mod required_features;
 mod review_k12;
 mod review_k13;
+mod untracked;
+mod zit_mounted;
 
 const DOC: &str = "r:sample/doc/lib::src/lib.rs - answer (line 1)";
 const ID: &str = "r:sample/unit/sample::one";
@@ -16,9 +25,10 @@ const LIB: &str = r#"/// ```
 pub fn answer() -> i32 { 42 }
 #[test]
 fn one() {
+    std::io::Write::write_all(&mut std::io::stdout(), b"skip: needs git 2.46.0 first on PATH\n").unwrap();
     let dir = std::env::current_dir().unwrap();
     assert_eq!(dir, std::path::Path::new(&std::env::var_os("CARGO_MANIFEST_DIR").unwrap()));
-    assert_eq!(std::env::current_exe().unwrap().parent().unwrap(), dir.parent().unwrap().join("state/bin"));
+    assert_eq!(std::env::current_exe().unwrap().parent().unwrap().parent().unwrap(), dir.parent().unwrap().join("state/bin"));
     assert_eq!(include_str!("../input"), "compiled");
 }
 #[test] fn two() { assert_eq!(std::fs::read_to_string("input").unwrap(), "compiled"); panic!("only_bad"); }
@@ -53,6 +63,43 @@ codegen-units = 1
     fs::write(top.join("sample/input"), "compiled").unwrap();
 }
 
+fn generate_lock(top: &Path) {
+    let output = std::process::Command::new(env!("CARGO"))
+        .args(["generate-lockfile", "--offline", "--manifest-path"])
+        .arg(top.join("sample/Cargo.toml"))
+        .current_dir(top)
+        .output().unwrap();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+}
+
+#[test]
+fn cargo_listing_preserves_fatal_metadata_fault() {
+    use cjin_runner::ListingError;
+    use std::os::unix::fs::PermissionsExt;
+
+    if !review_k12::isolated("cargo::cargo_listing_preserves_fatal_metadata_fault") {
+        return;
+    }
+    fixture("cargo", &[], |ctx| {
+        let top = ctx.evaluator.top();
+        prepare(top);
+        let config = &ctx.config.runners[0];
+        let cargo = Cargo::new(ctx).listing_only();
+        cargo.prebuild_cargo(&["sample".into()], Instant::now() + Duration::from_secs(3600));
+        fs::write(top.join("Cargo.toml"), "[workspace]\nmembers=['sample']\n").unwrap();
+        let tool = top.join("cargo-fault");
+        fs::write(&tool, "#!/bin/sh\nprintf '!'\n").unwrap();
+        fs::set_permissions(&tool, fs::Permissions::from_mode(0o755)).unwrap();
+        env::set_var("CARGO", &tool);
+        let error = match cargo.list(&crate::listing_call(config, "sample")) {
+            Err(error) => error,
+            Ok(_) => panic!("listing unexpectedly succeeded"),
+        };
+        assert!(matches!(&error, ListingError::Fatal(message)
+            if message == "4:cargo metadata: expected value at line 1 column 1"), "{error:?}");
+    });
+}
+
 #[test]
 fn cargo_lists_and_runs_one_case() {
     if env::var_os("JIN_CARGO_FIXTURE").is_none() {
@@ -74,12 +121,12 @@ fn cargo_lists_and_runs_one_case() {
     fixture("cargo", &tracked, |ctx| {
         let top = ctx.evaluator.top();
         prepare(top);
+        generate_lock(top);
         let config = &ctx.config.runners[0];
-        let visible = ["sample/src/lib.rs".to_owned()].into();
-        let cargo = Cargo::new(ctx, &visible);
-        cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
-        let meta = cargo.workspace_meta("sample").unwrap();
-        assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
+        let cargo = Cargo::new(ctx);
+        cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>(), Instant::now() + Duration::from_secs(3600));
+        let meta = cargo.workspace_meta("sample", None).unwrap();
+        assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample", None).unwrap()));
         let target = Path::new(meta["target_directory"].as_str().unwrap());
         assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
         assert!(target.is_dir());
@@ -128,16 +175,13 @@ fn ignored_cases(cargo: &Cargo<'_>, config: &RunnerConfig) {
     }
 }
 
-/// Ruling 73: a group whose run ended before libtest's summary (a test exited the process), or was stopped at its
-/// limit, keeps the failure it reported; the other test is left to run again alone.
 fn reported_failures_survive_an_unfinished_group(ctx: Execution) {
     let config = &ctx.config.runners[0];
-    let visible = Default::default();
     let printed = "\nrunning 2 tests\ntest two ... FAILED\n".to_string();
     let exited = cjin_tracer::Traced { code: Some(3), output: printed.clone(), ..Default::default() };
     let stopped = cjin_tracer::Traced { code: None, over_limit: true, output: printed, why: "stopped".into(), ..Default::default() };
     let tracer = Fake::new([exited, stopped]);
-    let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
+    let runner = Cargo::new(Execution { tracer: &tracer, ..ctx });
     let one = TestCase::parse(ID, config).unwrap();
     let two = TestCase::parse("r:sample/unit/sample::two", config).unwrap();
     for how in ["exited", "stopped"] {
@@ -151,29 +195,32 @@ fn reported_failures_survive_an_unfinished_group(ctx: Execution) {
     }
 }
 
-/// Use the same compiled crate to check refusals and the exact commands the tracer receives.
 fn validated_copy_and_doctest_commands(ctx: Execution) {
     let top = ctx.evaluator.top();
     let config = &ctx.config.runners[0];
-    let visible = Default::default();
     let tracer = Fake::new([unseen(UNSEEN), unseen(UNSEEN), unseen(LOST), unseen(START)]);
-    let runner = Cargo::new(Execution { tracer: &tracer, ..ctx }, &visible);
-    check_refusal(&runner, config, ID);
-    check_refusal(&runner, config, DOC);
-    check_fault(&runner, config, ID, LOST);
-    check_fault(&runner, config, ID, START);
+    let runner = Cargo::new(Execution { tracer: &tracer, ..ctx });
+    for (id, cause) in [(ID, UNSEEN), (DOC, UNSEEN), (ID, LOST), (ID, START)] {
+        check_fault(&runner, config, id, cause);
+        assert_fault_note(&runner.notes(), id, cause);
+    }
     let calls = tracer.calls.lock().unwrap();
     assert_eq!(calls.len(), 4);
     for call in calls.iter() {
         assert_eq!(call.keep, ctx.config.caller_env);
-        assert_eq!(call.tools.as_deref(), ctx.tools);
     }
     let copy = Path::new(&calls[0].program);
-    assert_eq!(copy.parent().unwrap(), ctx.state.join("bin"));
+    let run = copy.parent().unwrap();
+    assert_eq!(run.parent().unwrap(), ctx.state.join("bin"));
+    assert!(run.file_name().unwrap().as_encoded_bytes().starts_with(b"run-"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(copy.metadata().unwrap().permissions().mode() & 0o777, 0o555);
+    }
     let bytes = fs::read(copy).unwrap();
-    let suffix = format!("-{}", &cjin_rows::blob_id(&bytes)[..16]);
-    let original = copy.file_name().unwrap().to_str().unwrap().strip_suffix(&suffix).unwrap();
-    let meta = runner.workspace_meta("sample").unwrap();
+    let original = copy.file_name().unwrap().to_str().unwrap();
+    let meta = runner.workspace_meta("sample", None).unwrap();
     let target = Path::new(meta["target_directory"].as_str().unwrap());
     assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
     let built = find_binary(target, original).expect("compiled test in fixture target");
@@ -181,15 +228,34 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     assert!(copy.metadata().unwrap().permissions().readonly());
     assert_eq!(calls[0].args, ["one", "--exact", "--include-ignored", "--test-threads=1"]);
     assert_eq!(calls[0].cwd, top.join("sample"));
-    assert_eq!(calls[0].env, [("CARGO_MANIFEST_DIR".into(), top.join("sample").display().to_string())]);
+    assert_run_env(ctx, &calls[0].env, &[("CARGO_MANIFEST_DIR".into(), top.join("sample").display().to_string())]);
     assert_eq!(calls[1].program, env!("CARGO"));
     assert_eq!(&calls[1].cwd, top);
-    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--", "1)"]);
+    let manifest = top.join("sample/Cargo.toml");
+    let package = meta["packages"].as_array().unwrap().iter()
+        .find(|p| p["manifest_path"].as_str() == manifest.to_str()).unwrap()["id"].as_str().unwrap();
+    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", manifest.to_str().unwrap(), "-p", package, "--locked", "--", "1)"]);
     assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), target.display().to_string())));
     assert!(calls[1].env.contains(&("CARGO_INCREMENTAL".into(), "0".into())));
     for (key, default) in [("CARGO_HOME", ".cargo"), ("RUSTUP_HOME", ".rustup")] {
         let expected = env::var(key).unwrap_or_else(|_| format!("{}/{default}", env::var("HOME").unwrap()));
         assert!(calls[1].env.contains(&(key.into(), expected)));
+    }
+}
+
+pub(super) fn assert_run_env(ctx: Execution, actual: &[(String, String)], expected: &[(String, String)]) {
+    if cfg!(target_os = "macos") {
+        let (command, trace) = actual.split_at(expected.len());
+        assert_eq!(command, expected);
+        assert_eq!(trace.len(), 2);
+        assert_eq!(trace[0], ("JIN_SYSTEM_TOOLS".into(), "*".into()));
+        assert_eq!(trace[1].0, "JIN_BUILT");
+        let mut folders = env::split_paths(&trace[1].1);
+        for folder in [ctx.evaluator.top(), ctx.state] {
+            assert_eq!(folders.next(), Some(folder.canonicalize().unwrap_or_else(|_| folder.to_owned())), "{trace:?}");
+        }
+    } else {
+        assert_eq!(actual, expected);
     }
 }
 

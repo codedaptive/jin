@@ -1,9 +1,12 @@
 use crate::TestRun;
+use cjin_rows::Reason;
 use cjin_rows::Row;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunError {
     Fatal(String),
+    Unknown { message: String, reason: Reason },
+    Gone { message: String },
     LeftOut(String),
     Learned(Vec<String>),
     Pending {
@@ -19,4 +22,6 @@ pub enum RunError {
 }
 
 mod from_string;
+mod gone;
+mod no_result;
 mod unknown;

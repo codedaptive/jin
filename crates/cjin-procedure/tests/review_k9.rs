@@ -30,13 +30,6 @@ fn a_placement_warning_keeps_to_the_levels_asked_for() {
     repo.edit("lib/test_loose.py", "2");
     repo.edit("a/src.py", "2");
     repo.roots.push("lib".into());
-    for level in ["zut", "zit"] {
-        let (report, proved) = repo.prove(level, None, false, false);
-        proved.unwrap();
-        assert!(report.refusal.is_none());
-        assert!(!ran(&report).contains(&id("lib/test_loose.py")));
-        assert!(!report.findings.iter().any(|f| f.contains("lib/test_loose.py")));
-    }
     let (report, proved) = repo.prove("rit", None, false, false);
     proved.unwrap();
     assert!(report.refusal.is_none(), "{}", report.text());

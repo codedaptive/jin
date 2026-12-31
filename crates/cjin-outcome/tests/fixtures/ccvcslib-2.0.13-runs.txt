@@ -1,0 +1,238 @@
+ran error 0.95s rs:/test/vcs::git_vcs_process_cap::a_hook_inside_a_write_asks_a_question_without_waiting (the runner did not run exactly git_vcs_process_cap::a_hook_inside_a_write_asks_a_question_without_waiting)
+    running 1 test
+    test git_vcs_process_cap::a_hook_inside_a_write_asks_a_question_without_waiting ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.24s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.67s
+ran error 0.70s rs:/test/vcs::git_vcs_process_cap::an_unusable_slot_file_runs_the_call_in_the_in_process_limit (the runner did not run exactly git_vcs_process_cap::an_unusable_slot_file_runs_the_call_in_the_in_process_limit)
+    running 1 test
+    test git_vcs_process_cap::an_unusable_slot_file_runs_the_call_in_the_in_process_limit ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.03s
+    
+    
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.02s
+    
+    
+    running 1 test
+    test git_vcs_process_cap::cap_child ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.03s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.02s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.56s
+ran error 0.96s rs:/test/vcs::git_vcs_process_cap::an_unusable_slot_folder_runs_the_call_in_the_in_process_limit (the runner did not run exactly git_vcs_process_cap::an_unusable_slot_folder_runs_the_call_in_the_in_process_limit)
+    running 1 test
+    test git_vcs_process_cap::an_unusable_slot_folder_runs_the_call_in_the_in_process_limit ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.05s
+    
+    
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.02s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.75s
+ran error 3.54s rs:/test/vcs::git_vcs_process_cap::hook_inherits_in_process_limit_without_taking_slot_files (the runner did not run exactly git_vcs_process_cap::hook_inherits_in_process_limit_without_taking_slot_files)
+    running 1 test
+    test git_vcs_process_cap::hook_inherits_in_process_limit_without_taking_slot_files ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 2.69s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 3.42s
+ran error 1.48s rs:/test/vcs::git_vcs_process_cap::hook_runs_hold_the_slot_named_in_their_environment (the runner did not run exactly git_vcs_process_cap::hook_runs_hold_the_slot_named_in_their_environment)
+    running 1 test
+    test git_vcs_process_cap::hook_runs_hold_the_slot_named_in_their_environment ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.37s
+    
+    
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.32s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 1.32s
+ran error 6.51s rs:/test/vcs::git_vcs_process_cap::the_cap_holds_at_n_across_processes (the runner did not run exactly git_vcs_process_cap::the_cap_holds_at_n_across_processes)
+    running 1 test
+    test git_vcs_process_cap::the_cap_holds_at_n_across_processes ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 2.56s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 3.56s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 4.24s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 4.54s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 3.32s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 4.79s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 4.02s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 3.00s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 2.86s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 2.70s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 5.93s
+ran error 1.01s rs:/test/vcs::git_vcs_process_cap::the_slot_folder_is_made_owner_only_under_the_uid_name (the runner did not run exactly git_vcs_process_cap::the_slot_folder_is_made_owner_only_under_the_uid_name)
+    running 1 test
+    test git_vcs_process_cap::the_slot_folder_is_made_owner_only_under_the_uid_name ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.05s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.79s
+ran error 4.22s rs:/test/vcs::git_vcs_process_cap::two_hook_questions_share_the_nested_slot_one_at_a_time (the runner did not run exactly git_vcs_process_cap::two_hook_questions_share_the_nested_slot_one_at_a_time)
+    running 1 test
+    test git_vcs_process_cap::two_hook_questions_share_the_nested_slot_one_at_a_time ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 3.04s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 4.05s
+ran error 7.85s rs:/test/vcs::git_vcs_process_cap::unusable_folder_limits_threads_to_n_gits (the runner did not run exactly git_vcs_process_cap::unusable_folder_limits_threads_to_n_gits)
+    running 1 test
+    test git_vcs_process_cap::unusable_folder_limits_threads_to_n_gits ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 2.37s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 7.65s
+ran error 1.03s rs:/test/vcs::git_vcs_under::deadline_stops_commit_child_and_frees_slots (the runner did not run exactly git_vcs_under::deadline_stops_commit_child_and_frees_slots)
+    running 1 test
+    test git_vcs_under::deadline_stops_commit_child_and_frees_slots ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.37s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.85s
+ran error 1.06s rs:/test/vcs::git_vcs_under::deadline_stops_wait_for_a_slot (the runner did not run exactly git_vcs_under::deadline_stops_wait_for_a_slot)
+    running 1 test
+    test git_vcs_under::deadline_stops_wait_for_a_slot ... 
+    running 1 test
+    test git_vcs_process_cap::cap_child ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.51s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 359 filtered out; finished in 0.91s
+ran error 0.58s rs:/unit/ccvcslib::take_git_slot_integration::an_armed_call_keeps_its_slot_until_its_readers_end (the runner did not run exactly take_git_slot_integration::an_armed_call_keeps_its_slot_until_its_readers_end)
+    running 1 test
+    test take_git_slot_integration::an_armed_call_keeps_its_slot_until_its_readers_end ... 
+    running 1 test
+    test take_git_slot_integration::an_armed_call_keeps_its_slot_until_its_readers_end ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 455 filtered out; finished in 0.16s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 455 filtered out; finished in 0.33s
+ran error 0.37s rs:/unit/ccvcslib::take_git_slot_integration::an_unarmed_call_frees_its_slot_while_a_hook_child_holds_the_pipe (the runner did not run exactly take_git_slot_integration::an_unarmed_call_frees_its_slot_while_a_hook_child_holds_the_pipe)
+    running 1 test
+    test take_git_slot_integration::an_unarmed_call_frees_its_slot_while_a_hook_child_holds_the_pipe ... 
+    running 1 test
+    test take_git_slot_integration::an_unarmed_call_frees_its_slot_while_a_hook_child_holds_the_pipe ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 455 filtered out; finished in 0.07s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 455 filtered out; finished in 0.21s
+ran error 0.57s rs:/unit/ccvcslib::take_git_slot_integration::deadline_while_all_slots_are_held_starts_no_git (the runner did not run exactly take_git_slot_integration::deadline_while_all_slots_are_held_starts_no_git)
+    running 1 test
+    test take_git_slot_integration::deadline_while_all_slots_are_held_starts_no_git ... 
+    running 1 test
+    test take_git_slot_integration::child_deadline_waiting_for_slot ... ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 455 filtered out; finished in 0.31s
+    
+    ok
+    
+    test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 455 filtered out; finished in 0.38s

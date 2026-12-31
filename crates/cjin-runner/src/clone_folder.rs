@@ -58,8 +58,22 @@ fn copy_entry(from: &Path, into: &Path) -> io::Result<()> {
         return Ok(());
     }
     let file = fs::File::create_new(into)?;
+    #[cfg(target_os = "linux")]
+    if metadata.is_file() && reflink(from, &file)? {
+        file.set_permissions(metadata.permissions())?;
+        return file.set_modified(metadata.modified()?);
+    }
     fs::copy(from, into)?;
     file.set_modified(metadata.modified()?)
+}
+
+#[cfg(target_os = "linux")]
+fn reflink(from: &Path, dest: &fs::File) -> io::Result<bool> {
+    use std::os::fd::AsRawFd;
+
+    let src = fs::File::open(from)?;
+    // SAFETY: FICLONE takes the source descriptor by value and both files remain open during ioctl.
+    Ok(unsafe { libc::ioctl(dest.as_raw_fd(), libc::FICLONE, src.as_raw_fd()) } == 0)
 }
 
 #[cfg(test)]

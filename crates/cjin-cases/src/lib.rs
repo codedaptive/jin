@@ -2,14 +2,25 @@
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+mod duration;
+#[cfg(test)]
+mod duration_tests;
+mod limits;
+mod limits_deserialize;
 mod lists;
 mod normal_path;
 mod test_module;
 mod test_root;
+mod tool_fault;
+#[cfg(test)]
+mod tool_fault_tests;
 mod zone_config;
+pub use duration::duration;
+pub use limits::Limits;
 pub use normal_path::{normal_path, path_join, path_within};
 pub use test_module::is_test_module_file;
 pub use test_root::TestRoot;
+pub use tool_fault::ToolFault;
 pub use zone_config::ZoneConfig;
 
 /// A runner: `kind` is `pytest`, `cargo` or `swift`; `roots` are the folders it discovers tests in (for cargo, each a
@@ -26,9 +37,6 @@ pub struct RunnerConfig {
     pub program: Option<String>,
 }
 
-/// Inefficient-test feedback settings (spec section 11). `recommendations` (default true): whether feedback carries
-/// Jin's recommendation; the nature of the findings is always given. `per_case`: repository-relative test files
-/// that need one process per case.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeedbackConfig {
@@ -36,11 +44,15 @@ pub struct FeedbackConfig {
     pub recommendations: bool,
     #[serde(default)]
     pub per_case: Vec<String>,
+    #[serde(default)]
+    pub programs: Vec<String>,
+    #[serde(default)]
+    pub interfaces: Vec<String>,
 }
 
 impl Default for FeedbackConfig {
     fn default() -> Self {
-        FeedbackConfig { recommendations: true, per_case: Vec::new() }
+        FeedbackConfig { recommendations: true, per_case: Vec::new(), programs: Vec::new(), interfaces: Vec::new() }
     }
 }
 
@@ -48,12 +60,11 @@ fn yes() -> bool {
     true
 }
 
-/// `[[runner]]` tables, `levels` (the level words, lowest first), `[[zone]]` tables, and the declarations: `outside`
-/// (files outside the worktree a test may read, hashed), `caller_env` (variables a test sees, whose values are rows),
-/// `tools` (programs tests run), `platforms` (test id prefix to the platforms it runs on) and `[feedback]`.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JinConfig {
+    #[serde(default)]
+    pub limits: Limits,
     #[serde(default, rename = "runner")]
     pub runners: Vec<RunnerConfig>,
     #[serde(default)]

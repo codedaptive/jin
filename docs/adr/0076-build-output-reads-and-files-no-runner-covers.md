@@ -1,7 +1,7 @@
 # 0076: Reads of a dependency's build output are attributed; a changed file no runner covers is refused
 
 - **Date:** 2026-12-17
-- **Decided by:** Jin's creator, with the owner's go, as a hotfix (creator #10542, from Dan-Creator). Written into the spec
+- **Decided by:** Jin's creator, with Bob's go, as a hotfix (creator #10542, from Dan-Creator). Written into the spec
   by Designer-Jin at Orc-Jin's request (#10545). Both faults stopped landings in moot, Tao and Ting.
 
 ## What changed

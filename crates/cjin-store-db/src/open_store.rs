@@ -11,13 +11,15 @@ pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<D
         }
         result => (result.map_err(open_error)?, VERSION),
     };
-    if mode == OpenMode::Write {
+    let ready = if mode == OpenMode::Write {
         fill_row_hashes(&db).map_err(open_error)?;
         upgrade::index_inputs(&db).map_err(open_error)?;
-    }
-    let database = Database(db, version, Deadline::new(Deadline::DEFAULT), Default::default());
-    if mode == OpenMode::Write {
-        database.catch_up(state, repository_id);
-    }
-    Ok(database)
+        super::settle_pass::settle_pass(&db, Some(Deadline::DEFAULT)).map_err(open_error)?
+    } else {
+        db.read(|store| {
+            Ok((version >= super::CALLS && super::settled::settled(store)?)
+                || !super::unsettled_errors::unsettled_errors(store)?)
+        }).map_err(open_error)?
+    };
+    Ok(Database(db, version, Deadline::new(Deadline::DEFAULT), Default::default(), ready.into(), Default::default()))
 }

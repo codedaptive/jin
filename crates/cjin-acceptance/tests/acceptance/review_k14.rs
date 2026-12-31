@@ -25,9 +25,6 @@ fn shop() -> Repo {
 
 const MORE: &str = "from shop.cart import total\n\n\ndef test_empty():\n    assert total([]) == 0\n";
 
-/// Item 1: a test file added after the runner's listing was stored, declaring no level, is not yet known to a plan,
-/// never taken for a file holding no test; and a file a proof refuses is never counted in the plan's size. On k14 the
-/// stale listing made the new file testless, and the plan said nothing of it.
 #[test]
 fn item_1_a_plan_never_takes_a_file_added_after_the_stored_listing_for_one_holding_no_test() {
     let repo = shop();
@@ -40,11 +37,12 @@ fn item_1_a_plan_never_takes_a_file_added_after_the_stored_listing_for_one_holdi
     repo.git(&["add", "-A"]);
     let plan = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD", "--plan"]).output().unwrap(), 0);
     assert!(plan.lines().any(|l| l.contains("not yet known") && l.contains("tests/test_more.py")), "{plan}");
-    let proof = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 3);
+    let proof = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 0);
     assert!(proof.contains("tests/test_more.py declares no level"), "{proof}");
-    let plan = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD", "--plan"]).output().unwrap(), 3);
-    let size = plan.lines().find(|l| l.starts_with("size")).unwrap_or_default();
-    assert!(size.contains("the listings name 1 test more"), "a refused file's test was counted: {plan}");
+    assert!(proof.lines().any(|l| l.starts_with("ran") && l.contains("test_empty")), "{proof}");
+    raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(p for p in prices)\n");
+    let plan = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD", "--plan"]).output().unwrap(), 0);
+    assert!(plan.lines().any(|l| l.starts_with("would run") && l.contains("tests/test_more.py")), "{plan}");
 }
 
 /// Item 3: a test file whose declaration alone moves from a zone level to a repository level is proved at the level it

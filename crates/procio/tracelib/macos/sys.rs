@@ -10,9 +10,6 @@ extern "C" {
     pub(crate) fn _NSGetExecutablePath(buf: *mut c_char, size: *mut u32) -> c_int;
 }
 
-/// Darwin refuses the launch before running either image.
-pub(crate) const EPERM: c_int = 1;
-
 /// Open a directory without requesting read access and close it across exec.
 pub(crate) const O_EVTONLY: c_int = 0x8000;
 pub(crate) const O_CLOEXEC: c_int = 0x01000000;

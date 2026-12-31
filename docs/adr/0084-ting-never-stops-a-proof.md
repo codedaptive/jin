@@ -1,9 +1,9 @@
 # 0084: Ting never stops a proof
 
 - **Date:** 2026-12-18
-- **Decided by:** the owner, at 10:4x on 18 December, after Astra's and Fable's reviews (in
-  two internal reviews, on
-  an internal brief). Jin's creator passed the decision on (#11033): "Ting may make
+- **Decided by:** Bob, at 10:4x on 18 December, after Astra's and Fable's reviews (in
+  `~/dev_docs/code-chi.ai/work/`: `REVIEW-jin-ting-astra-2026-12-18.md` and `REVIEW-jin-ting-fable-2026-12-18.md`, on
+  the brief `BRIEF-jin-ting-dependency-2026-12-18.md`). Jin's creator passed the decision on (#11033): "Ting may make
   a run smaller but must never stop a proof." Designer-Jin wrote it into the spec and settled the points the decision
   left open, marked `answer` in the spec and listed below.
 - **Replaces** the refusal and the exit 4 that rules 7.7 and 7.8 gave a proof for Ting's state (ADR 0078). `init`
@@ -26,7 +26,7 @@
     (rule 7.3 with no answer).
   - Jin decides once per run, before any test launches. It never mixes Ting's picks with the wide set.
   - The report says `full set, Ting not used: <reason>`, before the run and in its last line. `--plan` does the same.
-  - A wide run's exit code, receipts and report mean what a picked run's do. The owner: a full-set proof passes every gate
+  - A wide run's exit code, receipts and report mean what a picked run's do. Bob: a full-set proof passes every gate
     at every level.
   - Jin stores each wide run with its reason, and `show` prints the count, by reason.
 - **Declarations are read through the declaration library (rules 3.1, 7.1, 7.2, 7.5, 7.6).** This is a small library
@@ -86,5 +86,5 @@
 
 ## How to tell it works
 
-Before rollout (the owner): switch Ting off, then show that an edit to a shared zone still catches a failing test in a zone
+Before rollout (Bob): switch Ting off, then show that an edit to a shared zone still catches a failing test in a zone
 that uses it.

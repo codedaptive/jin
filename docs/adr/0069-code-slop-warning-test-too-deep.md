@@ -1,7 +1,7 @@
 # 0069: The code slop warning for a test too deep
 
 - **Date:** 2026-12-17
-- **Decided by:** the owner, in two places:
+- **Decided by:** Bob, in two places:
   - his test clean-up brief for every team (2026-12-17), which says "`ccjin prove` prints 'code slop warning: test
     too deep' for every test that is too deep" and sets the target "no test deeper than 3 links";
   - Jin 2.0's draft 25 (approved 2026-12-13), which defined the warning.
@@ -21,7 +21,7 @@
 
 ## Why
 
-The waves of the test clean-up need a measure, and the owner's brief names this one. Jin 2.0.11 did not have it: it
+The waves of the test clean-up need a measure, and Bob's brief names this one. Jin 2.0.11 did not have it: it
 dropped Jin 2.0's own import-depth graph (rule 14.2). Creator's limit keeps that removal in place. The depth comes
 only from what the build tool says a test is built from, or from Ting, and never from Jin reading source.
 

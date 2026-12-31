@@ -1,7 +1,7 @@
 # 0093: Every tool fault is logged
 
 - **Date:** 2026-12-18
-- **Decided by:** the owner, as house rule 3 point 6 (an internal document):
+- **Decided by:** Bob, as house rule 3 point 6 (`~/dev_docs/code-chi.ai/work/METHOD-no-false-stops-2026-12-18.md`):
   "Every tool fault is logged automatically: one line with tool, version, reason, folder and minutes lost, in one
   shared log." Jin's creator gave Jin its part (#11184: "log faults to Dan's shared log"), and Orc-Jin routed it
   (#11186, item 5). The path is Dan's (Orc-Dan #36317, creator #11217). The line is the one Dan's shared lane writes

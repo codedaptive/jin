@@ -7,9 +7,12 @@ impl Run<'_> {
         let unlistable = self.unlistable()?;
         let known = self.known(&self.undeclared_planned(), self.ask.include_ignored)?;
         self.plan(report, &unlistable, &known);
-        if !unlistable.is_empty() {
-            let lines = unlistable.iter().map(|((id, level), why)| format!("{id} {level}: {why}"));
-            report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
+        report.total_unknown |= !unlistable.is_empty();
+        for ((id, level), why) in unlistable {
+            let line = format!("{id} {level}: {why}");
+            if !report.findings.contains(&line) {
+                report.findings.push(line);
+            }
         }
         if !self.decided.is_empty() {
             report.size = Some(self.plan_size()?);

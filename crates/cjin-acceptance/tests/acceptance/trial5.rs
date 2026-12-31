@@ -1,5 +1,5 @@
 // codechi:test rit
-//! Trial 5: each defect the tester met, done again on a small repository of the same kind.
+//! Trial 5 (TRIAL-5.md): each defect the tester met, done again on a small repository of the same kind.
 
 use super::fixture::{checked, Repo};
 use std::fs;

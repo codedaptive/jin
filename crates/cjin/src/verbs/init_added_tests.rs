@@ -6,6 +6,7 @@ use cjin_cases::{path_within, ZoneConfig};
 use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
 use cjin_zonemap::Survey;
 use std::collections::BTreeSet;
+use super::ting_fault::TingFault;
 use std::path::Path;
 
 struct WebUse;
@@ -53,7 +54,8 @@ fn wider_placement_keeps_the_use_outside_the_original_folder() -> Result<(), Str
     assert_eq!(more, vec![("web".into(), vec!["lib".into()])]);
     survey.zones[0].paths.push("lib".into());
     let again: Vec<_> = questions.into_iter().chain(more).collect();
-    Progress::around(|progress| measure(&WebUse, Path::new("."), &mut survey, &tests, &again, progress))?;
+    let fault = TingFault { top: Path::new("."), command: "cjin init", left_out: &Default::default() };
+    Progress::around(|progress| measure(&WebUse, &fault, &mut survey, &tests, &again, progress))?;
     assert!(survey.used["web"].contains("lib/test_top.py"));
     Ok(())
 }

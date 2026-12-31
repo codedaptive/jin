@@ -1,34 +1,35 @@
 use crate::context::open_context;
-use crate::store_call::StoreCall;
+use crate::store_call::{CallKind, StoreCall};
+use crate::on_unusable::OnUnusable;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 
 pub(crate) fn show(args: &[String]) -> i32 {
-    if let Some(other) = args.first() {
-        eprintln!("cjin: show does not take {other}.");
-        return 3;
-    }
-    let shown = (|| -> Result<Vec<String>, String> {
+    let asked = args.iter().any(|arg| arg == "--json");
+    let (result, json) = match super::show_result::show_result(args) {
+        Ok(result) => result,
+        Err(refused) => return failed(asked, &refused),
+    };
+    let shown = (|| -> Result<(String, Option<String>), String> {
         let ctx = open_context(false)?;
-        let call = StoreCall::new();
-        with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| {
-            Ok(db.findings()?.into_iter().filter_map(|(kind, message)| {
-                if kind != "listing" {
-                    return Some(format!("{kind}: {message}"));
-                }
-                let mut parts = message.splitn(3, '\t');
-                let (root, _, why) = (parts.next()?, parts.next()?, parts.next()?);
-                (!why.is_empty()).then(|| format!("listing: the tests of {root} could not be listed: {why}"))
-            }).collect())
-        })
+        let call = StoreCall::new(CallKind::Show);
+        with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Empty, &mut |db| super::shown::shown(db, result, json, call.unusable_reason()))
     })();
     match shown {
-        Ok(lines) => {
-            for line in lines {
-                println!("{line}");
-            }
-            0
+        Ok((out, None)) => crate::answer::answer(&out, 0),
+        Ok((out, Some(fault))) => {
+            let exit = super::command_error(&fault, false);
+            crate::answer::answer(&out, exit)
         }
-        Err(e) => super::problem(Default::default(), &e, false, false),
+        Err(e) => failed(asked, &e),
+    }
+}
+
+fn failed(json: bool, error: &str) -> i32 {
+    let exit = super::command_error(error, false);
+    if json {
+        crate::answer::answer(&super::show_fault::show_fault(error), exit)
+    } else {
+        exit
     }
 }

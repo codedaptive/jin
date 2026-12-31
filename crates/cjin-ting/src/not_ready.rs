@@ -25,7 +25,7 @@ impl fmt::Display for NotReady {
             Self::Stale(s) => write!(f, "Ting's index is stale: {s}"),
             Self::NotYet(NotYetWhy::Building) => f.write_str("Ting is still building its index"),
             Self::NotYet(NotYetWhy::Queued(n)) => write!(f, "Ting has the index queued at place {n}"),
-            Self::NotYet(NotYetWhy::Silent) => f.write_str("Ting did not answer"),
+            Self::NotYet(NotYetWhy::Silent(n)) => write!(f, "Ting did not answer within {n} s"),
             Self::Silent(n) => write!(f, "Ting did not answer within {n} s"),
             Self::Failed(s) => write!(f, "Ting failed: {s}"),
             Self::CutShort(s) => write!(f, "Ting cut its answer short: {s}"),

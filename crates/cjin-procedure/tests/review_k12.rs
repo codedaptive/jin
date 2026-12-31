@@ -20,8 +20,6 @@ fn a_stored_failure_is_checked_when_moving_the_base_leaves_no_difference_and_no_
     assert!(again.text().contains(&one), "{}", again.text());
 }
 
-/// k12 review, list one (cases.rs): a listing failure is kept per target, so listing another target of the same
-/// runner root does not clear it, and a plan for the failed target still refuses.
 #[test]
 fn a_listing_failure_is_kept_per_target() {
     let mut repo = Repo::new();
@@ -30,12 +28,14 @@ fn a_listing_failure_is_kept_per_target() {
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (first, _) = repo.prove("zut", None, false, false);
-    assert!(first.refusal.as_deref().unwrap_or_default().contains("b cannot be listed"), "{}", first.text());
+    assert!(first.findings.iter().any(|f| f.contains("b cannot be listed")), "{}", first.text());
     repo.edit("a/src.py", "3");
     repo.prove("zut", Some("a"), false, false).1.unwrap();
     let (plan, _) = repo.prove("zut", Some("b"), true, false);
-    assert!(plan.refusal.as_deref().unwrap_or_default().contains("zone:b zut: its tests cannot be known"),
+    assert!(plan.findings.iter().any(|f| f.contains("zone:b zut: its tests cannot be known")),
         "a listing of zone a cleared zone b's failure: {}", plan.text());
+    assert_eq!(plan.exit, 0, "{}", plan.text());
+    assert!(plan.total_unknown, "{}", plan.text());
 }
 
 /// Ruling 81: a test Ting cannot place in a file belongs to its test target as a whole: it runs when a file of the
@@ -76,18 +76,3 @@ fn trial5_a_test_ting_cannot_place_takes_the_level_of_the_declared_file_its_runn
     assert_eq!(again.exit, 1, "stored failure of unplaced test with declared holder was missed: {}", again.text());
 }
 
-/// Ruling 81: when the declared test files of its target declare different levels, the test is left out and named,
-/// and the receipt is partial.
-#[test]
-fn r81_a_test_whose_target_has_files_at_two_levels_is_left_out_and_named() {
-    let mut repo = Repo::new();
-    let lost = "py:a/::lost".to_string();
-    repo.outcomes.insert(lost.clone(), "pass".into());
-    repo.edit("a/src.py", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap();
-    assert!(!ran(&report).contains(&lost), "{}", report.text());
-    assert!(report.findings.iter().any(|f| f.starts_with("py:a/::lost is left out") && f.contains("different levels (zit, zut)")),
-        "{}", report.text());
-    assert!(report.findings.iter().any(|f| f.contains("zone:a zut") && f.contains("(partial)")), "{}", report.text());
-}

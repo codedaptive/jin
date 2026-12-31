@@ -5,6 +5,10 @@ pub trait Ting {
         Ok(())
     }
 
+    fn await_ready(&self, _until: std::time::Instant) -> Result<(), NotReady> {
+        self.ready()
+    }
+
     fn check_fresh(&self) -> Result<(), TingError> {
         Ok(())
     }

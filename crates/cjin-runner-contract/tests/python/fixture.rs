@@ -25,7 +25,6 @@ pub(crate) fn fixture(kind: &str, tracked: &[&str], check: impl FnOnce(Execution
         evaluator: &evaluator,
         state: &state,
         tracer: &Procio,
-        tools: None,
         events: None,
     });
 }

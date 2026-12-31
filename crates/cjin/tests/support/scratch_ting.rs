@@ -9,17 +9,41 @@ pub struct ScratchTing {
 
 impl ScratchTing {
     pub fn new() -> Self {
+        Self::with_script(|root| {
+            let real = std::env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into()).replace('\'', "'\\''");
+            format!("#!/bin/sh\nHOME='{root}/home' CCTING_STATE_DIR='{root}/ting' exec '{real}' \"$@\"\n")
+        })
+    }
+
+    #[allow(dead_code)]
+    pub fn marking() -> Self {
+        Self::with_script(|root| format!("#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{root}/marker'\nexit 2\n"))
+    }
+
+    fn with_script(script: impl FnOnce(&str) -> String) -> Self {
         let scratch = Self { dir: tempfile::tempdir().unwrap() };
         for folder in ["home", "ting", "jin", "bin"] {
             fs::create_dir(scratch.dir.path().join(folder)).unwrap();
         }
         let root = scratch.dir.path().to_str().unwrap().replace('\'', "'\\''");
-        let real = std::env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into()).replace('\'', "'\\''");
-        fs::write(scratch.wrapper(), format!(
-            "#!/bin/sh\nHOME='{root}/home' CCTING_STATE_DIR='{root}/ting' exec '{real}' \"$@\"\n"
-        )).unwrap();
+        fs::write(scratch.wrapper(), script(&root)).unwrap();
         fs::set_permissions(scratch.wrapper(), fs::Permissions::from_mode(0o755)).unwrap();
         scratch
+    }
+
+    #[allow(dead_code)]
+    pub fn marker(&self) -> Option<String> {
+        fs::read_to_string(self.dir.path().join("marker")).ok()
+    }
+
+    #[allow(dead_code)]
+    pub fn jin_state(&self) -> PathBuf {
+        self.dir.path().join("jin")
+    }
+
+    #[allow(dead_code)]
+    pub fn ting_state(&self) -> PathBuf {
+        self.dir.path().join("ting")
     }
 
     pub fn wrapper(&self) -> PathBuf {

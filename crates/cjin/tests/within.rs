@@ -74,7 +74,7 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     assert!(took < std::time::Duration::from_secs(20), "prove --within 1s waited {took:?} for Ting: {value}");
     assert_eq!(value["exit"], 4, "{value}");
     assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
-    assert!(value.to_string().contains("0 test runs started"), "{value}");
+    assert_eq!(value.to_string().matches("0 test runs started").count(), 1, "{value}");
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back
     let (_, bounded) = prove(top, &ting, &["--within", "2s"]);
     assert!(indexed.status.success() && synced.status.success(), "{indexed:?} {synced:?}");
     assert_eq!(full["ran"].as_i64(), Some(2), "{full}");
-    let findings = bounded["findings"].to_string();
+    let findings = bounded["refusal"].to_string();
     assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64()), (Some(4), Some(0)), "ruling 88: the bound stops the first: {bounded}");
     assert!(findings.contains("1 test runs were started, but the bound stopped 1 tests"),
         "the first file was not launched, the second was not held back, or the call did not say why it made no progress: {bounded}");

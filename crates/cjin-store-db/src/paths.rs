@@ -12,7 +12,7 @@ impl Paths for Database {
     fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
         self.read("groups_of", |store| {
                 let mut out: HashMap<(String, String), Vec<Row>> = HashMap::new();
-                let mut sets = SetCache::default();
+                let mut sets = SetCache::new(self.1 >= super::INDEXED);
                 for (name, hash) in wanted {
                     let which = all_eq("groups", &[("name", name), ("hash", hash)]);
                     for row in store.query("groups", Some(&which), &[], None, None).map_err(Db::kit)? {
@@ -22,7 +22,7 @@ impl Paths for Database {
                     for (_, _, digest) in self.links_of(store, "group", name, Some(hash))? {
                         let key = (name.clone(), hash.clone());
                         if let Some(rows) = sets.rows(store, &digest)? {
-                            out.insert(key, rows);
+                            out.insert(key, rows.to_vec());
                         } else {
                             out.remove(&key);
                         }

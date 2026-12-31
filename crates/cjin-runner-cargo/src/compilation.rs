@@ -44,14 +44,17 @@ impl Compilation {
             let image = message["executable"].as_str().or_else(|| message["filenames"][0].as_str())
                 .ok_or("missing Cargo artifact")?;
             let image = super::snapshot::resolved(Path::new(image));
-            let hash = blob_id(&std::fs::read(&image).map_err(|e| format!("{}: {e}", image.display()))?);
+            let hash = match std::fs::read(&image) {
+                Ok(bytes) => blob_id(&bytes),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound && message["executable"].is_string() => continue,
+                Err(e) => return Err(format!("{}: {e}", image.display())),
+            };
             let fresh = message["fresh"] != false;
             units.push(Self { image, hash, fresh, message, package: name.into() });
         }
         Ok(units)
     }
 
-    /// Rustc writes the .d beside the original, before Cargo publishes a bin or example.
     pub(super) fn owns(&self, path: &Path) -> bool {
         if path.extension().is_none_or(|ext| ext != "d") {
             return false;
@@ -60,6 +63,10 @@ impl Compilation {
             return true;
         }
         let Some(stem) = path.file_stem().and_then(|p| p.to_str()) else { return false };
+        if self.message["target"]["kind"][0] == "custom-build" {
+            let name = self.message["target"]["name"].as_str().unwrap_or("").replace('-', "_");
+            return path.parent() == self.image.parent() && (stem == name || suffix(stem, &name).is_some());
+        }
         if let Some((_, name)) = product(&self.message) {
             let name = name.replace('-', "_");
             return stem == name || suffix(stem, &name).is_some();

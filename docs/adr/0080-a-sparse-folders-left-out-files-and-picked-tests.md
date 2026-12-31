@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-18
 - **Decided by:** Orc-Jin first, for the hotfix (core order sparse-left-out-picks, #10775). Jin's creator then set the
-  rule for picked tests, after the owner's model of 2026-12-15 (creator #10790, Dan2x #357), and Orc-Jin asked for the text
+  rule for picked tests, after Bob's model of 2026-12-15 (creator #10790, Dan2x #357), and Orc-Jin asked for the text
   (#10792). Designer-Jin added a pending count that names no file, rule 6.8, and the receipt that never answers for a
   test it left out. Designer-Jin proposed the run that read a path the folder does not hold, and Orc-Jin took it
   (#10794, #10795).

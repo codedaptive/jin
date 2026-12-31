@@ -72,7 +72,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
             Err(error) => {
                 let reason = format!("could not make the scratch home: {error}");
                 let report = RunReport { outcome: Outcome::CouldNotStart { reason }, wall: start.elapsed(), cpu: None };
-                return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), leftovers, unseen }, other_load: None };
+                return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unseen }, other_load: None };
             }
         }
     } else {
@@ -111,5 +111,5 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    Measured { run: TracedRun { report: RunReport { outcome, wall, cpu }, processes, read, kinds, leftovers, unseen }, other_load }
+    Measured { run: TracedRun { report: RunReport { outcome, wall, cpu }, processes, read, kinds, unseen }, other_load }
 }

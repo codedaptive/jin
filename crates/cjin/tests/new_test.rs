@@ -21,7 +21,9 @@ impl Scratch {
         for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
             assert!(Command::new("git").current_dir(dir.path()).args(args).status().unwrap().success());
         }
-        Scratch(dir, ScratchTing::new())
+        let ting = ScratchTing::new();
+        std::fs::write(ting.wrapper(), "#!/bin/sh\nexit 2\n").unwrap();
+        Scratch(dir, ting)
     }
 
     fn top(&self) -> PathBuf {
@@ -29,7 +31,7 @@ impl Scratch {
     }
 
     fn new_test(&self, args: &[&str]) -> Output {
-        self.1.cjin().current_dir(self.0.path()).arg("new-test").args(args).output().unwrap()
+        self.1.cjin().current_dir(self.0.path()).env("CCTING_STATE_DIR", self.1.wrapper().parent().unwrap().parent().unwrap().join("ting")).arg("new-test").args(args).output().unwrap()
     }
 }
 
@@ -73,22 +75,26 @@ fn r44_print_shows_the_line_and_the_placement_and_creates_nothing() {
 }
 
 #[test]
-fn r44_refuses_an_existing_file_and_leaves_it_as_it_was() {
+fn r44_existing_file_is_a_file_exists_fault_and_is_unchanged() {
     let scratch = Scratch::new();
     let file = "crates/store/test_old.py";
     std::fs::create_dir_all(scratch.top().join("crates/store")).unwrap();
     std::fs::write(scratch.top().join(file), "def test_old(): pass\n").unwrap();
     let out = scratch.new_test(&[file, "--level", "zut"]);
-    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.lines().last().unwrap().contains("tool fault: file-exists;"), "{stderr}");
     assert!(text(&out).contains("# codechi:test zut"), "the line to add is not given: {}", text(&out));
     assert_eq!(read(&scratch.top(), file), "def test_old(): pass\n");
 }
 
 #[test]
-fn r44_refuses_a_level_jin_toml_does_not_list() {
+fn r44_a_level_jin_toml_does_not_list_is_an_unknown_level_fault() {
     let scratch = Scratch::new();
     let out = scratch.new_test(&["crates/store/test_x.py", "--level", "unit"]);
-    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.lines().last().unwrap().contains("tool fault: unknown-level;"), "{stderr}");
     assert!(text(&out).contains("levels: zut, zit, rit"), "{}", text(&out));
     assert!(!scratch.top().join("crates/store/test_x.py").exists());
 }
@@ -97,7 +103,9 @@ fn r44_refuses_a_level_jin_toml_does_not_list() {
 fn r44_a_zone_level_needs_a_zone_and_a_level_above_the_zones_does_not() {
     let scratch = Scratch::new();
     let out = scratch.new_test(&["e2e/test_flow.py", "--level", "zut"]);
-    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.lines().last().unwrap().contains("tool fault: no-zone;"), "{stderr}");
     assert!(text(&out).contains("lies in no zone"), "{}", text(&out));
     assert!(!scratch.top().join("e2e/test_flow.py").exists());
     let out = scratch.new_test(&["e2e/test_flow.py", "--level", "rit"]);
@@ -124,19 +132,23 @@ fn r44_tells_the_reader_to_track_the_new_file() {
 }
 
 #[test]
-fn r44_refuses_a_path_whose_folder_links_out_of_the_repository_or_into_another_zone() {
+fn r44_linked_folders_leading_away_are_internal_faults() {
     let scratch = Scratch::new();
     let outside = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(scratch.top().join("crates/store")).unwrap();
     std::os::unix::fs::symlink(outside.path(), scratch.top().join("crates/store/linked")).unwrap();
     let out = scratch.new_test(&["crates/store/linked/test_x.py", "--level", "zut"]);
-    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.lines().last().unwrap().contains("tool fault: internal;"), "{stderr}");
     assert!(text(&out).contains("outside the repository"), "{}", text(&out));
     assert!(!outside.path().join("test_x.py").exists(), "the file was written outside the repository");
     std::fs::create_dir_all(scratch.top().join("e2e")).unwrap();
     std::os::unix::fs::symlink("../crates/store", scratch.top().join("e2e/store")).unwrap();
     let out = scratch.new_test(&["e2e/store/test_y.py", "--level", "rit"]);
-    assert_eq!(out.status.code(), Some(3), "{}", text(&out));
+    assert_eq!(out.status.code(), Some(4), "{}", text(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.lines().last().unwrap().contains("tool fault: internal;"), "{stderr}");
     assert!(text(&out).contains("would be written at crates/store/test_y.py (zone store), not where its path says (no zone)"), "{}", text(&out));
     assert!(!scratch.top().join("crates/store/test_y.py").exists());
 }

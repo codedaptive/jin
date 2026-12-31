@@ -1,39 +1,59 @@
-//! A cargo runner's roots as the packages they hold (ruling 67): one rule for `init` and `prove`.
+use super::{workspace::Workspace, workspace_packages::workspace_packages};
 use std::path::Path;
 
-/// `roots` (relative to `top`) with each root that is no package's folder replaced by the folders of the packages of
-/// its workspace that lie inside it, so a folder of packages (`crates`) is a root `init` and `prove` both accept. A
-/// root holding a `Cargo.toml` with a `[package]` table is kept as it is, and nothing is asked of cargo for it. Err
-/// `3:`, naming the fix, for a root that holds no package.
-pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String> {
+#[cfg(test)]
+#[path = "roots_tests.rs"]
+mod tests;
+
+pub fn package_roots(top: &Path, roots: &[String], end: Option<std::time::Instant>) -> Result<Vec<String>, String> {
     let mut out = Vec::new();
+    let mut workspaces: Vec<Workspace> = Vec::new();
     for root in roots {
-        let manifest = top.join(root).join("Cargo.toml");
-        if std::fs::read_to_string(&manifest).is_ok_and(|text| text.lines().any(|line| line.trim() == "[package]")) {
-            out.push(root.clone());
-            continue;
+        let r = cjin_cases::normal_path(root);
+        let is_package = |ws: &Workspace| ws.packages.iter().any(|(_, folder, _)| folder == &r);
+        let workspace = match workspaces.iter().find(|ws| is_package(ws)) {
+            Some(ws) => ws,
+            None => {
+                let ws = workspace_packages(top, &r, end).map_err(root_error)?.ok_or_else(|| no_package(top, root))?;
+                workspaces.push(ws);
+                &workspaces[workspaces.len() - 1]
+            }
+        };
+        let before = out.len();
+        if is_package(workspace) {
+            out.push(r.clone());
         }
-        let packages = super::packages(top, std::slice::from_ref(root)).map_err(|e| format!("4:{e}"))?;
-        let inside: Vec<String> = packages.into_iter().map(|(_, folder, _)| folder)
-            .filter(|folder| root.is_empty() || root == "." || cjin_cases::path_within(root, folder)).collect();
-        if inside.is_empty() {
-            let found = package_folders(top);
-            let example = match found.as_slice() {
-                [] => "no folder of this repository holds a Cargo.toml with a [package] table, so remove the cargo runner".to_string(),
-                folders => format!("this repository's packages are in {}", folders.iter().map(|f| format!("{f:?}"))
-                    .collect::<Vec<_>>().join(", ")),
-            };
-            return Err(format!(
-                "3:the cargo root {root:?} holds no Cargo package: no Cargo.toml with a [package] table lies in it or in a folder \
-                 below it that a workspace lists. Fix: in jin.toml, give the folder of a package (the folder holding its \
-                 Cargo.toml) or a folder of packages; {example}."
-            ));
+        out.extend(workspace.packages.iter().map(|(_, folder, _)| folder)
+            .filter(|folder| cjin_cases::path_within(&r, folder)).cloned());
+        if out.len() == before {
+            return Err(no_package(top, root));
         }
-        out.extend(inside);
     }
     out.sort();
     out.dedup();
     Ok(out)
+}
+
+fn root_error(e: String) -> String {
+    if e.starts_with("4:") || cjin_runner::at_bound(&e) || cjin_runner::ended_by_stop(&e) {
+        e
+    } else {
+        format!("4:{e}")
+    }
+}
+
+fn no_package(top: &Path, root: &str) -> String {
+    let found = package_folders(top);
+    let example = match found.as_slice() {
+        [] => "no folder of this repository holds a Cargo.toml with a [package] table, so remove the cargo runner".to_string(),
+        folders => format!("this repository's packages are in {}", folders.iter().map(|f| format!("{f:?}"))
+            .collect::<Vec<_>>().join(", ")),
+    };
+    format!(
+        "4:the cargo root {root:?} holds no Cargo package: no Cargo.toml with a [package] table lies in it or in a folder \
+         below it that a workspace lists. Fix: in jin.toml, give the folder of a package (the folder holding its \
+         Cargo.toml) or a folder of packages; {example}."
+    )
 }
 
 fn package_folders(top: &Path) -> Vec<String> {

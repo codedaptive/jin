@@ -1,16 +1,14 @@
-//! Ruling 43 before anything is trusted or selected: a stored failure, error or dispute for the code now.
+use crate::failure::Failure;
 use crate::scope::{Changed, Scope};
 use crate::stored::stored;
+use crate::stored_or_folder::stored_or_folder;
 use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The tests holding a stored result that is not a pass that may belong to a node in `scope`, told from their ids
-/// alone before anything is listed. The store is asked only for the ids that start as a test of the scope's nodes can
-/// (`prefixes`), so no other test's result is read; what it gives is then held to the scope exactly.
 pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>, String> {
-    let found = world.store.unsettled_among(&prefixes(world, scope)).map_err(|e| format!("4:{e}"))?;
+    let found = crate::unsettled_among::unsettled_among(world, &prefixes(world, scope))?;
     Ok(found.into_iter().filter(|test| {
         world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).is_some_and(|case| scope.may_hold(&case))
     }).collect())
@@ -56,25 +54,29 @@ pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) ->
     out.into_iter().collect()
 }
 
-/// How the reason a test was picked for its stored failure, error or dispute starts.
 pub(crate) const STORED: &str = "a stored ";
 
-/// The tests of node `id` at `level`, among `unsettled` (the tests holding a stored result that is not a pass), whose
-/// stored results answer for the code now with a failure, an error or a dispute, each with that outcome, judged as
-/// `stored` judges a picked test. A test a partial receipt left out counts as much as one it holds. An id whose path
-/// lies outside the node is passed over before its file is asked for.
 pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, unsettled: &BTreeSet<String>)
-    -> Result<Vec<(String, String)>, String> {
-    let mut picked = Vec::new();
-    let mut files = BTreeMap::new();
+    -> Result<Vec<(String, Failure)>, String> {
+    let mut owned = Vec::new();
+    let mut owners = BTreeMap::new();
     for test in unsettled {
         let Some(case) = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)) else { continue };
         if !scope.near(id, &case) {
             continue;
         }
-        let Some(file) = owner_file(world, scope, test)? else { continue };
-        if scope.owns(id, level, &file) || scope.owns_product(id, level, &file) {
-            files.insert(test.clone(), file);
+        let Some(file) = owner_file(world, test)? else { continue };
+        owners.insert(case.id.clone(), file);
+        owned.push(case);
+    }
+    let owners = stored_or_folder(world.store, owners)?;
+    let held = if owned.is_empty() { None } else { receipt_tests(world, scope, id, level)? };
+    let mut picked = Vec::new();
+    let mut files = BTreeMap::new();
+    for case in owned {
+        let file = &owners[&case.id];
+        if claims(scope, id, level, held.as_ref(), &case.id, file) {
+            files.insert(case.id.clone(), file.clone());
             picked.push((case, Vec::new()));
         }
     }
@@ -82,5 +84,17 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
         return Ok(Vec::new());
     }
     let judged = stored(world, scope, id, level, changed, picked, &files, false)?;
-    Ok(judged.answered.into_iter().filter(|(_, answer)| answer.outcome != "pass").map(|(case, answer)| (case.id, answer.outcome)).collect())
+    let mut failed: Vec<_> = judged.answered.into_iter().filter(|(_, answer)| answer.outcome != "pass")
+        .map(|(case, answer)| (case.id, Failure { outcome: answer.outcome, holds: true })).collect();
+    failed.extend(judged.not_shown.into_iter().chain(judged.other_build).map(|(test, outcome)| (test, Failure { outcome, holds: false })));
+    Ok(failed)
+}
+
+fn claims(scope: &Scope, id: &str, level: &str, held: Option<&BTreeSet<String>>, test: &str, file: &str) -> bool {
+    held.is_some_and(|tests| tests.contains(test)) || scope.owns(id, level, file) || scope.owns_product(id, level, file)
+}
+
+fn receipt_tests(world: &World, scope: &Scope, id: &str, level: &str) -> Result<Option<BTreeSet<String>>, String> {
+    let receipt = world.store.receipt_for(id, level, &scope.code(id).0).map_err(|e| format!("4:{e}"))?;
+    Ok(receipt.map(|r| r.tests.into_iter().map(|t| t.test).collect()))
 }

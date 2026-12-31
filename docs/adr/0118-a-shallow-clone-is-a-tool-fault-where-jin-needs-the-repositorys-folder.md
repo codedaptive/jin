@@ -30,4 +30,4 @@
 
 In a shallow clone, such as a CI checkout of one commit, every call that needs the database or a test build ends as
 a tool fault until the clone is made whole. Going around it instead would mean a call with no database that builds
-from nothing in a folder of its own. That is a new rule, left for the owner.
+from nothing in a folder of its own. That is a new rule, left for Bob.

@@ -1,6 +1,121 @@
+// codechi:test zut
 use super::MissingStore;
-use cjin_store::Unusable;
+use cjin_store::{Deadline, History, Inventories, Observations, SavedRun, Unusable};
+use std::time::Duration;
 use store_memory::Memory;
+#[test]
+fn plain_write_fault_survives_a_later_inner_budget_stop() {
+    let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+    let store = MissingStore::new(&memory);
+    store.write((), |_| Err("4:disk full".into())).unwrap();
+    assert!(memory.findings().is_err());
+    assert!(!store.read_budget_passed());
+    assert!(!store.read_window(Duration::ZERO));
+    assert!(store.unusable());
+    assert_eq!(store.unusable_reason().as_deref(), Some("disk full"));
+    assert!(memory.read_budget_passed());
+}
+
+#[test]
+fn inventory_needs_features_are_forwarded() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    let features = [("kit::seams".to_string(), "a/feat".to_string())].into();
+    for (source, map, plain) in [("some", Some(&features), false), ("none", None, false), ("plain", None, true)] {
+        let saved = if plain {
+            store.save_inventory(source, "k", &[], &[], &[])
+        } else {
+            store.save_inventory_needing(source, "k", &[], &[], &[], map)
+        };
+        assert_eq!(saved, Ok(()), "{source}");
+        assert_eq!(memory.inventories_of(source).unwrap()[0].needs_features.as_ref(), map, "{source}");
+    }
+}
+
+#[test]
+fn save_runs_replacing_by_store_state() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    let run = |outcome| SavedRun {
+        test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
+        outcome, output: "", caller: "", group: None,
+    };
+    let replaced = [("t".into(), vec!["k".into()])];
+    assert_eq!(store.save_run(&run("fail")).unwrap(), "1");
+    assert_eq!(store.save_runs_replacing(&[run("pass")], &replaced, &[]).unwrap(), ["2"]);
+    let observations = store.observations_of(&["t".into()]).unwrap();
+    let active = &observations[&("t".into(), "k".into())];
+    assert_eq!(active.iter().map(|obs| obs.id.as_str()).collect::<Vec<_>>(), ["2"]);
+
+    store.read::<()>(|_| Err(format!("lookup: {}", Unusable::new("deadline"))));
+    assert_eq!(store.save_runs_replacing(&[run("pass")], &replaced, &[]).unwrap(), [""]);
+}
+
+#[test]
+fn forget_passes_by_store_state() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    let run = |outcome| SavedRun {
+        test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
+        outcome, output: "", caller: "", group: None,
+    };
+    let targets = [("t".into(), vec!["k".into()])];
+    let ids = || {
+        let observations = memory.observations_of(&["t".into()]).unwrap();
+        observations[&("t".into(), "k".into())].iter().map(|obs| obs.id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(store.save_runs(&[run("pass"), run("fail")]).unwrap(), ["1", "2"]);
+    assert_eq!(store.forget_passes(&targets), Ok(1));
+    assert_eq!(ids(), ["2"]);
+
+    assert_eq!(store.save_run(&run("pass")).unwrap(), "3");
+    store.read::<()>(|_| Err(format!("lookup: {}", Unusable::new("deadline"))));
+    assert_eq!(store.forget_passes(&targets), Err(Unusable::new("deadline").to_string()));
+    assert_eq!(ids(), ["2", "3"]);
+}
+
+#[test]
+fn observations_checked_by_store_state() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    let tests = ["t".into()];
+    store.save_run(&SavedRun {
+        test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
+        outcome: "pass", output: "", caller: "", group: None,
+    }).unwrap();
+    let records = store.observations_checked(&tests).unwrap();
+    let found = &records[&("t".into(), "k".into())];
+    assert_eq!(found.iter().map(|r| (r.id.as_str(), r.outcome.as_str())).collect::<Vec<_>>(), [("1", "pass")]);
+    assert!(store.observations_checked(&["other".into()]).unwrap().is_empty());
+    store.read::<()>(|_| Err(Unusable::new("offline").to_string()));
+    assert!(store.observations_checked(&tests).is_none());
+
+    let expired = Memory::default().with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
+    let failed = MissingStore::new(&expired);
+    assert!(failed.observations_checked(&tests).is_none());
+    assert!(failed.said().unwrap().contains("observations_of"));
+}
+
+#[test]
+fn observations_of_a_failed_store_is_unusable_and_latches() {
+    let expired = Memory::default().with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
+    let store = MissingStore::new(&expired);
+    let tests = ["t".into()];
+    let first = store.observations_of(&tests).expect_err("a failed store read is not an empty answer");
+    let reason = Unusable::of(&first).expect("tagged unusable").reason;
+    assert!(reason.contains("observations_of"), "{first}");
+    assert_eq!(store.unusable_reason().as_deref(), Some(reason.as_str()));
+    assert_eq!(store.observations_of(&tests), Err(first));
+}
+
+#[test]
+fn unusable_reason_latches_on_read() {
+    let memory = Memory::default();
+    let store = MissingStore::new(&memory);
+    assert_eq!(store.unusable_reason(), None);
+    store.read::<()>(|_| Err(format!("lookup: {}", Unusable::new("deadline"))));
+    assert_eq!(store.unusable_reason().as_deref(), Some("deadline"));
+}
 
 #[test]
 fn read_write_and_report_by_store_state() {

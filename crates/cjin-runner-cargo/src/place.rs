@@ -2,11 +2,13 @@ use super::ask_ting::ask_ting;
 use super::place_names::{segment, shared_names};
 use super::Cargo;
 use cjin_cases::{path_within, RunnerConfig, TestCase, TestKind};
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Cargo<'_> {
-    pub(super) fn place(&self, runner: &RunnerConfig, ids: &[String], harnesses: &BTreeMap<String, BTreeSet<String>>) -> Result<(), String> {
+    pub(super) fn place(
+        &self, runner: &RunnerConfig, ids: &[String], harnesses: &BTreeMap<String, BTreeSet<String>>,
+        end: Option<std::time::Instant>,
+    ) -> Result<(), String> {
         let Some(ting) = self.ting else { return Ok(()) };
         let cases: Vec<TestCase> = ids.iter().filter_map(|id| TestCase::parse(id, runner))
             .filter(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind != "doc")).collect();
@@ -17,7 +19,6 @@ impl Cargo<'_> {
             }
         }
         let empty = BTreeSet::new();
-        let failed = Cell::new(false);
         for ((root, harness), cases) in by_harness {
             let compiled = harnesses.get(&harness).unwrap_or(&empty);
             let sources: Vec<&String> = compiled.iter().filter(|f| f.ends_with(".rs")).collect();
@@ -36,7 +37,7 @@ impl Cargo<'_> {
                 }
             }
             let ours = |path: &str| compiled.contains(path) && path.ends_with(".rs");
-            let ask = |names: &[String], declares: bool| ask_ting(ting, names, declares, &unders, root, ours, &failed);
+            let ask = |names: &[String], declares: bool| ask_ting(ting, names, declares, &unders, root, ours, &self.ting_failed);
             let mut shared = BTreeSet::new();
             let strict = |case: &TestCase, shared: &BTreeSet<String>| segment(case, 1).is_some_and(|name| shared.contains(&name));
             let mut left: Vec<&TestCase> = cases;
@@ -49,7 +50,7 @@ impl Cargo<'_> {
                 let mut next = Vec::new();
                 for case in left {
                     let files: BTreeSet<String> = segment(case, depth).and_then(|name| found.get(&name)).into_iter().flatten().cloned().collect();
-                    match self.choose(case, &files, strict(case, &shared))? {
+                    match self.choose(case, &files, strict(case, &shared), end)? {
                         Some(file) => self.put(case, file),
                         None => next.push(case),
                     }
@@ -61,7 +62,7 @@ impl Cargo<'_> {
             let written = if names.is_empty() { Some(Default::default()) } else { ask(&names, false) };
             let Some(written) = written else {
                 for case in left {
-                    self.put(case, self.target_folder(case)?);
+                    self.put(case, self.target_folder(case, end)?);
                 }
                 continue;
             };
@@ -71,27 +72,29 @@ impl Cargo<'_> {
                     segment(case, depth).and_then(|name| written.get(&name)).into_iter().flatten().cloned().collect()
                 };
                 let holder = at(2);
-                let guess = self.guess(case)?;
+                let guess = self.guess(case, end)?;
                 if let Some(guess) = guess.clone().filter(|g| holder.len() == 1 && holder.contains(g)) {
                     self.put(case, guess);
                     continue;
                 }
                 let files = at(1);
-                match (self.choose(case, &files, strict(case, &shared))?, guess) {
+                match (self.choose(case, &files, strict(case, &shared), end)?, guess) {
                     (Some(file), _) => self.put(case, file),
                     (None, Some(guess)) if files.len() > 1 && !files.contains(&guess) => doubtful.entry(guess).or_default().push(case),
-                    (None, _) => self.put(case, self.target_folder(case)?),
+                    (None, _) => self.put(case, self.target_folder(case, end)?),
                 }
             }
             for (guess, cases) in doubtful {
                 let names: Vec<String> = cases.iter().filter_map(|case| segment(case, 1)).collect::<BTreeSet<_>>().into_iter().collect();
-                let there = if failed.get() { None } else { ting.mentioned_all(&names, &guess).inspect_err(|_| failed.set(true)).ok() };
+                let there = if self.ting_failed.get().is_some() { None } else {
+                    ting.mentioned_all(&names, &guess).map_err(|e| { let _ = self.ting_failed.set(e); }).ok()
+                };
                 for case in cases {
                     let named = there.as_ref().zip(segment(case, 1)).and_then(|(there, name)| there.get(&name));
                     if named.is_some_and(|at| at.iter().any(|p| p == &guess)) {
                         self.put(case, guess.clone());
                     } else {
-                        self.put(case, self.target_folder(case)?);
+                        self.put(case, self.target_folder(case, end)?);
                     }
                 }
             }

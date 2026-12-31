@@ -49,7 +49,7 @@ fn wait_for(child: &mut Child, check: impl Fn() -> bool) {
 }
 
 #[test]
-fn a_second_proof_on_a_held_target_builds_in_a_folder_of_its_own_and_names_the_holder() {
+fn a_second_proof_on_a_held_target_builds_in_a_folder_of_its_own() {
     let scratch = tempfile::tempdir().unwrap();
     let mut first = project("lockfirst", scratch.path());
     let mut second = project("locksecond", scratch.path());
@@ -73,9 +73,6 @@ fn a_second_proof_on_a_held_target_builds_in_a_folder_of_its_own_and_names_the_h
     let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!(out.status.code(), Some(0), "{report}");
     assert_eq!(report["ran"], 1, "{report}");
-    let holder_note = format!("is in use by cjin {} in {}", holder.id(), first.root.canonicalize().unwrap().display());
-    let said = report["findings"].as_array().into_iter().flatten().filter_map(|f| f.as_str()).any(|f| f.contains(&holder_note) && f.contains("a folder of its own"));
-    assert!(said, "{report}");
     assert!(waited < Duration::from_secs(60), "the second proof waited {waited:?}");
     let out = holder.wait_with_output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");

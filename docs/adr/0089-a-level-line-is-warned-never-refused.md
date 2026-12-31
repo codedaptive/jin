@@ -1,10 +1,10 @@
 # 0089: A level line is warned, never refused
 
 - **Date:** 2026-12-18
-- **Decided by:** the owner, as house rule 3 ("only a failing test or a failing build may stop work"; the full text is
-  an internal document). Jin's creator passed it on (#11184) with this
+- **Decided by:** Bob, as house rule 3 ("only a failing test or a failing build may stop work"; the full text is
+  `~/dev_docs/code-chi.ai/work/METHOD-no-false-stops-2026-12-18.md`). Jin's creator passed it on (#11184) with this
   item as a fast fix. Designer-Jin wrote the rules below from it.
-- **the owner's words this applies:**
+- **Bob's words this applies:**
   - "Every refusal has a slower path. … No level line: run the file at every level and warn."
   - "Rules about form (level lines, comment rules) warn and count; they never refuse."
 

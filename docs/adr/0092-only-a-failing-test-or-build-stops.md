@@ -1,9 +1,9 @@
 # 0092: Only a failing test or build stops; everything else is a tool fault
 
 - **Date:** 2026-12-18
-- **Decided by:** the owner, as house rule 3 (Jin's creator, #11184 and #11336;
-  an internal document). Designer-Jin wrote the rules; the calls marked
-  "designer's call" below are the designer's and wait for the owner's review.
+- **Decided by:** Bob, as house rule 3 (Jin's creator, #11184 and #11336;
+  `~/dev_docs/code-chi.ai/work/METHOD-no-false-stops-2026-12-18.md`). Designer-Jin wrote the rules; the calls marked
+  "designer's call" below are the designer's and wait for Bob's review.
 
 ## What changed
 
@@ -37,12 +37,12 @@
   something that says nothing about the code.
 - **Every refusal has a slower path (point 2).** Each tool fault names one, written out, so the caller can act on the
   last line alone.
-- **Every wait has a deadline (point 3).** "Each team sets its own deadlines (the owner); long builds set longer ones" is
-  the `[limits] build` key. Rules 10.1 and 10.2 stand (the owner's r47 and r49): the whole call is bounded only by
+- **Every wait has a deadline (point 3).** "Each team sets its own deadlines (Bob); long builds set longer ones" is
+  the `[limits] build` key. Rules 10.1 and 10.2 stand (Bob's r47 and r49): the whole call is bounded only by
   `--within`, while each part has its own deadline.
 - **State left by a dead process doesn't count (point 4).** That is 10.14.
 
-## Designer's calls (for the owner's review)
+## Designer's calls (for Bob's review)
 
 - **The `[limits] build` key,** its name and its 6-minute default (the old 10.6 limit).
 - **The reason words,** and `usage` and `internal` as tool faults. The slower path of `internal` is the tests run by

@@ -1,13 +1,9 @@
-//! A test's first observation of a program schedules a retry, never an observation.
-use super::{snapshot::stamp, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
-use cjin_execution::{Refused, Stop};
+use super::{program_owner::program_owner, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
+use super::kept_edited::kept_edited;
+use cjin_execution::Stop;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::SystemTime;
-
-fn owner(program: &str) -> Option<&str> {
-    program.rsplitn(3, '/').nth(2)
-}
 
 impl Cargo<'_> {
     pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
@@ -18,58 +14,13 @@ impl Cargo<'_> {
                 roots.insert(root.clone());
                 if let Some(store) = self.reads {
                     for program in self.store.programs(store, &case.id) {
-                        roots.extend(owner(&program).map(str::to_owned));
+                        roots.extend(program_owner(&program).map(str::to_owned));
                     }
                 }
             }
         }
-        self.prebuild_cargo(&roots.into_iter().collect::<Vec<_>>());
+        self.prebuild_roots(roots, "build-timeout", None);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases)
-    }
-
-    /// A changed or missing product must go through the same build as its consumer again.
-    pub(super) fn prepare(&self, root: &str, programs: &BTreeSet<String>) -> Result<(), String> {
-        if programs.is_empty() {
-            return Ok(());
-        }
-        let mut roots = BTreeSet::new();
-        {
-            let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
-            for program in programs {
-                let valid = outputs.files.iter().any(|(path, (before, producer))| {
-                    producer.program.as_ref() == Some(program) && stamp(path).as_ref() == Some(before)
-                        && producer.stored(self, &before.hash).is_ok_and(|r| r.is_some())
-                });
-                if !valid {
-                    roots.insert(owner(program).ok_or("invalid cargo program")?.to_owned());
-                }
-            }
-        }
-        if roots.is_empty() {
-            return Ok(());
-        }
-        let _exclusive = self.access.write().unwrap_or_else(|e| e.into_inner());
-        roots.insert(root.into());
-        let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-        for r in &roots {
-            builds.remove(r);
-        }
-        drop(builds);
-        self.prebuild_cargo(&roots.into_iter().collect::<Vec<_>>());
-        let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-        for program in programs {
-            if let Some(Err(e)) = builds.get(owner(program).unwrap()) {
-                return Err(e.clone());
-            }
-        }
-        drop(builds);
-        let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
-        for program in programs {
-            if !outputs.files.values().any(|(_, p)| p.program.as_ref() == Some(program)) {
-                return Err(format!("Cargo did not report {program}"));
-            }
-        }
-        Ok(())
     }
 
     pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase], started: SystemTime, command: Command,
@@ -80,6 +31,10 @@ impl Cargo<'_> {
         let mut used = BTreeSet::new();
         let launched = PathBuf::from(&command.program);
         let mut named = Vec::new();
+        let inputs_not_known = std::cell::Cell::new(false);
+        let note_fault = |fault: &str| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
+        };
         let mut run = execute(&self.ctx, case, started, command, |trace| {
             code = trace.code;
             stop = trace.stop;
@@ -98,23 +53,39 @@ impl Cargo<'_> {
                     named.push(paths);
                 }
             }
-            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, &case.id, &launched, trace, &mut used);
+            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
-        }).map_err(|refused| Refused::into_error(*refused))?;
+        }, &|note| {
+            inputs_not_known.set(true);
+            if note.split_once(" (inputs not known):").is_some_and(|(program, _)| self.record_outside(program, cases.iter().map(|case| case.id.as_str()))) {
+                return;
+            }
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
+        }, &note_fault).map_err(|refused| kept_edited(*refused, names, &note_fault))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
-        if new.is_empty() {
-            run.input_gap = run.gap(&mut named);
-            return Ok((run, code, stop));
-        }
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
-        for item in cases { self.store.remember(&item.id, &new); }
-        if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
-            return Err(kept);
+        if inputs_not_known.get() {
+            if let Err(error) = self.learn_inputs(&mut run, cases, root, &new) {
+                let RunError::Bounded { message, .. } = error else { return Err(error) };
+                let kept = if cases.len() == 1 {
+                    vec![Some(run)]
+                } else {
+                    Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0)
+                };
+                return Err(RunError::Bounded { message, kept });
+            }
+        } else if !new.is_empty() {
+            for item in cases { self.store.remember(&item.id, &new); }
+            if let Some(kept) = self.keep_failures(&run, cases, names, root, &new) {
+                return Err(kept);
+            }
+            self.prepare(root, &new)?;
+            return Err(RunError::Learned(new.into_iter().collect()));
         }
-        self.prepare(root, &new)?;
-        Err(RunError::Learned(new.into_iter().collect()))
+        run.input_gap = run.gap(&mut named);
+        Ok((run, code, stop))
     }
 }

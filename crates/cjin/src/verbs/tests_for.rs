@@ -1,103 +1,84 @@
+use super::ask::Ask;
+use super::level_filter::level_filter;
+use super::stored_place::stored_place;
+use super::tests_for_answer::tests_for_answer;
 use crate::missing_reads::MissingReads;
-use crate::store_call::StoreCall;
+use crate::store_call::{CallKind, StoreCall};
+use crate::on_unusable::OnUnusable;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
-use cjin_procedure::Runners as _;
+use cjin_nodes::Tree;
+use cjin_procedure::Declared;
 use cjin_rows::{RowSource, WT};
-use cjin_ting::Ting;
-use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn tests_for(args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
     let level = args.iter().position(|a| a == "--level").map(|at| args.get(at + 1).cloned().unwrap_or_default());
-    let files: Vec<&String> = args.iter().enumerate()
+    let files: Vec<_> = args.iter().enumerate()
         .filter(|(at, a)| !a.starts_with("--") && !(*at > 0 && args[at - 1] == "--level")).map(|(_, a)| a).collect();
-    let answer = (|| -> Result<Vec<serde_json::Value>, String> {
-        let ctx = crate::context::open_context(false)?;
-        let config = &ctx.config;
-        let levels = match &level {
-            Some(word) => {
-                let Some(at) = config.levels.iter().position(|l| l == word) else {
-                    return Err(format!("3:--level takes one of jin.toml's levels ({}), not {word:?}.", config.levels.join(", ")));
-                };
-                Some(config.levels[..=at].to_vec())
+    match lookup(&files, level.as_deref(), json_out) {
+        Ok((text, lines)) => {
+            for line in lines {
+                eprintln!("{line}");
             }
-            None => None,
-        };
-        let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
-        let declared: BTreeMap<String, Option<String>> = match &levels {
-            Some(_) => ting.test_files().map_err(crate::ting_refusal::ting_refusal)?.into_iter().map(|f| (f.path, f.level)).collect(),
-            None => Default::default(),
-        };
-        let call = StoreCall::new();
-        with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| {
-            let reads = MissingReads::new(db, &call);
-            let events = |_| (Default::default(), false);
-            let runners = crate::runners::Runners::new(&ctx, &reads, &events, &ting, 1, true);
-            let level_of = |test: &str| -> Result<Option<String>, String> {
-                let Some((runner, case)) = config.runners.iter().find_map(|r| Some((r, cjin_cases::TestCase::parse(test, r)?))) else { return Ok(None) };
-                let kind = runners.runner(&runner.kind);
-                let file = kind.file_of(&case)?;
-                let product = matches!(&case.kind, cjin_cases::TestKind::Cargo { kind: k, .. } if k == "doc")
-                    || matches!(&case.kind, cjin_cases::TestKind::Cargo { kind: k, .. } if k == "unit" || k == "bin") && !kind.is_test_module(&file);
-                let lowest = || product.then(|| config.levels.first().cloned()).flatten();
-                if let Some(folder) = file.strip_suffix('/') {
-                    let shared: BTreeSet<&String> = declared.iter().filter(|(f, _)| cjin_cases::path_within(folder, f)).filter_map(|(_, l)| l.as_ref()).collect();
-                    return Ok(match shared.into_iter().collect::<Vec<_>>().as_slice() {
-                        [one] => Some((*one).clone()),
-                        [] => lowest(),
-                        _ => None,
-                    });
-                }
-                Ok(match declared.get(&file) {
-                    Some(level) => level.clone(),
-                    None => lowest(),
-                })
-            };
-            let evaluator = &ctx.evaluator;
-            let mut tests = Vec::new();
-            let mut seen = std::collections::BTreeSet::new();
-            for file in &files {
-                let row = evaluator.now(WT, file.trim_start_matches("./"));
-                for (test, key) in db.tests_for_paths(&row.name, Some(&row.hash))? {
-                    if !seen.insert((row.name.clone(), test.clone())) {
-                        continue;
-                    }
-                    let level = match &levels {
-                        Some(_) => Some(level_of(&test)?),
-                        None => None,
-                    };
-                    if let (Some(wanted), Some(found)) = (&levels, &level) {
-                        if !found.as_ref().is_some_and(|l| wanted.contains(l)) {
-                            continue;
-                        }
-                    }
-                    let observations = db.observations_of(std::slice::from_ref(&test))?;
-                    let newest = observations.get(&(test.clone(), key)).and_then(|o| o.last().cloned());
-                    let (id, outcome) = newest.map_or((String::new(), "none".to_string()), |o| (o.id, o.outcome));
-                    tests.push(json!({"test": test, "file": row.name, "level": level.flatten(), "result_id": id, "outcome": outcome, "time": 0}));
-                }
-            }
-            Ok(tests)
-        })
-    })();
-    match answer {
-        Ok(tests) => {
-            if json_out {
-                println!("{}", json!({"version": 1, "tests": tests}));
-            } else {
-                for t in &tests {
-                    println!(
-                        "{} {} {}",
-                        t["file"].as_str().unwrap_or(""),
-                        t["outcome"].as_str().unwrap_or(""),
-                        t["test"].as_str().unwrap_or("")
-                    );
-                }
-            }
-            0
+            crate::answer::answer(&text, 0)
         }
-        Err(e) => super::problem(Default::default(), &e, false, true),
+        Err(e) => super::problem(Default::default(), &e, json_out, true),
     }
+}
+
+fn lookup(files: &[&String], level: Option<&str>, json: bool) -> Result<(String, Vec<String>), String> {
+    let ctx = crate::context::open_context(false)?;
+    let config = &ctx.config;
+    let keep = level_filter(&config.levels, level)?;
+    let call = StoreCall::new(CallKind::TestsFor);
+    with_store(&ctx, OpenMode::ReadOnly, &call, OnUnusable::Refuse, &mut |db| {
+        let rows: Vec<_> = files.iter().map(|file| {
+            let row = ctx.evaluator.now(WT, file.trim_start_matches("./"));
+            (row.name, row.hash)
+        }).collect();
+        let reads = MissingReads::new(db, &call);
+        let events = |_| (Default::default(), false);
+        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, None, 1, true);
+        tests_for_answer(
+            db, db, &rows, &call, &|| db.read_budget_passed(),
+            &mut |test| stored_place(&config.runners, &runners, test),
+            &mut |known| {
+                let paths: BTreeSet<_> = known.values().map(|(file, _)| file.clone()).collect();
+                let mut declared = BTreeMap::new();
+                for (path, declaration) in super::declared_now::declared_now(&ctx.repo.top, &paths, &config.levels)? {
+                    match declaration {
+                        Declared::Listed(level) => { declared.insert(path, level); }
+                        Declared::Unlisted(word) => eprintln!("{}", super::unlisted_line::unlisted_line(&path, &word, &config.levels)),
+                        Declared::Undeclared => {}
+                    }
+                }
+                let paths: Vec<_> = paths.into_iter().collect();
+                let tree = Tree::build(&config.levels, &config.zones, &paths);
+                Ok(known.iter().map(|(test, (path, product))| {
+                    let word = declared.get(path).map(String::as_str);
+                    (test.clone(), file_levels(&tree, word, path, *product, config.levels.first()))
+                }).collect())
+            },
+            &Ask { json, level, keep: &keep },
+        )
+    })
+}
+
+fn file_levels(
+    tree: &Tree,
+    word: Option<&str>,
+    path: &str,
+    product: bool,
+    lowest: Option<&String>,
+) -> Vec<String> {
+    if product && word.is_none() {
+        return lowest.into_iter().cloned().collect();
+    }
+    let zone = cjin_nodes::zone_of(tree, path);
+    let mut levels: Vec<String> = cjin_nodes::effective_levels(tree, word, zone.as_deref())
+        .into_iter().map(|(_, word)| word).collect();
+    levels.dedup();
+    levels
 }

@@ -1,5 +1,4 @@
-//! The failures a run reported are kept before anything that may fail after it (ruling 73).
-use super::{build_level_rows, cargo_graph::{cargo_graph, Compilation}, Cargo, RunError, TestCase, TestRun};
+use super::{program_owner::program_owner, Cargo, RunError, TestCase, TestRun};
 use cjin_rows::Row;
 use std::collections::BTreeSet;
 
@@ -11,17 +10,40 @@ impl Cargo<'_> {
             return None;
         }
         let mut run = run.clone();
-        built_from(&mut run, root, self.program_inputs(new));
-        if let (Ok(()), Some(store)) = (self.prepare(root, new), self.reads) {
-            for item in cases { self.store.learn(store, &item.id, new); }
-        }
-        let each = run.duration_ms / cases.len().max(1) as i64;
-        Some(RunError::Partial(failures.into_iter().map(|failed| failed.map(|(outcome, output)| TestRun {
-            duration_ms: each, outcome, output, why: String::new(), ..run.clone()
-        })).collect()))
+        let preparation = self.learn_inputs(&mut run, cases, root, new);
+        let kept = Self::reported(&run, failures);
+        Some(match preparation {
+            Err(RunError::Bounded { message, .. }) => RunError::Bounded { message, kept },
+            Err(error) => error,
+            Ok(()) => RunError::Partial(kept),
+        })
     }
 
-    fn program_inputs(&self, programs: &BTreeSet<String>) -> Vec<Row> {
+    pub(super) fn reported(run: &TestRun, verdicts: Vec<Option<(String, String)>>) -> Vec<Option<TestRun>> {
+        let each = run.duration_ms / verdicts.len().max(1) as i64;
+        verdicts.into_iter().map(|verdict| verdict.map(|(outcome, output)| TestRun {
+            reason: Some(cjin_rows::Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+        })).collect()
+    }
+
+    pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>) -> Result<(), RunError> {
+        built_from(run, root, self.program_inputs(new, cases));
+        if let Err(error) = self.prepare(root, new) {
+            let reason = match error {
+                RunError::Pending { message, .. } | RunError::Fatal(message) => message,
+                other => return Err(other),
+            };
+            let programs = new.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!("could not prepare {programs}: {reason}"));
+            return Ok(());
+        }
+        if let Some(store) = self.reads {
+            for item in cases { self.store.learn(store, &item.id, new); }
+        }
+        Ok(())
+    }
+
+    fn program_inputs(&self, programs: &BTreeSet<String>, cases: &[&TestCase]) -> Vec<Row> {
         let mut rows = Vec::new();
         for program in programs {
             let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
@@ -32,10 +54,11 @@ impl Cargo<'_> {
                     rows.extend(inputs);
                     continue;
                 }
+            } else if program_owner(program).is_some() && !self.record_outside(program, cases.iter().map(|case| case.id.as_str())) {
+                let note = super::inputs_not_known::inputs_not_known(program, &cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>());
+                self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note);
             }
-            let Some(owner) = program.rsplitn(3, '/').nth(2) else { continue };
-            rows.extend(cargo_graph(self, owner, Compilation::Product { dev: false }, None).map(|(graph, _)| graph).unwrap_or_default());
-            rows.extend(build_level_rows(&self.ctx, owner));
+            rows.extend(cjin_execution::widest_cover(&self.ctx));
         }
         rows
     }

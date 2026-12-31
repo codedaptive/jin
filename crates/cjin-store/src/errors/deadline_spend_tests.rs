@@ -9,6 +9,6 @@ fn spend() {
     clone.spend(start);
     for handle in [&deadline, &clone] {
         assert_eq!(handle.check("x", Instant::now()).unwrap_err().reason,
-            "x: the store's reads passed their 1 s budget; the tests it would have answered run fresh");
+            "x: the store's reads passed their 1 s budget");
     }
 }

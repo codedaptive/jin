@@ -1,4 +1,3 @@
-//! Preserve each process's input set before combining the whole trace.
 use super::{report_record::ReportRecord, resolve_read::resolve_read};
 use crate::traced_run::ProcessReads;
 use std::collections::BTreeMap;
@@ -22,9 +21,6 @@ pub(super) fn processes(reports: &[(u32, Vec<ReportRecord>)]) -> BTreeMap<u32, P
                 }
                 ReportRecord::Exec { program, base, .. } => {
                     process.paths.insert(resolve_read(base, program), crate::ReadKind::Open);
-                }
-                ReportRecord::Tool { original, .. } => {
-                    process.paths.insert(original.clone(), crate::ReadKind::Open);
                 }
                 _ => {}
             }

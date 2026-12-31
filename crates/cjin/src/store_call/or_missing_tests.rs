@@ -11,7 +11,7 @@ fn or_missing() {
         (true, Ok(8), Ok(0), 1),
     ] {
         let (send, lines) = mpsc::channel();
-        let call = StoreCall::saying(move |_| send.send(()).unwrap());
+        let call = StoreCall::saying(crate::store_call::CallKind::RunsTests, move |_| send.send(()).unwrap());
         if already {
             call.missing("earlier");
         }

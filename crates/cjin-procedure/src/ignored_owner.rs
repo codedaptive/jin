@@ -8,7 +8,7 @@ impl Run<'_> {
         if !case.is_some_and(|case| self.scope.near(id, &case)) {
             return Ok(None);
         }
-        Ok(owner_file(self.world, &self.scope, test)?.filter(|file| {
+        Ok(owner_file(self.world, test)?.filter(|file| {
             self.scope.owns(id, level, file) || self.scope.owns_product(id, level, file)
         }))
     }

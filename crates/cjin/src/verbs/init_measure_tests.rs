@@ -5,15 +5,17 @@ use super::init_measure::measure;
 use super::init_progress::Progress;
 use super::init_questions::questions;
 use cjin_cases::{path_within, ZoneConfig};
-use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
+use cjin_ting::{Note, Passage, Reach, TestFile, Ting, TingError};
 use cjin_zonemap::{placements, Survey};
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use super::ting_fault::TingFault;
 use std::path::Path;
 
 #[derive(Default)]
 struct Counting {
     calls: Cell<usize>,
+    notes: Vec<Note>,
     users: BTreeMap<String, Vec<String>>,
     name_only: Vec<String>,
 }
@@ -33,7 +35,7 @@ impl Ting for Counting {
 
     fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, TingError> {
         self.calls.set(self.calls.get() + cjin_ting_cli::path_globs(among).len());
-        let mut reach = Reach::default();
+        let mut reach = Reach { notes: self.notes.clone(), ..Reach::default() };
         reach.uncertain.extend(self.name_only.iter().filter(|test| among.iter().any(|p| path_within(p, test))).cloned());
         for (zone, users) in &self.users {
             if files.iter().any(|file| path_within(zone, file)) {
@@ -43,6 +45,24 @@ impl Ting for Counting {
         }
         Ok(reach)
     }
+}
+
+#[test]
+fn incomplete_index_is_a_tool_fault() {
+    let stub = Counting {
+        notes: vec![Note { kind: "incomplete-index".into(), detail: "missing src".into() }],
+        ..Counting::default()
+    };
+    let mut survey = Survey::default();
+    survey.zones.push(ZoneConfig { name: "pkg".into(), paths: vec!["pkg".into()] });
+    survey.files.push("pkg/mod_a.py".into());
+    let fault = TingFault { top: Path::new("/r"), command: "cjin init --undeclared", left_out: &Default::default() };
+    let error = Progress::around(|progress| {
+        measure(&stub, &fault, &mut survey, &Default::default(),
+            &[("pkg".into(), vec!["tests".into()])], progress)
+    }).unwrap_err();
+    assert_eq!(error, "4:Ting is not ready for /r: Ting's index is incomplete: missing src. Nothing was written.\n\
+        tool fault: ting-not-ready; slower path: cjin init --undeclared once Ting is ready, or a jin.toml written by hand");
 }
 
 #[test]
@@ -64,9 +84,9 @@ fn placing_individual_pytest_files_keeps_both_passes_within_the_stated_budget() 
     let tests = survey.tests.clone();
     let questions = questions(&survey, &tests);
     assert_eq!(ceiling(&questions), 12);
-    let top = Path::new(".");
+    let fault = TingFault { top: Path::new("."), command: "cjin init", left_out: &Default::default() };
     let result = Progress::around(|progress| -> Result<_, String> {
-        measure(&stub, top, &mut survey, &tests, &questions, progress)?;
+        measure(&stub, &fault, &mut survey, &tests, &questions, progress)?;
         assert_eq!(progress.calls(), 12);
         let (placed, _) = placements(&survey, &tests);
         let count = placed.len();
@@ -79,7 +99,7 @@ fn placing_individual_pytest_files_keeps_both_passes_within_the_stated_budget() 
         let again: Vec<_> = questions.iter().chain(&more).cloned().collect();
         assert!(more.is_empty());
         assert_eq!(ceiling(&again), 12);
-        measure(&stub, top, &mut survey, &tests, &again, progress)?;
+        measure(&stub, &fault, &mut survey, &tests, &again, progress)?;
         Ok((count, progress.calls()))
     });
     assert_eq!(result, Ok((1320, 24)));
@@ -117,7 +137,8 @@ fn swift_target_dependencies_place_tests_but_name_only_uses_do_not() -> Result<(
             survey.zones[1].paths.push("Tests/ShopTests".into());
         }
         let asks = questions(&survey, &tests);
-        Progress::around(|progress| measure(&stub, Path::new("."), &mut survey, &tests, &asks, progress))?;
+        let fault = TingFault { top: Path::new("."), command: "cjin init", left_out: &Default::default() };
+        Progress::around(|progress| measure(&stub, &fault, &mut survey, &tests, &asks, progress))?;
         let (placed, outside) = placements(&survey, &tests);
         if !targets {
             assert!(placed.is_empty());

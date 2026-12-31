@@ -13,19 +13,20 @@ pub enum OpenError {
 
 impl fmt::Display for OpenError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Missing(path) => write!(f, "no database at {}", path.display()),
-            Self::Newer { path, found, ours } => write!(f,
-                "the database {} has schema {found}, newer than this program's {ours}; install the newer program",
-                path.display()),
-            Self::Older { path, found, ours } => write!(f,
+        super::Unusable::new(match self {
+            Self::Missing(path) => return write!(f, "no database at {}", path.display()),
+            Self::Older { path, found, ours } => return write!(f,
                 "the database {} has schema {found}, older than this program's {ours}; run a command that writes first",
                 path.display()),
-            Self::NotLocal { path, file_system } => write!(f,
+            Self::Newer { path, found, ours } => format!(
+                "the database {} has schema {found}, newer than this program's {ours}; install the newer program",
+                path.display(),
+            ),
+            Self::NotLocal { path, file_system } => format!(
                 "{} is on a {file_system} file system; keep the database on a local disk", path.display()),
-            Self::Busy(why) => write!(f, "the database stayed busy for 30 seconds ({why})"),
-            Self::Unreadable(why) => write!(f, "database error: {why}"),
-        }
+            Self::Busy(why) => format!("the database stayed busy for 30 seconds ({why})"),
+            Self::Unreadable(why) => format!("database error: {why}"),
+        }).fmt(f)
     }
 }
 

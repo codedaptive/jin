@@ -6,6 +6,7 @@ impl Pytest<'_> {
         let case = cases[0];
         let started = begin(ctx);
         let python = runner.program.clone().unwrap_or_else(|| "python3".into());
+        let launcher = python.clone();
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare pytest trace: {e}"))?;
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -35,7 +36,7 @@ impl Pytest<'_> {
             "no:cacheprovider".into(),
             "--rootdir=.".into(),
             "-q".into(),
-            file,
+            file.clone(),
         ];
         let failed = std::path::PathBuf::from(format!("{}.failed", scans.display()));
         let stop = std::path::PathBuf::from(format!("{}.stop", scans.display()));
@@ -43,29 +44,51 @@ impl Pytest<'_> {
         let _ = std::fs::remove_file(&stop);
         let mut reports = results::Reports::new();
         let mut code = None;
+        let mut sent = false;
         let mut unscanned = None;
+        let record_note = |note: &str| {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
+        };
+        let ids = cases.iter().map(|c| c.id.clone()).collect::<Vec<_>>();
         let result = execute(
             ctx,
             case,
             started,
             Command {
+                tests: ids.clone(),
                 program: python, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
-                graph: None, quiet: None, grace: if cases.len() > 1 { STOP_GRACE } else { std::time::Duration::ZERO },
+                graph: None, quiet: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },
+                untracked: Vec::new(),
             },
-            |trace| {
+            |mut trace| {
                 code = trace.code;
-                scans::read(&scans, trace, &mut reports, ctx).or_else(|error| {
+                sent = trace.stop == Some(cjin_execution::Stop::Bound);
+                if let Err(error) = scans::read(&scans, &mut trace, &mut reports, ctx) {
                     if results::early(cases, &results::read_failed(&failed)).is_none() {
                         return Err(error);
                     }
                     reports.clear();
                     unscanned = Some(error);
-                    Ok(())
-                })
+                    return Ok(());
+                }
+                let top = ctx.evaluator.top();
+                let top = std::fs::canonicalize(top).unwrap_or_else(|_| top.to_owned());
+                let parents = trace.processes.values().map(|process| process.parent);
+                if let Some(line) = test_file_unread::test_file_unread(&top, &file, &ids, pid, parents, trace.reads) {
+                    let images = trace.processes.values().filter(|process| process.parent == pid).map(|process| process.image.as_path());
+                    if root_lost(trace.unseen, images, &launcher, &top) {
+                        trace.built.extend(cjin_execution::widest_cover(ctx));
+                    } else {
+                        trace.inputs_not_known.push(line);
+                    }
+                }
+                Ok(())
             },
             &|program| {
                 self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
             },
+            &record_note,
+            &record_note,
         );
         let _ = std::fs::remove_file(&selected);
         let early = results::read_failed(&failed);
@@ -73,23 +96,31 @@ impl Pytest<'_> {
         let stopped = std::fs::read_to_string(&stop).ok();
         let _ = std::fs::remove_file(&stop);
         match (result, unscanned) {
-            (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error).unwrap_or_else(|| RunError::unknown(&case.id))),
+            (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error, stopped.as_deref()).unwrap_or_else(|| RunError::unknown(&case.id))),
             (Ok(run), None) => {
                 for (node, report) in early {
                     reports.entry(node).or_insert(report);
                 }
-                results::split(cases, reports, code, run, stopped.as_deref())
+                results::split(cases, reports, code, run, stopped.as_deref().or(sent.then_some("sent")))
             }
-            (Err(refused), _) => Err(results::refused(cases, &early, *refused)),
+            (Err(refused), _) => Err(results::refused(cases, &early, *refused, stopped.as_deref())),
         }
     }
 }
 
-/// How long after the bound, or a test's own limit, a run of several tests that ends itself there is given to end.
-const STOP_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+const SELF_STOP_ALLOWANCE: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The limits a run of `cases` tests ends itself at (`stop.py`): the invocation's bound, in seconds since the epoch,
-/// and the limit on one test; neither for a run of one test, which Jin stops itself.
+fn root_lost<'a>(
+    unseen: &[String], images: impl Iterator<Item = &'a std::path::Path>, program: &str, top: &std::path::Path,
+) -> bool {
+    let images: Vec<_> = images.collect();
+    let launcher = std::path::Path::new(program);
+    let bare = launcher.components().count() == 1;
+    unseen.iter().filter_map(|entry| entry.strip_suffix(" (ReadLost)")).map(std::path::Path::new).any(|lost| {
+        images.contains(&lost) || if bare { lost.file_name() == Some(launcher.as_os_str()) } else { top.join(launcher) == lost }
+    })
+}
+
 fn limits(cases: usize) -> String {
     if cases < 2 {
         return "none,none".into();
@@ -99,5 +130,5 @@ fn limits(cases: usize) -> String {
         let at = std::time::SystemTime::now() + left;
         format!("{:.3}", at.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs_f64())
     });
-    format!("{bound},{}", cjin_runner::TEST_DEADLINE.as_secs())
+    format!("{bound},{}", cjin_runner::test_deadline().as_secs())
 }

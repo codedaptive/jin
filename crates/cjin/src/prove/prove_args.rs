@@ -32,7 +32,7 @@ impl ProveArgs {
                 "--because" => out.because = Some(value(rest.next()).ok_or("--because needs a reason in quotes.")?),
                 "--within" => {
                     let text = value(rest.next()).ok_or("--within needs a time, such as --within 150s.")?;
-                    out.within = Some(duration(&text).ok_or_else(|| format!("--within takes a time such as 150s, 10m or 1h30m, not {text}."))?);
+                    out.within = Some(cjin_cases::duration(&text).ok_or_else(|| format!("--within takes a time such as 150s, 10m or 1h30m, not {text}."))?);
                 }
                 "--jobs" => {
                     let text = value(rest.next()).ok_or("--jobs needs a number of test files to run at once, such as --jobs 4.")?;
@@ -51,26 +51,4 @@ impl ProveArgs {
 
 fn value(next: Option<&String>) -> Option<String> {
     next.filter(|w| !w.is_empty() && !w.starts_with("--")).cloned()
-}
-
-/// `text` as a time: whole numbers each followed by `h`, `m` or `s` (`150s`, `10m`, `1h30m`); a bare number is seconds.
-/// None for anything else, or for no time at all.
-pub(crate) fn duration(text: &str) -> Option<std::time::Duration> {
-    let mut seconds = 0u64;
-    let mut digits = String::new();
-    for c in text.chars() {
-        match c {
-            '0'..='9' => digits.push(c),
-            'h' | 'm' | 's' if !digits.is_empty() => {
-                let n: u64 = digits.parse().ok()?;
-                seconds += n * match c { 'h' => 3600, 'm' => 60, _ => 1 };
-                digits.clear();
-            }
-            _ => return None,
-        }
-    }
-    if !digits.is_empty() {
-        seconds += digits.parse::<u64>().ok()?;
-    }
-    (seconds > 0).then(|| std::time::Duration::from_secs(seconds))
 }

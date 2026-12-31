@@ -1,8 +1,8 @@
 # 0085: One Cargo build cache per repository and base commit
 
 - **Date:** 2026-12-18
-- **Decided by:** the owner, as required work R10 of the work-flow review
-  (an internal document), passed on by Jin's creator (#11028). Orc-Jin asked
+- **Decided by:** Bob, as required work R10 of the work-flow review
+  (`~/dev_docs/code-chi.ai/work/REVIEW-work-flow-2026-12-18.md`), passed on by Jin's creator (#11028). Orc-Jin asked
   for the spec text (#11035). Designer-Jin wrote rule 11.10 and settled its details, listed below.
 
 ## What changed

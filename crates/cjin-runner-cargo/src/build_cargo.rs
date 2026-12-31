@@ -1,87 +1,73 @@
-//! Building one package's test binaries.
 
 use super::cargo_graph::{cargo_graph, Compilation};
 
 use super::rows_from_dep_info::rows_from_dep_info;
-use super::{Cargo, CargoBuild};
+use super::{package_of::package_of, Cargo, CargoBuild};
 use cjin_rows::WT;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
-/// Build the package once per invocation and keep each test binary by kind and target,
-/// and the package's local compilation graph. A failed build is an error.
-pub(super) fn build_cargo(runner: &Cargo, root: &str) -> Result<CargoBuild, String> {
-    runner.prebuild_cargo(&[root.to_owned()]);
+pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str, end: Option<Instant>) -> Result<CargoBuild, String> {
+    runner.prebuild_roots([root.to_owned()].into(), reason, end);
     runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root).cloned()
         .unwrap_or_else(|| Err(format!("{root}: cargo built no test target")))
 }
 
 impl Cargo<'_> {
-    /// Builds the packages of `roots` together, one cargo build per workspace, and nothing else (ruling 42).
-    pub fn prebuild_cargo(&self, roots: &[String]) {
-        let todo: Vec<String> =
-            roots.iter().filter(|r| !self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(*r)).cloned().collect();
-        let mut by_workspace: std::collections::BTreeMap<PathBuf, Vec<String>> = std::collections::BTreeMap::new();
-        for root in todo.into_iter().collect::<std::collections::BTreeSet<_>>() {
-            by_workspace.entry(super::workspace_meta::workspace_of(self, &root)).or_default().push(root);
-        }
-        for (workspace, wanted) in by_workspace {
-            if let Err(error) = self.build_workspace(&workspace, &wanted) {
-                let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
-                for root in wanted {
-                    builds.insert(root, Err(error.clone()));
-                }
-            }
-        }
+    pub fn prebuild_cargo(&self, roots: &[String], end: Instant) {
+        self.prebuild_roots(roots.iter().cloned().collect(), "build-timeout", Some(end));
     }
 
-    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String]) -> Result<(), String> {
-        let mut meta = self.workspace_meta(&wanted[0])?;
+    pub(super) fn build_workspace(&self, workspace: &Path, wanted: &[String], reason: &str, end: Option<Instant>) -> Result<(), String> {
+        let mut meta = self.workspace_meta(&wanted[0], end)?;
         meta = self.hold_target(&wanted[0], meta)?;
-        if self.reads.is_some() {
-            self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?));
-        }
-        let mut packages = Vec::new();
+        let kept = if self.reads.is_some() { self.fill_target(workspace, &meta, reason, end)? } else { Vec::new() };
         let mut ids = Vec::new();
+        let mut packages = Vec::new();
         for root in wanted {
             let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
-            let package = meta["packages"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|p| p["manifest_path"].as_str().map(std::path::Path::new) == Some(manifest.as_path()));
-            if let Some((name, id)) = package.and_then(|p| Some((p["name"].as_str()?, p["id"].as_str()?))) {
-                packages.push((name.to_string(), root.to_string()));
+            if let Some((name, id)) = package_of(&meta, &manifest) {
                 ids.push(id.to_string());
+                packages.push(name.to_string());
             }
         }
         if ids.is_empty() {
             return Err(format!("{}: no package of the workspace has its manifest there", wanted.join(", ")));
         }
-        let out = self.compile(workspace, &meta, &ids)?;
+        let (out, unobserved, untracked) = self.compile_filled(workspace, &kept, reason, end, || {
+            self.compile(workspace, &meta, &ids, &packages, reason, end)
+        })?;
         let target = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
-        if self.reads.is_some() {
-            self.place_cache(workspace, &target);
-        }
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
+        let sources = self.reads.map(|_| super::built_sources::built_sources(
+            &out, &compiled, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked,
+        ));
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted)?;
-        let mut docs = if self.listing_only { None } else { super::list_doctests::list_doctests(workspace, &packages, &meta, self.ctx.evaluator.top()) };
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted, &unobserved)?;
         for root in wanted {
-            let mut build = build_of(self, root, &out)?;
-            build.doctests = docs.as_mut().and_then(|docs| docs.remove(root));
+            let mut build = build_of(self, root, &out, end)?;
+            build.untracked = untracked.for_root(&self.ctx.evaluator.top().join(root).join("Cargo.toml"));
             self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.clone(), Ok(build));
+        }
+        if let Some(sources) = sources {
+            self.place_cache(workspace, &target, sources, end);
         }
         Ok(())
     }
 }
 
-fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String> {
+fn build_of(runner: &Cargo, root: &str, out: &str, end: Option<Instant>) -> Result<CargoBuild, String> {
     let workspace = super::workspace_meta::workspace_of(runner, root);
-    let (graph, has_lib) = cargo_graph(runner, root, Compilation::Harness, None)?;
-    let meta = runner.workspace_meta(root)?;
+    let meta = runner.workspace_meta(root, end)?;
+    let (graph, has_lib) = cargo_graph(runner, &meta, root, Compilation::Harness, None)?;
     let target_dir = PathBuf::from(meta["target_directory"].as_str().ok_or("missing target directory")?);
     let mut build = CargoBuild { workspace, target_dir, has_lib, graph, ..CargoBuild::default() };
     let wanted = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
+    let package = meta["packages"].as_array().into_iter().flatten()
+        .find(|p| p["manifest_path"].as_str().map(Path::new) == Some(wanted.as_path()));
+    (build.off, build.needs_features, build.needs_features_folders) = package
+        .map(|p| super::off_by_default::off_by_default(p, runner.ctx.evaluator.top())).unwrap_or_default();
+    build.targets = package.map(super::package_targets::package_targets);
     for line in out.lines() {
         let Ok(m) = serde_json::from_str::<serde_json::Value>(line) else { continue };
         let ours = m["manifest_path"].as_str().map(PathBuf::from) == Some(wanted.clone());
@@ -91,6 +77,9 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, String>
         let is_test = m["reason"] == "compiler-artifact" && m["profile"]["test"] == true && ours;
         let (Some(exe), Some(name)) = (m["executable"].as_str(), m["target"]["name"].as_str()) else { continue };
         let Some(kind) = harness_kind(&m["target"]) else { continue };
+        if build.off.contains(&format!("{kind}/{name}")) {
+            continue;
+        }
         if is_test {
             build.binaries.insert(format!("{kind}/{name}"), PathBuf::from(exe));
         } else if ours && kind == "bin" && m["reason"] == "compiler-artifact" {

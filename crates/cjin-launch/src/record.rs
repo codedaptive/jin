@@ -14,12 +14,11 @@ impl Completed<'_> {
         let run = &self.run;
         SavedRun {
             test: &self.case.id,
-            key,
-            rows: &run.rows,
+            key, rows: &run.rows,
             duration_ms: run.duration_ms,
             platform,
             outcome: &run.outcome,
-            output: &run.output,
+            output: if run.outcome == SKIPPED { "" } else { &run.output },
             caller: "cjin",
             group: run.group.as_ref().map(|(n, h, m)| (n.as_str(), h.as_str(), m.as_slice())),
         }
@@ -27,9 +26,9 @@ impl Completed<'_> {
 
     fn report(self, report: &mut Report, result_id: String) {
         let Self { case, why, mut run } = self;
-        if run.outcome == "pass" {
-            run.output = String::new();
-        }
+        if run.outcome == "pass" { run.output = String::new(); }
+        let mut why = why.to_vec();
+        if matches!(run.outcome.as_str(), "fail" | "error") && !run.why.is_empty() { why.push(run.why.clone()); }
         let reads = run.rows.clone();
         let mut compiled = std::collections::BTreeSet::new();
         if let Some((_, _, members)) = run.group {
@@ -37,9 +36,9 @@ impl Completed<'_> {
             run.rows.extend(members);
         }
         report.ran.push(Ran {
-            case: case.clone(), outcome: run.outcome, why_error: run.why,
+            case: case.clone(), outcome: run.outcome, reason: run.reason, why_error: run.why,
             seconds: run.duration_ms as f64 / 1000.0, result_id, output: run.output,
-            rows: run.rows, reads, compiled, why: why.to_vec(), duration_ms: run.duration_ms,
+            rows: run.rows, reads, compiled, why, duration_ms: run.duration_ms,
         });
     }
 }
@@ -66,14 +65,25 @@ pub(super) fn record(
         read_left_out.extend(dropped);
         return;
     }
-    let mut ids = publish(launch, db, platform, &mut runs, unusable).into_iter();
+    let mut clean: Vec<_> = runs.iter_mut().filter(|done| done.run.untracked.is_empty()).collect();
+    let mut ids = publish(launch, db, platform, &mut clean, unusable).into_iter();
     save_findings(launch, db, report, &runs, unusable);
     for done in runs {
-        done.report(report, ids.next().unwrap_or_default());
+        let id = if done.run.untracked.is_empty() {
+            ids.next().unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let id = if done.run.outcome == SKIPPED { String::new() } else { id };
+        done.report(report, id);
     }
 }
 
-fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Completed], unusable: &OnceLock<String>) -> Vec<String> {
+#[path = "untracked_runs.rs"]
+mod untracked_runs;
+
+fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Completed], unusable: &OnceLock<String>) -> Vec<String> {
+    if runs.is_empty() { return Vec::new(); }
     for done in runs.iter_mut() {
         let file = launch.file(done.case);
         let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
@@ -88,16 +98,25 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [Complete
         key
     }).collect();
     let saved: Vec<_> = runs.iter().zip(&keys).map(|(done, key)| done.saved(platform, key)).collect();
-    db.save_runs(&saved).unwrap_or_else(|error| {
-        mark(unusable, "save_runs", error);
-        Vec::new()
-    })
+    let (call, result) = if !launch.replacing { ("save_runs", db.save_runs(&saved)) } else {
+        let replaced: Vec<_> = runs.iter().zip(&keys)
+            .map(|(done, key)| (done.case.id.clone(), vec![key.clone()])).collect();
+        ("save_runs_replacing", db.save_runs_replacing(&saved, &replaced, &launch.saved))
+    };
+    result.unwrap_or_else(|error| { mark(unusable, call, error); Vec::new() })
 }
 
 fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], unusable: &OnceLock<String>) {
     let mut findings = Vec::new();
     let mut candidates = std::collections::BTreeSet::new();
-    for Completed { case, run, .. } in runs {
+    for done @ Completed { case, run, .. } in runs {
+        untracked_runs::untracked_runs(report, done);
+        let leftover = (!run.leftovers.is_empty()).then(|| {
+            let message = format!("{} left behind {}. Remove test outputs before returning.", case.id, run.leftovers.join(", "));
+            report.findings.push(message.clone());
+            Finding::Feedback { kind: "leftover", tests: std::slice::from_ref(&case.id), message }
+        });
+        if !run.untracked.is_empty() { continue; }
         if run.input_gap > 0 && candidates.insert(launch.file(case)) {
             let file = launch.file(case);
             let message = format!("{file} is a per-case candidate. At least one case used {} fewer inputs than the file union. To require this on every machine, set [feedback] per_case = [{file:?}].", run.input_gap);
@@ -108,15 +127,9 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
                 kind: "error", test: &case.id, files: vec![case.file()], message: format!("{}: {}", case.id, run.why),
             });
         }
-        if !run.leftovers.is_empty() {
-            let finding = format!("{} left behind {}. Remove test outputs before returning.", case.id, run.leftovers.join(", "));
-            findings.push(Finding::Feedback {
-                kind: "leftover", tests: std::slice::from_ref(&case.id), message: finding.clone(),
-            });
-            report.findings.push(finding);
-        }
+        findings.extend(leftover);
     }
-    if unusable.get().is_none() {
+    if !findings.is_empty() && unusable.get().is_none() {
         if let Err(error) = db.save_findings(&findings) {
             mark(unusable, "save_findings", error);
         }

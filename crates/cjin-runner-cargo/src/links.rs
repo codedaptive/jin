@@ -1,18 +1,18 @@
-//! What a compiled program or test harness really links: the local packages whose library its compiler read.
 use super::{build_cargo::harness_kind, cargo_graph::dependencies, compilation::Compilation, key::key, snapshot::resolved, Cargo};
+use super::kept_reads::KeptReads;
 use super::root_reads::RootReads;
+use std::sync::Arc;
 use cjin_rows::Row;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// What a unit links: the stored build reads of the libraries and build scripts it uses, and the packages (by cargo's
-/// id) whose library it links, None when nothing tells (an untraced build).
 pub(super) type Linked = (Vec<Row>, Option<BTreeSet<String>>);
 
 impl Cargo<'_> {
-    pub(super) fn linked(&self, meta: &Value, message: &Value, units: &[Compilation], dev: bool) -> Result<Linked, String> {
-        let Some(store) = self.reads else { return Ok((Vec::new(), None)) };
+    pub(super) fn linked(&self, meta: &Value, message: &Value, units: &[Compilation], dev: bool,
+        unobserved: &BTreeSet<String>) -> Result<Linked, String> {
+        let Some(_) = self.reads else { return Ok((Vec::new(), None)) };
         let own = message["package_id"].as_str().unwrap_or_default();
         let reached = dependencies(meta, &serde_json::json!({ "id": own }), dev);
         let top = self.ctx.evaluator.top();
@@ -20,7 +20,13 @@ impl Cargo<'_> {
         let roots = library_roots(meta, &reached);
         let paths: BTreeSet<PathBuf> = roots.values().cloned().collect();
         let mut reads = RootReads::new(top, target, &paths, self.ctx.tracked, &|p: &Path| resolved(p));
-        let build_reads = |unit: &Compilation| self.store.build_reads(store, &key(&unit.message, top, target), &unit.hash);
+        let build_reads = |unit: &Compilation| -> Option<Arc<KeptReads>> {
+            let identity = key(&unit.message, top, target);
+            if unobserved.contains(&identity) {
+                return Some(Arc::new(KeptReads::new(Vec::new())));
+            }
+            self.store.recorded(&unit.image, &identity, &unit.hash).map(|(reads, _)| reads)
+        };
         let unit = units.iter().find(|u| u.message == *message).ok_or("no Cargo compilation for this output")?;
         let Some(inputs) = build_reads(unit) else { return Ok((Vec::new(), None)) };
         reads.add(&inputs);
@@ -31,7 +37,7 @@ impl Cargo<'_> {
                 if !scripts || script(other) {
                     let found = build_reads(other)?;
                     reads.add(&found);
-                    rows.extend(found);
+                    rows.extend_from_slice(&found);
                 }
             }
             Some(())

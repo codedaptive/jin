@@ -1,7 +1,8 @@
+use super::output_of::output_of;
 use super::predicates::{all_eq, eq};
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use cjin_store::{Receipt, REFUSED_RECEIPT};
+use cjin_store::{Receipt, REFUSED_RECEIPT, SKIPPED};
 
 pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option<String>, DbError> {
     for held in &receipt.tests {
@@ -9,8 +10,14 @@ pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option
         let Some(result) = found.first() else { continue };
         let same = all_eq("observations", &[("test", &held.test), ("key", &text_of(result, "key"))]);
         let beside = store.query("observations", Some(&same), &[], None, None).map_err(Db::kit)?;
-        if beside.iter().any(|o| int_of(o, "forgotten") == 0 && text_of(o, "outcome") != "pass") {
-            return Ok(Some(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test)));
+        for o in beside.iter().filter(|o| int_of(o, "forgotten") == 0) {
+            let outcome = text_of(o, "outcome");
+            if outcome == "pass" || outcome == SKIPPED {
+                continue;
+            }
+            if output_of(store, &text_of(o, "id"))?.is_ok() {
+                return Ok(Some(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test)));
+            }
         }
     }
     for child in &receipt.children {

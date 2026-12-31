@@ -35,7 +35,6 @@ mod file_recording;
 
 mod no_cap;
 mod concurrency;
-mod feedback;
 mod graph;
 mod identity;
 mod runtime;
@@ -102,52 +101,6 @@ fn protected_stdio_read_selects_only_its_reader() {
     repo.prove(&[&Python.id("sed")]);
 }
 
-/// The fixture changes a tracked file only after the reader has consumed its original bytes.
-#[test]
-fn external_edit_holds_only_the_reader_between_two_passing_tests() {
-    use std::{thread, time::Duration};
-    let repo = Python.repo();
-    let scratch = tempfile::tempdir().unwrap();
-    let marker = scratch.path().join("reading");
-    repo.write("input", "before");
-    Python.add(&repo, "a", "", "pass");
-    Python.add(&repo, "reader", "", &format!(r#"import time
-    if open("input").read() == "before":
-        open({marker:?}, "x").close()
-        for _ in range(500):
-            if open("input").read() == "after": break
-            time.sleep(.01)
-        else: assert False"#));
-    Python.add(&repo, "z", "", "pass");
-    repo.commit();
-    let first = thread::scope(|scope| {
-        let running = scope.spawn(|| repo.full(3));
-        for _ in 0..1000 {
-            if marker.is_file() || running.is_finished() { break; }
-            thread::sleep(Duration::from_millis(10));
-        }
-        repo.write("input", "after");
-        running.join().unwrap()
-    });
-    assert!(marker.is_file());
-    let reader = Python.id("reader");
-    let reason = &report::test(&first, &reader)["why"];
-    assert!(reason.to_string().contains("input changed while"), "{first}");
-    assert_eq!(first["ran"], 2, "{first}");
-    assert_eq!(first["remaining"], 1);
-    let next = repo.full(3);
-    assert_eq!(next["ran"], 0, "{next}");
-    assert_eq!(next["answered"], 2);
-    assert_eq!(report::test(&next, &reader)["why"], *reason);
-    for name in ["a", "z"] {
-        let id = Python.id(name);
-        assert_eq!(report::test(&first, &id)["outcome"], "pass");
-        assert_eq!(report::test(&next, &id)["result_id"], report::test(&first, &id)["result_id"]);
-    }
-    repo.write("input", "fixed");
-    report::counts(&repo.full(0), 1);
-    repo.prove(&[]);
-}
 #[test]
 fn ignored_rust_test_runs_only_with_include_ignored() {
     let repo = Rust.repo();
@@ -167,3 +120,5 @@ mod trial5;
 mod review_k14;
 mod review_k14_swift;
 mod dan1;
+mod why_cap;
+mod why_folder;

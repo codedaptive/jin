@@ -6,3 +6,4 @@ publish.workspace = true
 
 [dependencies]
 cjin-repo = { path = "../cjin-repo" }
+cjin-runner = { path = "../cjin-runner" }

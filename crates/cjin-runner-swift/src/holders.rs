@@ -4,9 +4,8 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-/// Path of the persisted unplaced-holders file for `root` under `state`.
 fn path(state: &Path, root: &str) -> PathBuf {
-    let name = if root.is_empty() { "_top".to_string() } else { root.replace('/', "%") };
+    let name = crate::package_name::package_name(root);
     state.join("swift").join("holders").join(format!("{name}.json"))
 }
 

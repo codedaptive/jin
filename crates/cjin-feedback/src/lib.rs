@@ -51,8 +51,8 @@ pub fn feedback(
             }
         }
         let name = if package.is_empty() { "the root package".to_string() } else { package.clone() };
-        let shown: Vec<&str> = reasons.iter().take(3).map(|w| w.as_str()).collect();
-        let more = if reasons.len() > 3 { format!(" and {} more", reasons.len() - 3) } else { String::new() };
+        let (shown, more) = cjin_report::cut_list(&reasons, 3);
+        let more = more.map_or_else(String::new, |m| format!(" {m}"));
         out.push(Feedback {
             kind: "broad".into(),
             tests: tests.iter().map(|t| t.id.to_string()).collect(),

@@ -28,7 +28,7 @@ macro_rules! bounded_cases {
             assert!(report.pending.iter().any(|(case, _)| case.id == STOPPED), "{}", report.text());
             assert!(report.refusal.is_none(), "{}", report.text());
             let registrations = repo.store.registrations_of(&[KEPT.into()]).unwrap();
-            let key = &registrations.latest_key[KEPT];
+            let cjin_store::Newest::Usable(key) = &registrations.latest_key[KEPT] else { panic!("kept run has no usable newest key") };
             if $ignored_failure {
                 assert_eq!(report.ran[0].outcome, "error", "bounded kept ignored failure");
                 assert_eq!(report.ran[0].why_error, "an ignored test failed; Jin cannot tell a failing live service from failing code");

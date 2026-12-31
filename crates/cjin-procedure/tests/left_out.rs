@@ -1,7 +1,8 @@
-// codechi:test zut
+// codechi:test zit
 mod stand_ins;
 
-use cjin_store::Receipts;
+use cjin_rows::{Row, WT};
+use cjin_store::{Observations, Receipts, SavedRun};
 use stand_ins::{id, ran, Repo};
 
 macro_rules! held_cases {
@@ -48,17 +49,15 @@ macro_rules! left_out_file_cases {
             assert!(report.refusal.is_none(), "{}", report.text());
             assert!(report.text().contains("left out"), "{}", report.text());
             assert!(report.json().contains("\"left_out\""), "{}", report.text());
-            if $exit == 0 {
-                let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
-                assert!(!receipt.complete, "{}", report.text());
-            }
+            assert_eq!(plan.exit, 4);
+            assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
         })+
     };
 }
 
 left_out_file_cases! {
-    picked_file_left_out: (false, "pass", 0),
-    full_picked_file_left_out: (true, "pass", 0),
+    picked_file_left_out: (false, "pass", 4),
+    full_picked_file_left_out: (true, "pass", 4),
     full_held_failure_sets_exit: (true, "fail", 1),
 }
 
@@ -80,7 +79,7 @@ fn left_out_id_picked_by_recorded_read_is_not_gone() {
     assert_eq!(report.left_out, [("py:a/test_one.py::test_one".to_string(), "a/test_one.py".to_string())], "{}", report.text());
     assert!(report.refusal.is_none(), "{}", report.text());
     assert!(!report.text().contains("no listing names it"), "{}", report.text());
-    assert_eq!(report.exit, 0, "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
 }
 
 macro_rules! read_cases {
@@ -97,16 +96,15 @@ macro_rules! read_cases {
                 assert!(proved.is_ok(), "{proved:?} {}", first.text());
                 assert!(ran(&first).iter().any(|test| test == "py:a/test_one.py::test_one"), "{}", first.text());
             }
+            let before = repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id());
             repo.sparse = vec!["a/data.py".into()];
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
             assert!(proved.is_ok(), "{proved:?} {}", report.text());
             assert!(!ran(&report).iter().any(|test| test == "py:a/test_one.py::test_one"), "{}", report.text());
             assert_eq!(report.left_out, [("py:a/test_one.py::test_one".to_string(), "a/data.py".to_string())], "{}", report.text());
-            assert_eq!(report.exit, 0, "{}", report.text());
-            let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
-            assert!(!receipt.tests.iter().any(|test| test.test == "py:a/test_one.py::test_one"), "{}", report.text());
-            assert!(!receipt.complete, "{}", report.text());
+            assert_eq!(report.exit, 4, "{}", report.text());
+            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().map(|receipt| receipt.id()), before);
         })+
     };
 }
@@ -117,7 +115,80 @@ read_cases! {
 }
 
 #[test]
-fn whole_tree_repicks_test_left_out_by_matching_receipt() {
+fn held_failure_reading_a_left_out_path_answers() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|id, _| id == &test);
+    repo.reaches.clear();
+    repo.states.insert("a/data.py".into(), "1".into());
+    repo.base.insert("a/data.py".into(), "1".into());
+    repo.sparse = vec!["a/data.py".into()];
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "stored", rows: &[Row::new(WT, "a/data.py", "1"),
+            Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(report.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "fail"), "{}", report.text());
+    assert!(!report.ran.iter().any(|r| r.case.id == test), "{}", report.text());
+    assert!(!report.left_out.iter().any(|(id, _)| id == &test), "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+}
+
+#[test]
+fn held_failure_whose_own_file_is_left_out_answers() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|id, _| id == &test);
+    repo.outcomes.insert(test.clone(), "fail".into());
+    repo.reaches.clear();
+    repo.sparse = vec!["a/test_one.py".into()];
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "stored", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(report.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == "fail"), "{}", report.text());
+    assert!(!report.ran.iter().any(|r| r.case.id == test), "{}", report.text());
+    assert!(!report.left_out.iter().any(|(id, _)| id == &test), "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+}
+
+#[test]
+fn stale_failure_reading_a_left_out_path_is_left_out_with_no_receipt() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|id, _| id == &test);
+    repo.reaches.clear();
+    for file in ["a/data.py", "a/other.py"] {
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+    }
+    repo.sparse = vec!["a/data.py".into()];
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "stored", rows: &[Row::new(WT, "a/data.py", "1"), Row::new(WT, "a/other.py", "0")],
+        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(report.left_out.iter().any(|(id, path)| id == &test && path == "a/data.py"), "{}", report.text());
+    assert!(!report.ran.iter().any(|r| r.case.id == test), "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{}", report.text());
+    let text = report.text();
+    let line = text.lines().find(|line| line.starts_with(&format!("left out {test}:"))).unwrap_or("");
+    assert!(line.ends_with("; last result: fail"), "{text}");
+}
+
+#[test]
+fn whole_tree_repicks_test_left_out_without_receipt() {
     let mut repo = Repo::new();
     repo.sparse = vec!["a/test_one.py".into()];
     repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
@@ -125,7 +196,8 @@ fn whole_tree_repicks_test_left_out_by_matching_receipt() {
     let (first, proved) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.is_ok(), "{proved:?} {}", first.text());
     assert_eq!(first.left_out, [("a/test_one.py".to_string(), "a/test_one.py".to_string())], "{}", first.text());
-    assert!(!repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete, "{}", first.text());
+    assert_eq!(first.exit, 4);
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
     repo.sparse.clear();
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     assert!(proved.is_ok(), "{proved:?} {}", report.text());
@@ -134,32 +206,53 @@ fn whole_tree_repicks_test_left_out_by_matching_receipt() {
     assert_eq!(report.exit, 0, "{}", report.text());
 }
 
+#[test]
+fn stale_names_under_a_left_out_folder() {
+    for (detail, expected) in [
+        ("1 file differs on disk from the index: b/test_b.py", None),
+        ("3 files differ on disk from the index: b/test_b.py, +2 more",
+            Some("Ting's index is stale: 3 files differ on disk from the index: b/test_b.py, +2 more")),
+    ] {
+        let mut repo = Repo::new();
+        repo.sparse = vec!["b".into()];
+        repo.notes.push(cjin_ting::Note { kind: "stale".into(), detail: detail.into() });
+        repo.edit("a/src.py", "2");
+        let (report, proved) = repo.prove("zut", Some("a"), false, false);
+        if let Some(reason) = expected {
+            assert!(proved.unwrap_err().starts_with(&format!("4:Ting not ready, nothing run: {reason}")));
+            assert!(report.ran.is_empty());
+        } else {
+            proved.unwrap();
+            assert_eq!(report.exit, 0, "{}", report.text());
+        }
+    }
+}
+
 macro_rules! stale_cases {
-    ($($name:ident: ($stale:expr, $refused:expr)),+ $(,)?) => {
+    ($($name:ident: ($stale:expr, $note:expr, $fault:expr)),+ $(,)?) => {
         $(#[test]
         fn $name() {
             let mut repo = Repo::new();
             repo.sparse = vec!["b/test_b.py".into()];
             repo.stale = $stale.iter().map(|s| s.to_string()).collect();
-            repo.notes = vec![cjin_ting::Note { kind: "stale".into(), detail: "files differ".into() }];
+            repo.notes = vec![cjin_ting::Note { kind: "stale".into(), detail: $note.into() }];
             repo.edit("a/src.py", "2");
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
-            if $refused {
-                let error = proved.err().unwrap_or_default();
-                assert!(error.starts_with("3:"), "{error} {}", report.text());
-                assert!(error.contains("ccting sync"), "{error} {}", report.text());
+            assert!(!report.text().contains("ccting sync"), "{}", report.text());
+            if let Some(reason) = $fault {
+                assert!(proved.unwrap_err().starts_with(&format!("4:Ting not ready, nothing run: {reason}")));
+                assert!(report.ran.is_empty());
             } else {
-                assert!(proved.is_ok(), "{proved:?} {}", report.text());
-                assert_eq!(ran(&report), ["py:a/test_one.py::test_one"], "{}", report.text());
+                proved.unwrap();
                 assert_eq!(report.exit, 0, "{}", report.text());
-                assert!(!report.text().contains("ccting sync"), "{}", report.text());
+                assert_eq!(ran(&report), ["py:a/test_one.py::test_one"], "{}", report.text());
             }
         })+
     };
 }
 
 stale_cases! {
-    stale_left_out_file_does_not_refuse: (["b/test_b.py"], false),
-    stale_held_file_refuses: (["a/test_one.py"], true),
-    stale_note_without_files_refuses: ([] as [&str; 0], true),
+    stale_left_out_file_does_not_refuse: (["b/test_b.py"], "1 file differs on disk from the index: b/test_b.py", None::<&str>),
+    stale_held_file_stops: (["a/test_one.py"], "1 file differs on disk from the index: a/test_one.py", Some("Ting's index is stale: a/test_one.py")),
+    stale_note_without_files_stops: ([] as [&str; 0], "files differ", Some("Ting's index is stale: files differ")),
 }
