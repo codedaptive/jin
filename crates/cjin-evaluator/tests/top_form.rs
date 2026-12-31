@@ -36,6 +36,6 @@ fn rows_from_reads_names_a_read_under_a_non_canonical_top_relative_to_it() {
         let result = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &tracked, &Default::default());
         assert_eq!(result.rows.iter().map(|r| (r.kind.as_str(), r.name.as_str())).collect::<Vec<_>>(), vec![(WT, "a.rs")], "{case}");
         assert!(result.untracked.is_empty(), "{case}");
-        assert_eq!(eval.top(), Path::new(&top), "{case}");
+        assert_eq!(eval.top(), Path::new(if top_form == "verbatim" { &plain } else { &top }), "{case}");
     }
 }

@@ -16,8 +16,8 @@ fn settle_call_uses_own_holds_unless_overridden_and_only_while_fresh() {
         folder: "/other".into(), commit: None, results: vec!["other".into()], receipts: vec![], listings: vec![],
     };
     for (seconds, explicit, folders, commits) in [
-        (3600, None, vec![(&own.folder, &own)], vec![("head", &own)]),
-        (3600, Some(&other), vec![(&other.folder, &other)], vec![]),
+        (3600, None, vec![("/work", &own)], vec![("head", &own)]),
+        (3600, Some(&other), vec![("/other", &other)], vec![]),
         (3601, None, vec![], vec![]), (3601, Some(&other), vec![], vec![]),
     ] {
         let mut state = State::default();
@@ -26,7 +26,7 @@ fn settle_call_uses_own_holds_unless_overridden_and_only_while_fresh() {
         }));
         state.settle_call((5, 9, 7), &start, explicit, UNIX_EPOCH + Duration::from_secs(seconds));
         assert_eq!(
-            state.folders.iter().map(|(k, (_, h))| (k, h.as_ref())).collect::<Vec<_>>(),
+            state.folders.iter().map(|(k, (_, h))| (k.as_str(), h.as_ref())).collect::<Vec<_>>(),
             folders, "{seconds} {explicit:?}",
         );
         assert_eq!(
