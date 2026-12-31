@@ -1,4 +1,4 @@
-<img src="docs/assets/jin-hero.png" alt="Code Chi Jin. Keep the test receipt." width="100%">
+<img src="docs/assets/jin-hero.png" alt="Code Chi Jin. Rerun only affected tests." width="100%">
 
 <div align="center">
 
